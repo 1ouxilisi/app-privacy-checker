@@ -1,0 +1,128 @@
+# 组件与配置检测规则
+rules:
+  - id: COMP-001
+    name: 允许应用数据备份
+    type: string
+    risk: medium
+    description: 应用配置中允许了数据备份（android:allowBackup="true"），攻击者可通过 ADB 备份应用数据，存在数据泄露风险。
+    legal_basis: 《个人信息保护法》第五十一条 - 应采取相应的安全技术措施
+    suggestion: 如无特殊备份需求，应在 AndroidManifest.xml 中将 android:allowBackup 设置为 false；如需要备份功能，应确保备份数据不包含敏感个人信息。
+    patterns:
+      - "allowBackup.*true"
+      - "android:allowBackup=\"true\""
+
+  - id: COMP-002
+    name: 检测到 WebView 组件
+    type: api
+    risk: medium
+    description: 应用中使用了 WebView 组件，WebView 可能存在 JavaScript 注入、跨域访问等安全风险，且可能通过 WebView 加载未验证的第三方内容。
+    legal_basis: 《个人信息保护法》第五十一条；《网络安全法》
+    suggestion: 应禁用不必要的 JavaScript 执行（setJavaScriptEnabled(false)）；设置 WebViewClient 限制 URL 跳转；启用安全浏览模式；避免通过 WebView 传递敏感数据；使用 addJavascriptInterface 时需严格校验。
+    patterns:
+      - "WebView"
+      - "android\\.webkit\\.WebView"
+      - "loadUrl"
+      - "addJavascriptInterface"
+
+  - id: COMP-003
+    name: 检测到导出的 Activity
+    type: component
+    risk: medium
+    description: 应用存在导出的 Activity 组件，其他应用可直接调用，可能导致界面劫持或功能绕过。
+    legal_basis: 《个人信息保护法》第五十一条
+    suggestion: 应检查所有 exported="true" 的 Activity 是否确实需要对外暴露；不需要导出的组件应设置 exported="false"；需要导出的组件应设置权限保护。
+    patterns:
+      - "exported.*true"
+
+  - id: COMP-004
+    name: 检测到导出的 Service
+    type: component
+    risk: high
+    description: 应用存在导出的 Service 组件，其他应用可绑定或启动该服务，可能导致未授权功能调用或数据泄露。
+    legal_basis: 《个人信息保护法》第五十一条
+    suggestion: 应检查所有导出的 Service，不需要导出的应设置 exported="false"；需要导出的应设置自定义权限保护，避免被恶意应用调用。
+    patterns:
+      - "service.*exported"
+
+  - id: COMP-005
+    name: 检测到导出的 ContentProvider
+    type: component
+    risk: high
+    description: 应用存在导出的 ContentProvider，其他应用可查询/修改应用数据，是常见的数据泄露入口。
+    legal_basis: 《个人信息保护法》第五十一条；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 应检查所有导出的 ContentProvider，不需要导出的应设置 exported="false"；需要导出的应严格设置读写权限，并对查询参数进行校验，防止 SQL 注入。
+    patterns:
+      - "provider.*exported"
+      - "ContentProvider"
+
+  - id: COMP-006
+    name: 检测到导出的 BroadcastReceiver
+    type: component
+    risk: medium
+    description: 应用存在导出的 BroadcastReceiver，可能被恶意应用发送伪造广播触发非预期行为。
+    legal_basis: 《个人信息保护法》第五十一条
+    suggestion: 应检查所有导出的 Receiver，不需要导出的应设置 exported="false"；需要导出的应设置权限保护，并对接收的 Intent 数据进行校验。
+    patterns:
+      - "receiver.*exported"
+
+  - id: COMP-007
+    name: 检测到调试模式开启
+    type: string
+    risk: high
+    description: 应用配置中开启了调试模式（android:debuggable="true"），发布版本不应开启调试，否则可被轻易调试和逆向分析。
+    legal_basis: 《个人信息保护法》第五十一条
+    suggestion: 发布版本必须将 android:debuggable 设置为 false；在 build.gradle 中确保 release 构建类型的 debuggable 为 false。
+    patterns:
+      - "debuggable.*true"
+      - "android:debuggable=\"true\""
+
+  - id: COMP-008
+    name: 检测到网络安全配置缺失
+    type: string
+    risk: medium
+    description: 应用未配置网络安全配置（networkSecurityConfig），默认允许明文 HTTP 传输，存在数据窃听风险。
+    legal_basis: 《个人信息保护法》第五十一条 - 应采取加密等安全技术措施
+    suggestion: 应在 AndroidManifest.xml 中配置 android:networkSecurityConfig，并在 res/xml/network_security_config.xml 中设置 cleartextTrafficPermitted="false"，强制使用 HTTPS。
+    patterns:
+      - "networkSecurityConfig"
+
+  - id: COMP-009
+    name: 检测到应用支持备份到云端
+    type: string
+    risk: low
+    description: 应用配置了备份代理或允许云端备份，备份数据可能包含用户个人信息。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应检查备份数据范围，确保敏感数据不被备份；在隐私政策中说明备份功能及数据范围。
+    patterns:
+      - "backupAgent"
+      - "fullBackupContent"
+
+  - id: COMP-010
+    name: 检测到 Task 亲和性配置
+    type: string
+    risk: low
+    description: 应用配置了 taskAffinity，可能被用于任务栈劫持攻击。
+    legal_basis: 《个人信息保护法》第五十一条
+    suggestion: 如无特殊需求，应移除 taskAffinity 配置；如需要，应确保不会被恶意应用利用进行界面劫持。
+    patterns:
+      - "taskAffinity"
+
+  - id: COMP-011
+    name: 检测到自定义权限
+    type: string
+    risk: low
+    description: 应用定义了自定义权限，应检查权限保护级别是否适当。
+    legal_basis: 《个人信息保护法》
+    suggestion: 自定义权限应设置适当的 protectionLevel（signature 或 signatureOrSystem），避免使用 normal 级别导致任意应用可申请。
+    patterns:
+      - "permission.*android:name"
+
+  - id: COMP-012
+    name: 检测到安装未知来源应用权限
+    type: permission
+    risk: high
+    description: 应用申请了安装未知来源应用的权限，可在用户不知情时安装其他应用，存在恶意软件传播风险。
+    legal_basis: 工信部《关于开展APP侵害用户权益专项整治工作的通知》
+    suggestion: 除非是应用商店类应用，否则应移除该权限；应用更新应通过官方应用商店进行。
+    patterns:
+      - "REQUEST_INSTALL_PACKAGES"

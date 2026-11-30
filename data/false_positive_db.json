@@ -1,0 +1,10 @@
+{
+  "rules": [],
+  "patterns": [],
+  "stats": {
+    "total_marked": 21,
+    "by_rule_id": {
+      "TEST-RULE-001": 21
+    }
+  }
+}

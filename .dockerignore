@@ -1,0 +1,57 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+*.egg
+dist/
+build/
+*.spec
+
+# 虚拟环境
+venv/
+env/
+.venv/
+.env
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# 操作系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 项目临时文件
+web_uploads/
+web_results/
+output/
+*.db
+*.json
+!rules_metadata.json
+scan_cache.json
+task_queue.json
+
+# 日志
+*.log
+logs/
+
+# 测试
+tests/
+test_*.py
+*_test.py
+
+# 文档（可选，减小镜像体积可取消注释）
+# docs/
+# README.md
+# CHANGELOG.md
+
+# Git
+.git/
+.gitignore

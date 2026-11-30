@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>扫描结果 - {{ scan_id }} - App隐私合规检测工具</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; color: #333; line-height: 1.6; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; border-radius: 12px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+        .header h1 { font-size: 24px; margin-bottom: 4px; }
+        .header .scan-id { opacity: 0.8; font-size: 13px; }
+        .score-circle { width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,0.2); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .score-value { font-size: 36px; font-weight: 700; }
+        .score-label { font-size: 12px; opacity: 0.9; }
+        .card { background: white; border-radius: 12px; padding: 24px; margin-bottom: 20px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
+        .card h2 { font-size: 20px; margin-bottom: 16px; color: #333; border-left: 4px solid #667eea; padding-left: 12px; }
+        .dimensions-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+        .dimension-card { padding: 16px; background: #f8f9fa; border-radius: 10px; border-left: 4px solid #667eea; }
+        .dimension-name { font-weight: 600; font-size: 15px; margin-bottom: 8px; color: #333; }
+        .dimension-score { font-size: 28px; font-weight: 700; color: #667eea; }
+        .dimension-meta { font-size: 12px; color: #888; margin-top: 4px; }
+        .progress-bar { height: 8px; background: #e9ecef; border-radius: 4px; margin-top: 8px; overflow: hidden; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #667eea, #764ba2); border-radius: 4px; transition: width 0.5s; }
+        .severity-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+        .severity-badge { padding: 8px 16px; border-radius: 8px; font-weight: 600; font-size: 14px; }
+        .sev-critical { background: #f8d7da; color: #721c24; }
+        .sev-high { background: #ffeeba; color: #856404; }
+        .sev-medium { background: #fff3cd; color: #856404; }
+        .sev-low { background: #d4edda; color: #155724; }
+        .sev-info { background: #d1ecf1; color: #0c5460; }
+        .findings-table { width: 100%; border-collapse: collapse; }
+        .findings-table th, .findings-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #eee; font-size: 13px; }
+        .findings-table th { background: #f8f9fa; font-weight: 600; color: #555; }
+        .findings-table tr:hover { background: #f8f9fa; }
+        .recommendation-list { list-style: none; }
+        .recommendation-list li { padding: 10px 0; border-bottom: 1px solid #eee; display: flex; align-items: flex-start; }
+        .recommendation-list li:before { content: "✓"; color: #28a745; font-weight: bold; margin-right: 10px; }
+        .plan-item { padding: 16px; background: #f8f9fa; border-radius: 10px; margin-bottom: 12px; border-left: 4px solid #ffc107; }
+        .plan-priority { display: inline-block; background: #ffc107; color: #333; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; margin-right: 8px; }
+        .plan-title { font-weight: 600; font-size: 15px; margin-bottom: 6px; }
+        .plan-meta { font-size: 13px; color: #666; }
+        .plan-action { margin-top: 8px; font-size: 14px; color: #444; }
+        .btn { display: inline-block; padding: 10px 20px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.3s; text-decoration: none; margin-right: 8px; }
+        .btn-primary { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(102,126,234,0.4); }
+        .btn-secondary { background: #6c757d; color: white; }
+        .btn-secondary:hover { background: #5a6268; }
+        .btn-success { background: #28a745; color: white; }
+        .btn-success:hover { background: #218838; }
+        .progress-log { background: #1e1e1e; color: #d4d4d4; padding: 16px; border-radius: 8px; font-family: 'Consolas', 'Monaco', monospace; font-size: 12px; max-height: 300px; overflow-y: auto; }
+        .progress-log div { margin-bottom: 4px; }
+        .level-badge { display: inline-block; padding: 6px 14px; border-radius: 20px; font-weight: 600; font-size: 14px; }
+        .level-excellent { background: #d4edda; color: #155724; }
+        .level-good { background: #d1ecf1; color: #0c5460; }
+        .level-fair { background: #fff3cd; color: #856404; }
+        .level-poor { background: #ffeeba; color: #856404; }
+        .level-critical { background: #f8d7da; color: #721c24; }
+        .download-section { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div>
+                <h1>全维度安全扫描结果</h1>
+                <div class="scan-id">扫描ID: {{ scan_id }} | 扫描时间: {{ result.scanned_at if result else '' }}</div>
+                <div style="margin-top: 12px;">
+                    <span class="level-badge level-{{ result.security_level if result else 'unknown' }}">
+                        安全等级: {{ result.security_level if result else '未知' }}
+                    </span>
+                </div>
+            </div>
+            <div class="score-circle">
+                <div class="score-value">{{ result.overall_security_score if result else 0 }}</div>
+                <div class="score-label">综合评分</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>下载报告</h2>
+            <div class="download-section">
+                <a href="/security/scan/download/{{ scan_id }}/json" class="btn btn-primary">JSON格式</a>
+                <a href="/security/scan/download/{{ scan_id }}/markdown" class="btn btn-secondary">Markdown格式</a>
+                <a href="/security/scan/download/{{ scan_id }}/html" class="btn btn-success">HTML格式</a>
+                <a href="/security/scan" class="btn btn-secondary">返回扫描</a>
+                <a href="/security/scan/history" class="btn btn-secondary">历史记录</a>
+            </div>
+        </div>
+
+        {% if result.dimension_scores %}
+        <div class="card">
+            <h2>各维度评分</h2>
+            <div class="dimensions-grid">
+                {% for dim_key, dim_info in result.dimension_scores.items() %}
+                <div class="dimension-card">
+                    <div class="dimension-name">{{ dim_info.name }}</div>
+                    <div class="dimension-score">{{ dim_info.score }}</div>
+                    <div class="dimension-meta">权重: {{ dim_info.weight }}</div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: {{ dim_info.score }}%;"></div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if result.findings_by_severity %}
+        <div class="card">
+            <h2>发现分布</h2>
+            <div class="severity-row">
+                {% for sev, count in result.findings_by_severity.items() %}
+                <div class="severity-badge sev-{{ sev }}">{{ sev }}: {{ count }}</div>
+                {% endfor %}
+            </div>
+            <p style="font-size: 14px; color: #666;">总计发现 <strong>{{ result.total_findings }}</strong> 个问题</p>
+        </div>
+        {% endif %}
+
+        {% if result.top_findings %}
+        <div class="card">
+            <h2>高危发现 (Top 20)</h2>
+            <div style="overflow-x: auto;">
+                <table class="findings-table">
+                    <thead>
+                        <tr>
+                            <th>严重程度</th>
+                            <th>类型</th>
+                            <th>描述</th>
+                            <th>维度</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for finding in result.top_findings %}
+                        <tr>
+                            <td><span class="severity-badge sev-{{ finding.severity }}" style="padding: 4px 8px; font-size: 11px;">{{ finding.severity }}</span></td>
+                            <td>{{ finding.type if finding.type else '-' }}</td>
+                            <td>{{ finding.description if finding.description else (finding.name if finding.name else '-') }}</td>
+                            <td>{{ finding.dimension if finding.dimension else '-' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if result.recommendations %}
+        <div class="card">
+            <h2>安全建议</h2>
+            <ul class="recommendation-list">
+                {% for rec in result.recommendations %}
+                <li>{{ rec }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        {% if result.improvement_plan %}
+        <div class="card">
+            <h2>改进计划</h2>
+            {% for plan in result.improvement_plan %}
+            <div class="plan-item">
+                <div class="plan-title">
+                    <span class="plan-priority">优先级 {{ plan.priority }}</span>
+                    {{ plan.dimension_name }}
+                </div>
+                <div class="plan-meta">
+                    当前评分: {{ plan.current_score }} | 目标评分: {{ plan.target_score }} | 预估工作量: {{ plan.estimated_effort }}
+                </div>
+                <div class="plan-action">{{ plan.action }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if progress_log %}
+        <div class="card">
+            <h2>扫描日志</h2>
+            <div class="progress-log">
+                {% for log in progress_log %}
+                <div>{{ log }}</div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</body>
+</html>

@@ -1,0 +1,50 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-privacy-config
+  namespace: app-privacy
+data:
+  config.yaml: |
+    app:
+      name: "App 隐私合规检测工具"
+      version: "v13.0"
+      debug: false
+      max_upload_size: 104857600
+    scan:
+      timeout: 300
+      max_concurrent: 10
+      cache_enabled: true
+      cache_ttl: 86400
+    report:
+      formats: ["html", "json", "csv", "excel", "pdf", "word"]
+      default_format: "html"
+      output_dir: "/app/data/output"
+    distributed:
+      enabled: true
+      broker_url: "redis://app-privacy-redis:6379/0"
+      result_backend: "redis://app-privacy-redis:6379/1"
+      worker_concurrency: 4
+    security:
+      rate_limit: "100/minute"
+      max_file_size: 104857600
+      allowed_extensions: [".apk", ".ipa"]
+      enable_auth: true
+    threat_intel:
+      enabled: true
+      virustotal_api_key: ""
+      scan_timeout: 60
+    ml:
+      enabled: true
+      model_path: "/app/data/models"
+      anomaly_threshold: 0.7
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-privacy-secrets
+  namespace: app-privacy
+type: Opaque
+stringData:
+  secret-key: "change-me-in-production-use-random-secret-key"
+  database-url: "postgresql://appuser:apppassword@app-privacy-postgres:5432/app_privacy"
+  virustotal-api-key: ""

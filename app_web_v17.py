@@ -1,0 +1,265 @@
+"""
+v18.0 Web集成启动器 - 产品化收敛版
+自动注册所有安全蓝图，提供角色化首页和统一扫描入口
+使用方式：python app_web_v17.py
+"""
+import os
+import sys
+import logging
+import secrets
+from datetime import datetime
+
+PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
+
+from flask import Flask, render_template, request, redirect, url_for, jsonify
+from werkzeug.utils import secure_filename
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+# 抑制 androguard 内部 DEBUG/INFO 噪音
+for _ag_logger in ("androguard", "androguard.core", "androguard.core.axml", "androguard.core.resources"):
+    logging.getLogger(_ag_logger).setLevel(logging.WARNING)
+try:
+    from loguru import logger as _loguru_logger
+    _loguru_logger.remove()
+    _loguru_logger.add(sys.stderr, level="WARNING")
+except Exception:
+    pass
+logger = logging.getLogger(__name__)
+
+app = Flask(__name__, template_folder='templates', static_folder='static')
+# SECRET_KEY优先从环境变量读取，未设置时生成随机密钥（生产环境务必设置环境变量）
+_default_secret = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
+if not os.environ.get('SECRET_KEY'):
+    logger.warning("未设置SECRET_KEY环境变量，已生成随机密钥。生产环境请设置固定SECRET_KEY。")
+app.config['SECRET_KEY'] = _default_secret
+app.config['MAX_CONTENT_LENGTH'] = 500 * 1024 * 1024
+app.config['UPLOAD_FOLDER'] = os.path.join(PROJECT_ROOT, 'uploads')
+os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+os.makedirs(os.path.join(PROJECT_ROOT, 'reports'), exist_ok=True)
+
+blueprints_registered = []
+
+# v18.0 真实扫描服务
+try:
+    from scanner.web_scan_service import get_web_scan_service
+    scan_service = get_web_scan_service()
+    SCAN_SERVICE_ENABLED = True
+except Exception as e:
+    logger.warning(f"扫描服务初始化失败: {e}")
+    scan_service = None
+    SCAN_SERVICE_ENABLED = False
+
+try:
+    from scanner.web_integration import register_security_web
+    register_security_web(app)
+    blueprints_registered.append('web_integration (v16, 含security_api)')
+except Exception as e:
+    logger.warning(f"注册 web_integration 失败: {e}")
+
+
+@app.route('/')
+def index():
+    roles = [
+        {'id': 'analyst', 'name': '安全分析师', 'desc': '深度代码审计、漏洞扫描、RASP、API安全', 'icon': 'shield'},
+        {'id': 'compliance', 'name': '合规专员', 'desc': '隐私合规检测、权限分析、合规评分、等保映射', 'icon': 'check'},
+        {'id': 'developer', 'name': '开发者', 'desc': '快速扫描、修复建议、CI/CD集成、增量扫描', 'icon': 'code'},
+        {'id': 'manager', 'name': '管理者', 'desc': '数据看板、风险汇总、趋势分析、团队管理', 'icon': 'chart'},
+    ]
+    return render_template('v17_dashboard.html', roles=roles, blueprints=blueprints_registered, version='v18.0', year=datetime.now().year)
+
+
+@app.route('/role/<role_name>')
+def role_dashboard(role_name):
+    valid_roles = {
+        'analyst': {'name': '安全分析师', 'features': ['深度代码审计', '漏洞扫描', 'RASP运行时保护', 'API安全测试', '硬编码检测', 'SOC集成']},
+        'compliance': {'name': '合规专员', 'features': ['隐私合规检测', '权限分析', '合规评分', '等保2.0映射', '监管报告生成', '隐私政策分析']},
+        'developer': {'name': '开发者', 'features': ['快速扫描', '修复建议', 'CI/CD集成', '增量扫描', 'API文档', 'IDE插件']},
+        'manager': {'name': '管理者', 'features': ['数据看板', '风险汇总', '趋势分析', '部门对比', '整改进度', '审计日志']},
+    }
+    if role_name not in valid_roles:
+        return redirect(url_for('index'))
+    role_info = valid_roles[role_name]
+    return render_template(f'v17_role_{role_name}.html', role=role_name, role_name=role_info['name'], features=role_info['features'], version='v18.0')
+
+
+@app.route('/scan', methods=['GET', 'POST'])
+def unified_scan():
+    """v18.0 统一扫描入口 - 接入真实扫描引擎"""
+    if request.method == 'POST':
+        if 'file' not in request.files:
+            return jsonify({"error": "未选择文件"}), 400
+        file = request.files['file']
+        if file.filename == '':
+            return jsonify({"error": "文件名为空"}), 400
+        if file:
+            filename = secure_filename(file.filename)
+            filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+            file.save(filepath)
+            scan_type = request.form.get('scan_type', 'full')
+            depth = request.form.get('depth', 'normal')
+            if SCAN_SERVICE_ENABLED and scan_service:
+                task = scan_service.submit_scan(filepath, scan_type, depth)
+                return jsonify({"scan_id": task.scan_id, "filename": filename, "platform": task.platform, "status": task.status, "progress": task.progress, "message": task.message, "real_scan": True})
+            else:
+                scan_id = datetime.now().strftime('%Y%m%d_%H%M%S')
+                return jsonify({"scan_id": scan_id, "filename": filename, "status": "queued", "message": "扫描服务未启用，使用模拟模式", "real_scan": False})
+    return render_template('v17_unified_scan.html', version='v18.0')
+
+
+@app.route('/scan/<scan_id>')
+def scan_result(scan_id):
+    """扫描结果页面 - v18.0 接入真实数据"""
+    task_status = None
+    result_data = None
+    if SCAN_SERVICE_ENABLED and scan_service:
+        task_status = scan_service.get_task_status(scan_id)
+        if task_status and task_status['status'] == 'completed':
+            result_data = scan_service.get_task_result(scan_id)
+    return render_template('v17_scan_result.html', scan_id=scan_id, version='v18.0', task_status=task_status, result_data=result_data)
+
+
+@app.route('/api/v17/scan/<scan_id>/status')
+def api_scan_status(scan_id):
+    """查询扫描状态 API"""
+    if not SCAN_SERVICE_ENABLED or not scan_service:
+        return jsonify({"error": "扫描服务未启用"}), 503
+    status = scan_service.get_task_status(scan_id)
+    if not status:
+        return jsonify({"error": "扫描任务不存在"}), 404
+    return jsonify(status)
+
+
+@app.route('/api/v17/scan/<scan_id>/result')
+def api_scan_result(scan_id):
+    """获取扫描结果 API"""
+    if not SCAN_SERVICE_ENABLED or not scan_service:
+        return jsonify({"error": "扫描服务未启用"}), 503
+    result = scan_service.get_task_result(scan_id)
+    if not result:
+        return jsonify({"error": "扫描结果不存在或未完成"}), 404
+    return jsonify(result)
+
+
+@app.route('/api/v17/scan/list')
+def api_scan_list():
+    """扫描任务列表 API"""
+    if not SCAN_SERVICE_ENABLED or not scan_service:
+        return jsonify({"error": "扫描服务未启用"}), 503
+    limit = request.args.get('limit', 20, type=int)
+    return jsonify({"tasks": scan_service.list_tasks(limit), "stats": scan_service.get_stats()})
+
+
+@app.route('/report/<scan_id>/<report_type>')
+def download_report(scan_id, report_type):
+    valid_types = {'regulatory': '监管版', 'developer': '开发版', 'manager': '管理版'}
+    if report_type not in valid_types:
+        return jsonify({"error": "无效的报告类型"}), 400
+    return jsonify({"scan_id": scan_id, "report_type": report_type, "report_name": valid_types[report_type], "status": "generating"})
+
+
+@app.route('/api/v17/health')
+def api_health():
+    return jsonify({"status": "healthy", "version": "v18.0", "timestamp": datetime.now().isoformat(), "blueprints_registered": blueprints_registered, "scan_service": {"enabled": SCAN_SERVICE_ENABLED, "status": "ready" if SCAN_SERVICE_ENABLED else "disabled"}, "ai": {"enabled": True, "features": ["智能分析", "误报过滤", "风险优先级", "整改计划", "高管摘要"]}})
+
+
+@app.route('/api/v17/stats')
+def api_stats():
+    vuln_stats = {}
+    perf_stats = {}
+    try:
+        from scanner.vulnerability_db_loader import get_vulnerability_db_loader
+        loader = get_vulnerability_db_loader()
+        vuln_stats = loader.get_stats()
+    except Exception as e:
+        vuln_stats = {"error": str(e)}
+    try:
+        from scanner.performance_optimizer import get_performance_optimizer
+        opt = get_performance_optimizer()
+        perf_stats = opt.get_performance_stats()
+    except Exception as e:
+        perf_stats = {"error": str(e)}
+    return jsonify({"version": "v18.0", "vulnerability_db": vuln_stats, "performance": perf_stats, "blueprints": blueprints_registered,
+                    "ai_enabled": True, "ai_features": ["智能分析", "误报过滤", "风险优先级", "整改计划", "高管摘要"]})
+
+
+# ==================== v18 AI配置API ====================
+
+@app.route('/api/v18/ai/config', methods=['GET'])
+def api_ai_config():
+    """获取AI配置"""
+    try:
+        from scanner.ai_config import get_ai_config
+        config = get_ai_config()
+        return jsonify({"success": True, "config": config.get_all()})
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route('/api/v18/ai/config', methods=['POST'])
+def api_ai_config_update():
+    """更新AI配置"""
+    try:
+        from scanner.ai_config import get_ai_config
+        data = request.get_json() or {}
+        config = get_ai_config()
+        config.update(data)
+        return jsonify({"success": True, "config": config.get_all(), "message": "AI配置已更新"})
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route('/api/v18/ai/test-llm', methods=['POST'])
+def api_ai_test_llm():
+    """测试大模型连接"""
+    try:
+        from scanner.ai_config import get_ai_config
+        config = get_ai_config()
+        result = config.test_llm_connection()
+        return jsonify(result)
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route('/api/v18/ai/fp-stats', methods=['GET'])
+def api_ai_fp_stats():
+    """获取误报库统计"""
+    try:
+        from scanner.ai_filter import get_fp_filter
+        fp_filter = get_fp_filter()
+        stats = fp_filter.get_fp_stats()
+        return jsonify({"success": True, "stats": stats})
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route('/api/v18/ai/mark-fp', methods=['POST'])
+def api_ai_mark_fp():
+    """标记误报"""
+    try:
+        data = request.get_json() or {}
+        rule_id = data.get('rule_id', '')
+        issue_name = data.get('issue_name', '')
+        reason = data.get('reason', '')
+        if not rule_id:
+            return jsonify({"success": False, "error": "rule_id不能为空"}), 400
+        from scanner.ai_filter import get_fp_filter
+        fp_filter = get_fp_filter()
+        result = fp_filter.mark_false_positive(rule_id, issue_name, reason)
+        return jsonify({"success": result, "message": "已标记误报" if result else "标记失败"})
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+if __name__ == '__main__':
+    port = int(os.environ.get('PORT', 5000))
+    debug_mode = os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'
+    logger.info("=" * 60)
+    logger.info("App隐私合规检测工具 v18.0 AI智能分析版")
+    logger.info(f"已注册蓝图: {', '.join(blueprints_registered)}")
+    logger.info(f"AI功能: 智能分析 + 误报过滤 + 风险优先级 + 整改计划")
+    logger.info(f"Debug模式: {'开启' if debug_mode else '关闭'}")
+    logger.info(f"访问地址: http://localhost:{port}")
+    logger.info("=" * 60)
+    app.run(host='0.0.0.0', port=port, debug=debug_mode)

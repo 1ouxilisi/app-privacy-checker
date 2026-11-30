@@ -1,0 +1,145 @@
+# 第三方 SDK 检测规则
+rules:
+  - id: SDK-001
+    name: 集成友盟统计 SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成友盟统计 SDK，该 SDK 会收集设备信息、应用使用数据用于统计分析。
+    legal_basis: 《个人信息保护法》- 委托处理个人信息需告知用户并取得同意
+    suggestion: 应在隐私政策中明确披露使用友盟 SDK 及其数据收集范围；检查 SDK 初始化是否在用户同意隐私政策后进行；关闭不必要的数据采集选项。
+    patterns:
+      - name: 友盟统计
+        class_pattern: "com/umeng/|com.umeng"
+        risk_note: "收集设备标识符、使用行为数据"
+
+  - id: SDK-002
+    name: 集成极光推送 SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成极光推送 SDK，该 SDK 会收集设备信息用于消息推送，可能持续后台运行。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 应在隐私政策中披露极光 SDK；确认是否在用户同意后初始化；提供关闭推送的选项。
+    patterns:
+      - name: 极光推送
+        class_pattern: "cn/jpush/|cn.jpush"
+        risk_note: "收集设备标识、网络信息，后台保活"
+
+  - id: SDK-003
+    name: 集成百度地图 SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成百度地图 SDK，该 SDK 会收集位置信息、设备信息用于地图服务。
+    legal_basis: 《个人信息保护法》第二十八条 - 位置信息属于敏感个人信息
+    suggestion: 应在隐私政策中披露百度地图 SDK 及其位置数据收集；仅在用户同意后初始化；提供关闭定位的选项。
+    patterns:
+      - name: 百度地图
+        class_pattern: "com/baidu/mapapi/|com.baidu.mapapi"
+        risk_note: "收集精确位置、设备标识符"
+
+  - id: SDK-004
+    name: 集成高德地图 SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成高德地图 SDK，该 SDK 会收集位置信息、设备信息用于地图服务。
+    legal_basis: 《个人信息保护法》第二十八条
+    suggestion: 应在隐私政策中披露高德地图 SDK；仅在用户同意后初始化；遵循最小必要原则。
+    patterns:
+      - name: 高德地图
+        class_pattern: "com/amap/api/|com.amap.api"
+        risk_note: "收集精确位置、Wi-Fi 信息、设备标识符"
+
+  - id: SDK-005
+    name: 集成腾讯 Bugly SDK
+    type: sdk
+    risk: low
+    description: 检测到集成腾讯 Bugly SDK，用于崩溃日志收集和异常分析。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露 Bugly SDK；确认崩溃日志中不包含用户敏感个人信息。
+    patterns:
+      - name: 腾讯 Bugly
+        class_pattern: "com/tencent/bugly/|com.tencent.bugly"
+        risk_note: "收集崩溃日志、设备信息"
+
+  - id: SDK-006
+    name: 集成微信 SDK
+    type: sdk
+    risk: low
+    description: 检测到集成微信 SDK，用于微信登录、分享或支付功能。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露微信 SDK；仅在用户主动使用相关功能时调用。
+    patterns:
+      - name: 微信 SDK
+        class_pattern: "com/tencent/mm/|com.tencent.mm"
+        risk_note: "微信授权登录时获取用户公开信息"
+
+  - id: SDK-007
+    name: 集成支付宝 SDK
+    type: sdk
+    risk: low
+    description: 检测到集成支付宝 SDK，用于支付功能。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露支付宝 SDK；支付信息由支付宝处理，应用不应存储敏感支付数据。
+    patterns:
+      - name: 支付宝 SDK
+        class_pattern: "com/alipay/|com.alipay"
+        risk_note: "处理支付相关信息"
+
+  - id: SDK-008
+    name: 集成 Mob 分享 SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成 Mob 分享 SDK，该 SDK 历史上曾存在过度收集设备信息的问题。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 应在隐私政策中披露 Mob SDK；升级到最新合规版本；关闭不必要的数据采集；确认是否收集了与功能无关的信息。
+    patterns:
+      - name: Mob 分享
+        class_pattern: "cn/sharesdk/|cn.sharesdk|com/mob/"
+        risk_note: "曾因过度收集设备信息被通报"
+
+  - id: SDK-009
+    name: 集成个推 SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成个推 SDK，用于消息推送，可能收集设备信息并后台保活。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 应在隐私政策中披露个推 SDK；确认用户同意后初始化；提供关闭推送选项。
+    patterns:
+      - name: 个推
+        class_pattern: "com/igexin/|com.igexin"
+        risk_note: "收集设备标识、网络信息，后台保活"
+
+  - id: SDK-010
+    name: 集成穿山甲广告 SDK
+    type: sdk
+    risk: high
+    description: 检测到集成穿山甲（字节跳动）广告 SDK，广告 SDK 通常会大量收集设备信息、位置信息、使用行为用于广告投放和归因。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》- 超范围收集
+    suggestion: 应在隐私政策中显著披露穿山甲 SDK 及其数据收集范围；提供个性化广告关闭选项；确认 SDK 初始化在用户同意后进行；检查是否存在未经同意的预加载行为。
+    patterns:
+      - name: 穿山甲广告
+        class_pattern: "com/bytedance/|com.bytedance|com/ssm/|com.ss.android"
+        risk_note: "大量收集设备、位置、行为数据用于广告"
+
+  - id: SDK-011
+    name: 集成腾讯广点通广告 SDK
+    type: sdk
+    risk: high
+    description: 检测到集成腾讯广点通（优量汇）广告 SDK，广告 SDK 通常收集大量用户数据用于广告投放。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 应在隐私政策中显著披露优量汇 SDK；提供个性化广告关闭选项；确认用户同意后初始化。
+    patterns:
+      - name: 优量汇广告
+        class_pattern: "com/qq/e/|com.qq.e|com/tencent/ads/"
+        risk_note: "收集设备、位置、行为数据用于广告投放"
+
+  - id: SDK-012
+    name: 集成百度广告 SDK
+    type: sdk
+    risk: high
+    description: 检测到集成百度广告（百青藤）SDK，广告 SDK 通常收集大量用户数据用于广告投放。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 应在隐私政策中显著披露百度广告 SDK；提供个性化广告关闭选项。
+    patterns:
+      - name: 百度广告
+        class_pattern: "com/baidu/mobads/|com.baidu.mobads"
+        risk_note: "收集设备、位置、行为数据用于广告投放"

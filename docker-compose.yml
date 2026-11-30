@@ -1,0 +1,57 @@
+# App 隐私合规检测工具 v18.0 - Docker Compose
+version: '3.8'
+
+services:
+  web:
+    build: .
+    container_name: app-privacy-checker
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_ENV=production
+      - SECRET_KEY=${SECRET_KEY:-change-this-in-production}
+      - MAX_CONTENT_LENGTH=524288000
+    volumes:
+      - ./web_uploads:/app/web_uploads
+      - ./web_results:/app/web_results
+      - ./output:/app/output
+      - ./uploads:/app/uploads
+      - ./reports:/app/reports
+      - ./plugins:/app/plugins
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - app-network
+
+  # 可选：Nginx反向代理（生产环境推荐，需先配置SSL证书）
+  # 启用方式: docker-compose --profile with-nginx up -d
+  nginx:
+    image: nginx:alpine
+    container_name: app-privacy-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - web
+    networks:
+      - app-network
+    profiles:
+      - with-nginx
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  web_uploads:
+  web_results:
+  output:

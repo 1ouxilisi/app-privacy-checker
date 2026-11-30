@@ -1,0 +1,126 @@
+# App隐私合规检测系统 v18.0 - 快速开始
+
+## 5分钟跑起来
+
+### 方式一：本地运行（推荐新手）
+
+```bash
+# 1. 安装依赖
+pip install -r requirements.txt
+
+# 2. 启动Web服务
+python app_web_v17.py
+
+# 3. 打开浏览器访问
+# http://localhost:5000
+```
+
+### 方式二：Docker运行（推荐生产环境）
+
+```bash
+# 构建并启动
+docker-compose up -d
+
+# 访问
+# http://localhost:5000
+
+# 查看日志
+docker-compose logs -f
+
+# 停止
+docker-compose down
+```
+
+### 方式三：Docker + Nginx（生产环境推荐）
+
+```bash
+# 生成自签名SSL证书（测试用）
+mkdir -p ssl
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+  -keyout ssl/key.pem -out ssl/cert.pem -subj "/CN=localhost"
+
+# 启动（含Nginx）
+docker-compose --profile with-nginx up -d
+
+# 访问
+# HTTP: http://localhost （自动跳转到HTTPS）
+# HTTPS: https://localhost
+```
+
+## 系统要求
+
+- Python 3.8+（推荐 3.10+）
+- 内存：最低 2GB，推荐 4GB+
+- 磁盘：200MB+
+- 操作系统：Windows / Linux / macOS
+
+## 核心功能
+
+- **双平台扫描**：Android APK + iOS IPA
+- **107条检测规则**：权限/数据收集/第三方SDK/网络传输/存储安全/代码安全
+- **AI智能分析**：合规评分(0-100) + 风险优先级(P0-P3) + 整改计划 + 误报过滤
+- **6种报告格式**：Word / PDF / HTML / Excel / JSON / Markdown
+- **Web界面 + REST API**：支持私有化部署
+
+## 目录结构
+
+```
+AppPrivacyChecker-v18/
+├── app_web_v17.py      # Web主入口
+├── requirements.txt     # Python依赖
+├── Dockerfile           # Docker构建
+├── docker-compose.yml   # Docker Compose配置
+├── nginx.conf           # Nginx反向代理配置
+├── .env.example         # 环境变量示例
+├── scanner/             # 核心模块（66个Python文件）
+├── templates/           # Web模板（22个HTML）
+├── rules/               # 检测规则（7套YAML）
+├── data/                # 数据文件（漏洞库等）
+├── docs/                # 文档（用户手册/法律文件等）
+├── tools/               # 工具脚本
+└── tests/               # 测试用例（93个测试）
+```
+
+## 环境变量配置
+
+复制 `.env.example` 为 `.env` 并修改：
+
+```bash
+# Flask配置
+SECRET_KEY=your-secret-key-here    # 生产环境务必设置
+FLASK_ENV=production
+MAX_CONTENT_LENGTH=524288000
+
+# Web服务配置
+WEB_HOST=0.0.0.0
+WEB_PORT=5000
+
+# 用户认证（本地使用建议关闭，团队共享建议开启）
+ENABLE_AUTH=false
+```
+
+## 常见问题
+
+**Q: 启动报错 `ModuleNotFoundError: No module named 'flask'`**
+A: 运行 `pip install -r requirements.txt` 安装依赖。
+
+**Q: 扫描大APK时内存不足**
+A: 增加系统内存到4GB以上，或在 `.env` 中设置 `MAX_CONTENT_LENGTH` 限制上传大小。
+
+**Q: PDF报告中文乱码**
+A: Docker镜像已内置中文字体。本地运行请安装中文字体（Windows默认有，Linux需安装 `fonts-wqy-zenhei`）。
+
+**Q: 如何开启Debug模式**
+A: 设置环境变量 `FLASK_DEBUG=true` 后启动。生产环境请勿开启。
+
+## 技术支持
+
+- 文档：见 `docs/` 目录
+- 用户手册：`docs/用户手册.md`
+- 检测能力：`docs/检测能力对照表.md`
+
+## 版本信息
+
+- 当前版本：v18.0
+- 代码规模：7.1万行 / 66模块 / 93个测试
+- 最后更新：2026-08-26

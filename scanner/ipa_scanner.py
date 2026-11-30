@@ -1,0 +1,297 @@
+"""
+iOS IPA 静态扫描模块
+解析 IPA 文件，提取权限、SDK、敏感 API 等信息
+仅限检测自己拥有或已获授权的 iOS 应用
+"""
+import os
+import re
+import zipfile
+import plistlib
+import tempfile
+import shutil
+
+
+class IPAScanner:
+    """iOS IPA 静态扫描器"""
+
+    # iOS 权限键映射
+    PERMISSION_KEYS = {
+        "NSCameraUsageDescription": "相机权限",
+        "NSMicrophoneUsageDescription": "麦克风权限",
+        "NSPhotoLibraryUsageDescription": "相册权限",
+        "NSPhotoLibraryAddUsageDescription": "保存到相册权限",
+        "NSLocationWhenInUseUsageDescription": "使用时定位权限",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "始终定位权限",
+        "NSLocationAlwaysUsageDescription": "始终定位权限（旧版）",
+        "NSContactsUsageDescription": "通讯录权限",
+        "NSCalendarsUsageDescription": "日历权限",
+        "NSRemindersUsageDescription": "提醒事项权限",
+        "NSMotionUsageDescription": "运动与健身权限",
+        "NSHealthShareUsageDescription": "健康数据分享权限",
+        "NSHealthUpdateUsageDescription": "健康数据更新权限",
+        "NSBluetoothAlwaysUsageDescription": "蓝牙权限",
+        "NSBluetoothPeripheralUsageDescription": "蓝牙外设权限",
+        "NSSpeechRecognitionUsageDescription": "语音识别权限",
+        "NSSiriUsageDescription": "Siri 权限",
+        "NSFaceIDUsageDescription": "FaceID 权限",
+        "NSAppleMusicUsageDescription": "媒体与Apple Music权限",
+        "NSHomeKitUsageDescription": "HomeKit 权限",
+        "NSUserTrackingUsageDescription": "用户追踪权限（ATT）",
+        "NSLocalNetworkUsageDescription": "本地网络权限",
+        "NSNearbyInteractionUsageDescription": "近距离交互权限",
+        "NSFallDetectionUsageDescription": "跌倒检测权限",
+        "NSSensorUsageDescription": "传感器权限",
+        "NSFileProviderDomainUsageDescription": "文件提供者权限",
+        "NSDesktopFolderUsageDescription": "桌面文件夹权限",
+        "NSDocumentsFolderUsageDescription": "文稿文件夹权限",
+        "NSDownloadsFolderUsageDescription": "下载文件夹权限",
+        "NSNetworkVolumesUsageDescription": "网络卷宗权限",
+        "NSRemovableVolumesUsageDescription": "可移动卷宗权限",
+    }
+
+    # 常见 iOS SDK 框架/类名前缀
+    SDK_PATTERNS = {
+        "微信SDK": ["WXApi", "WechatOpenSDK", "WXApiObject"],
+        "支付宝SDK": ["AlipaySDK", "APayAuthInfo"],
+        "QQ/腾讯SDK": ["TencentOAuth", "QQApiInterface", "TencentShare"],
+        "微博SDK": ["WeiboSDK", "WBHttpRequest"],
+        "抖音SDK": ["DouyinOpenSDK", "BDOpenPlatform"],
+        "快手SDK": ["KSApi", "KSShare"],
+        "小红书SDK": ["XHSShare", "XHSApi"],
+        "B站SDK": ["BiliOpenAPI", "BilibiliSDK"],
+        "友盟统计": ["MobClick", "UMAnalytics", "UMConfigure"],
+        "极光推送": ["JPUSHService", "JPUSHRegisterEntity"],
+        "个推": ["GeTuiSdk", "GTSdk"],
+        "百度地图": ["BMKMapManager", "BMKMapView"],
+        "高德地图": ["MAMapView", "AMapSearchAPI"],
+        "腾讯地图": ["QMapView", "TencentMapSDK"],
+        "百度统计": ["BaiduMobStat", "BaiduMobStatTracker"],
+        "Firebase": ["FIRApp", "FIROptions", "GULAppDelegateSwizzler"],
+        "Google分析": ["GAITracker", "GAI"],
+        "AppsFlyer": ["AppsFlyerLib", "AppsFlyerTracker"],
+        "Adjust": ["Adjust", "ADJConfig"],
+        "Bugly": ["Bugly", "CrashReporter"],
+        "Fabric/Crashlytics": ["Crashlytics", "CLSManager"],
+        "Sentry": ["SentryClient", "SentrySDK"],
+        "融云IM": ["RCIM", "RongIMClient"],
+        "环信IM": ["EMClient", "Hyphenate"],
+        "网易云信": ["NIMSDK", "NIMSession"],
+        "声网Agora": ["AgoraRtcEngineKit", "AgoraRtcEngine"],
+        "腾讯云TRTC": ["TRTCCloud", "TXLivePush"],
+        "七牛云": ["QNUploadManager", "Qiniu"],
+        "阿里云OSS": ["OSSClient", "OSSTask"],
+        "腾讯云COS": ["COSService", "COSXML"],
+    }
+
+    def __init__(self, ipa_path):
+        self.ipa_path = ipa_path
+        self.temp_dir = None
+        self.app_dir = None
+        self.info_plist = {}
+        self.all_strings = []
+        self.frameworks = []
+        self.binary_path = None
+        self._parse()
+
+    def __del__(self):
+        """清理临时目录"""
+        if self.temp_dir and os.path.exists(self.temp_dir):
+            try:
+                shutil.rmtree(self.temp_dir, ignore_errors=True)
+            except Exception:
+                pass
+
+    def _parse(self):
+        """解析 IPA 文件"""
+        if not os.path.exists(self.ipa_path):
+            raise FileNotFoundError(f"IPA 文件不存在: {self.ipa_path}")
+
+        # 创建临时目录解压
+        self.temp_dir = tempfile.mkdtemp(prefix="ipa_scan_")
+
+        try:
+            with zipfile.ZipFile(self.ipa_path, 'r') as zf:
+                zf.extractall(self.temp_dir)
+
+            # 找到 .app 目录
+            payload_dir = os.path.join(self.temp_dir, "Payload")
+            if not os.path.exists(payload_dir):
+                raise ValueError("IPA 格式错误：未找到 Payload 目录")
+
+            app_dirs = [d for d in os.listdir(payload_dir) if d.endswith(".app")]
+            if not app_dirs:
+                raise ValueError("IPA 格式错误：未找到 .app 目录")
+
+            self.app_dir = os.path.join(payload_dir, app_dirs[0])
+
+            # 解析 Info.plist
+            plist_path = os.path.join(self.app_dir, "Info.plist")
+            if os.path.exists(plist_path):
+                with open(plist_path, "rb") as f:
+                    self.info_plist = plistlib.load(f)
+
+            # 找到可执行文件
+            executable_name = self.info_plist.get("CFBundleExecutable", "")
+            if executable_name:
+                self.binary_path = os.path.join(self.app_dir, executable_name)
+                if os.path.exists(self.binary_path):
+                    self._extract_strings(self.binary_path)
+
+            # 扫描 Frameworks
+            frameworks_dir = os.path.join(self.app_dir, "Frameworks")
+            if os.path.exists(frameworks_dir):
+                for item in os.listdir(frameworks_dir):
+                    if item.endswith(".framework"):
+                        self.frameworks.append(item)
+
+            # 扫描 PlugIns（扩展）
+            plugins_dir = os.path.join(self.app_dir, "PlugIns")
+            self.plugins = []
+            if os.path.exists(plugins_dir):
+                for item in os.listdir(plugins_dir):
+                    if item.endswith(".appex"):
+                        self.plugins.append(item)
+
+        except Exception as e:
+            # 清理并重新抛出
+            if self.temp_dir and os.path.exists(self.temp_dir):
+                shutil.rmtree(self.temp_dir, ignore_errors=True)
+            raise e
+
+    def _extract_strings(self, binary_path, min_length=4):
+        """从二进制文件中提取可打印字符串（类似 strings 命令）"""
+        try:
+            with open(binary_path, "rb") as f:
+                data = f.read()
+
+            # 简单的 strings 实现：提取连续的可打印 ASCII 字符
+            current = []
+            for byte in data:
+                if 32 <= byte <= 126:
+                    current.append(chr(byte))
+                else:
+                    if len(current) >= min_length:
+                        self.all_strings.append("".join(current))
+                    current = []
+            if len(current) >= min_length:
+                self.all_strings.append("".join(current))
+        except Exception as e:
+            print(f"[警告] 字符串提取失败: {e}")
+
+    def get_basic_info(self):
+        """获取应用基本信息"""
+        return {
+            "app_name": self.info_plist.get("CFBundleDisplayName",
+                        self.info_plist.get("CFBundleName", "未知")),
+            "bundle_id": self.info_plist.get("CFBundleIdentifier", "未知"),
+            "version": self.info_plist.get("CFBundleShortVersionString", "未知"),
+            "build": self.info_plist.get("CFBundleVersion", "未知"),
+            "min_ios": self.info_plist.get("MinimumOSVersion", "未知"),
+            "platform": self.info_plist.get("DTPlatformName", "iOS"),
+            "executable": self.info_plist.get("CFBundleExecutable", "未知"),
+            "url_schemes": self._get_url_schemes(),
+            "frameworks_count": len(self.frameworks),
+            "plugins_count": len(getattr(self, 'plugins', [])),
+        }
+
+    def _get_url_schemes(self):
+        """获取 URL Schemes"""
+        schemes = []
+        url_types = self.info_plist.get("CFBundleURLTypes", [])
+        for url_type in url_types:
+            for scheme in url_type.get("CFBundleURLSchemes", []):
+                schemes.append(scheme)
+        return schemes
+
+    def get_permissions(self):
+        """获取声明的权限（Info.plist 中的 usage description）"""
+        permissions = {}
+        for key, desc in self.PERMISSION_KEYS.items():
+            if key in self.info_plist:
+                permissions[key] = {
+                    "name": desc,
+                    "description": self.info_plist[key],
+                }
+        return permissions
+
+    def get_permission_list(self):
+        """获取权限名称列表（兼容规则引擎格式）"""
+        perms = self.get_permissions()
+        return [f"{key} ({info['name']})" for key, info in perms.items()]
+
+    def detect_sdk(self):
+        """检测集成的第三方 SDK"""
+        detected = {}
+        for sdk_name, patterns in self.SDK_PATTERNS.items():
+            found = []
+            for pat in patterns:
+                for s in self.all_strings:
+                    if pat in s:
+                        found.append(s)
+                        break
+            if found:
+                detected[sdk_name] = {
+                    "count": len(found),
+                    "samples": found[:3],
+                }
+        return detected
+
+    def search_strings(self, pattern):
+        """在字符串池中搜索"""
+        regex = re.compile(pattern, re.IGNORECASE)
+        return [s for s in self.all_strings if regex.search(s)]
+
+    def check_privacy_policy(self):
+        """检查隐私政策相关 URL"""
+        url_patterns = [
+            r"https?://[^\s\"']+privacy[^\s\"']*",
+            r"https?://[^\s\"']+agreement[^\s\"']*",
+            r"https?://[^\s\"']+user[^\s\"']*",
+            r"隐私政策",
+            r"用户协议",
+        ]
+        found = []
+        for pat in url_patterns:
+            matches = self.search_strings(pat)
+            found.extend(matches[:5])
+        return list(set(found))
+
+    def check_app_transport_security(self):
+        """检查 App Transport Security (ATS) 配置"""
+        ats = self.info_plist.get("NSAppTransportSecurity", {})
+        if not ats:
+            return {"ats_enabled": True, "allows_arbitrary": False, "details": "默认启用 ATS"}
+
+        allows_arbitrary = ats.get("NSAllowsArbitraryLoads", False)
+        exception_domains = ats.get("NSExceptionDomains", {})
+
+        return {
+            "ats_enabled": not allows_arbitrary,
+            "allows_arbitrary": allows_arbitrary,
+            "exception_domains": list(exception_domains.keys()),
+            "details": "允许任意HTTP连接" if allows_arbitrary else "ATS已配置",
+        }
+
+    def get_full_report_data(self):
+        """获取完整扫描数据"""
+        return {
+            "platform": "ios",
+            "basic_info": self.get_basic_info(),
+            "permissions": self.get_permission_list(),
+            "permission_details": self.get_permissions(),
+            "url_schemes": self._get_url_schemes(),
+            "frameworks": self.frameworks,
+            "plugins": getattr(self, 'plugins', []),
+            "all_strings": self.all_strings,
+            "all_classes": [],  # iOS 不直接提供类列表
+            "all_methods": [],
+            "detected_sdks": self.detect_sdk(),
+            "ats_config": self.check_app_transport_security(),
+            "privacy_policy_urls": self.check_privacy_policy(),
+            "activities": [],  # 兼容字段
+            "services": [],
+            "receivers": [],
+            "providers": [],
+            "privacy_policy_files": [],
+            "native_libs": self.frameworks,
+        }

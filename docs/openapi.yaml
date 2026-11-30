@@ -1,0 +1,504 @@
+openapi: 3.0.3
+info:
+  title: App 隐私合规检测工具 API
+  description: |
+    App 隐私合规检测工具的 REST API 文档。
+    支持 Android APK 和 iOS IPA 的隐私合规自动化检测。
+    
+    检测维度：权限合规、SDK检测、敏感行为、组件安全、网络安全、隐私合规、代码安全、OWASP Mobile Top 10。
+    
+    免责声明：本工具基于静态分析技术生成检测结果，仅供参考，不构成法律意见。仅限检测自己拥有或已获授权的应用。
+  version: "9.0.0"
+  contact:
+    name: App Privacy Checker
+  license:
+    name: MIT
+servers:
+  - url: http://localhost:5000
+    description: 本地开发服务器
+  - url: https://localhost
+    description: HTTPS 生产服务器（Nginx 反向代理）
+
+tags:
+  - name: 扫描
+    description: 应用上传与扫描相关接口
+  - name: 结果
+    description: 扫描结果查询与报告下载
+  - name: 历史
+    description: 扫描历史记录
+  - name: 认证
+    description: 用户注册、登录、登出（需启用 ENABLE_AUTH）
+  - name: 用户
+    description: 用户信息与管理（需启用 ENABLE_AUTH）
+  - name: 系统
+    description: 系统信息与健康检查
+
+paths:
+  /:
+    get:
+      tags: [系统]
+      summary: 首页
+      description: 返回 Web 界面首页
+      responses:
+        '200':
+          description: 首页 HTML
+
+  /health:
+    get:
+      tags: [系统]
+      summary: 健康检查
+      description: 用于 Docker 健康检查和负载均衡
+      responses:
+        '200':
+          description: 服务正常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /api/upload:
+    post:
+      tags: [扫描]
+      summary: 上传应用并启动扫描
+      description: 上传 APK 或 IPA 文件，启动异步扫描。返回 scan_id 用于后续查询状态和结果。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: APK 或 IPA 文件（最大 500MB）
+      responses:
+        '200':
+          description: 上传成功，扫描已启动
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  scan_id:
+                    type: string
+                    description: 扫描任务ID
+                    example: "scan_20260823_180249_abc123"
+                  filename:
+                    type: string
+                    example: "example.apk"
+                  message:
+                    type: string
+                    example: "文件上传成功，扫描已启动"
+        '400':
+          description: 请求错误（无文件、文件过大、格式不支持）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: false
+                  error:
+                    type: string
+
+  /api/status/{scan_id}:
+    get:
+      tags: [扫描]
+      summary: 查询扫描状态
+      description: 查询指定扫描任务的当前状态和进度
+      parameters:
+        - name: scan_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: 扫描任务ID
+      responses:
+        '200':
+          description: 扫描状态
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  scan_id:
+                    type: string
+                  status:
+                    type: string
+                    enum: [pending, scanning, completed, failed]
+                    description: 扫描状态
+                  progress:
+                    type: integer
+                    description: 进度百分比（0-100）
+                    example: 65
+                  filename:
+                    type: string
+                  start_time:
+                    type: string
+                    format: date-time
+                  message:
+                    type: string
+                    description: 当前阶段描述
+        '404':
+          description: 扫描任务不存在
+
+  /api/result/{scan_id}:
+    get:
+      tags: [结果]
+      summary: 获取扫描结果
+      description: 获取扫描完成后的完整检测结果，包括问题列表、摘要、网络分析、代码审计、OWASP映射、合规评分等
+      parameters:
+        - name: scan_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 扫描结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  scan_id:
+                    type: string
+                  status:
+                    type: string
+                    example: completed
+                  scan_data:
+                    type: object
+                    description: 应用基本信息
+                    properties:
+                      app_name:
+                        type: string
+                      package_name:
+                        type: string
+                      version_name:
+                        type: string
+                      platform:
+                        type: string
+                        enum: [android, ios]
+                      file_size:
+                        type: integer
+                  summary:
+                    type: object
+                    description: 问题摘要统计
+                    properties:
+                      total:
+                        type: integer
+                      high:
+                        type: integer
+                      medium:
+                        type: integer
+                      low:
+                        type: integer
+                  results:
+                    type: array
+                    description: 检测问题列表
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        risk_level:
+                          type: string
+                          enum: [high, medium, low, info]
+                        category:
+                          type: string
+                        description:
+                          type: string
+                        match_count:
+                          type: integer
+                        matches:
+                          type: array
+                          items:
+                            type: object
+                  network_analysis:
+                    type: object
+                    description: 网络请求深度分析
+                  code_audit:
+                    type: object
+                    description: 代码安全审计结果
+                  owasp_top10:
+                    type: object
+                    description: OWASP Mobile Top 10 映射
+                  compliance_score:
+                    type: object
+                    description: 合规评分
+        '404':
+          description: 扫描任务不存在或尚未完成
+
+  /api/download/{scan_id}/{format}:
+    get:
+      tags: [结果]
+      summary: 下载检测报告
+      description: 下载指定格式的检测报告
+      parameters:
+        - name: scan_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: format
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [html, json, csv, excel, word, pdf]
+          description: 报告格式
+      responses:
+        '200':
+          description: 报告文件
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: 扫描任务不存在或报告生成失败
+
+  /history:
+    get:
+      tags: [历史]
+      summary: 扫描历史记录页面
+      description: 返回 Web 界面的历史记录页面
+      responses:
+        '200':
+          description: 历史记录页面 HTML
+
+  /api/history:
+    get:
+      tags: [历史]
+      summary: 获取扫描历史列表
+      description: 获取所有扫描历史记录的列表（JSON格式）
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+          description: 返回记录数上限
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+          description: 偏移量
+      responses:
+        '200':
+          description: 历史记录列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    scan_id:
+                      type: string
+                    app_name:
+                      type: string
+                    package_name:
+                      type: string
+                    version:
+                      type: string
+                    platform:
+                      type: string
+                    scan_time:
+                      type: string
+                      format: date-time
+                    high_count:
+                      type: integer
+                    medium_count:
+                      type: integer
+                    low_count:
+                      type: integer
+
+  /about:
+    get:
+      tags: [系统]
+      summary: 关于页面
+      responses:
+        '200':
+          description: 关于页面 HTML
+
+  /api/info:
+    get:
+      tags: [系统]
+      summary: 获取系统信息
+      description: 获取工具版本、规则数量、支持的平台等系统信息
+      responses:
+        '200':
+          description: 系统信息
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version:
+                    type: string
+                    example: "9.0.0"
+                  name:
+                    type: string
+                    example: "App 隐私合规检测工具"
+                  rules_count:
+                    type: integer
+                    example: 107
+                  supported_platforms:
+                    type: array
+                    items:
+                      type: string
+                    example: ["android", "ios"]
+                  supported_formats:
+                    type: array
+                    items:
+                      type: string
+                    example: ["html", "json", "csv", "excel", "word", "pdf"]
+                  auth_enabled:
+                    type: boolean
+                    example: false
+
+  /login:
+    get:
+      tags: [认证]
+      summary: 登录页面
+      description: 返回登录页面 HTML（需启用 ENABLE_AUTH）
+      responses:
+        '200':
+          description: 登录页面 HTML
+        '302':
+          description: 认证未启用时重定向到首页
+    post:
+      tags: [认证]
+      summary: 用户登录
+      description: 验证用户名和密码，创建会话（需启用 ENABLE_AUTH）
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '302':
+          description: 登录成功，重定向到首页或 next 参数指定页面
+        '200':
+          description: 登录失败，返回登录页面 with error
+
+  /register:
+    get:
+      tags: [认证]
+      summary: 注册页面
+      responses:
+        '200':
+          description: 注册页面 HTML
+    post:
+      tags: [认证]
+      summary: 用户注册
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [username, password, confirm_password]
+              properties:
+                username:
+                  type: string
+                  description: 3-32字符，字母数字下划线连字符
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  description: 至少6位
+                confirm_password:
+                  type: string
+      responses:
+        '302':
+          description: 注册成功，重定向到登录页
+        '200':
+          description: 注册失败，返回注册页面 with error
+
+  /logout:
+    get:
+      tags: [认证]
+      summary: 用户登出
+      description: 清除当前会话，重定向到首页
+      responses:
+        '302':
+          description: 登出成功，重定向到首页
+
+  /profile:
+    get:
+      tags: [用户]
+      summary: 个人中心页面
+      description: 显示当前用户信息和扫描统计（需登录）
+      responses:
+        '200':
+          description: 个人中心页面 HTML
+        '302':
+          description: 未登录时重定向到登录页
+
+  /admin:
+    get:
+      tags: [用户]
+      summary: 管理后台页面
+      description: 显示用户列表和系统统计（仅管理员可访问）
+      responses:
+        '200':
+          description: 管理后台页面 HTML
+        '302':
+          description: 未登录或非管理员时重定向
+
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: string
+    ScanResult:
+      type: object
+      properties:
+        scan_id:
+          type: string
+        status:
+          type: string
+        scan_data:
+          type: object
+        summary:
+          type: object
+        results:
+          type: array
+          items:
+            type: object
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: session

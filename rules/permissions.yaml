@@ -1,0 +1,151 @@
+# 权限检测规则
+rules:
+  - id: PERM-001
+    name: 申请读取通讯录权限
+    type: permission
+    risk: high
+    description: 应用申请了读取通讯录权限，可能收集用户联系人信息，属于高度敏感个人信息。
+    legal_basis: 《个人信息保护法》第二十八条 - 敏感个人信息处理需取得单独同意；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 如非核心功能必需，应移除该权限；如确需使用，必须在隐私政策中明确说明用途并取得用户单独同意，且遵循最小必要原则。
+    patterns:
+      - "android\\.permission\\.READ_CONTACTS"
+
+  - id: PERM-002
+    name: 申请写入通讯录权限
+    type: permission
+    risk: high
+    description: 应用申请了写入通讯录权限，可能修改用户联系人数据。
+    legal_basis: 《个人信息保护法》第二十八条
+    suggestion: 如非核心功能必需，应移除该权限；如确需使用，必须明确告知用户并取得单独同意。
+    patterns:
+      - "android\\.permission\\.WRITE_CONTACTS"
+
+  - id: PERM-003
+    name: 申请读取短信权限
+    type: permission
+    risk: high
+    description: 应用申请了读取短信权限，可能收集用户短信内容，属于高度敏感个人信息。
+    legal_basis: 《个人信息保护法》第二十八条；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 强烈建议移除该权限。短信验证码功能应使用 SMS Retriever API 或短信广播接收器，无需读取全部短信。
+    patterns:
+      - "android\\.permission\\.READ_SMS"
+
+  - id: PERM-004
+    name: 申请发送短信权限
+    type: permission
+    risk: high
+    description: 应用申请了发送短信权限，可能在用户不知情时发送短信，存在资费消耗风险。
+    legal_basis: 《App违法违规收集使用个人信息行为认定方法》；工信部《关于开展APP侵害用户权益专项整治工作的通知》
+    suggestion: 如非核心功能（如短信分享）必需，应移除该权限；使用时必须明确告知用户并由用户主动触发。
+    patterns:
+      - "android\\.permission\\.SEND_SMS"
+
+  - id: PERM-005
+    name: 申请精确定位权限
+    type: permission
+    risk: medium
+    description: 应用申请了精确定位权限（GPS），可获取用户精确地理位置。
+    legal_basis: 《个人信息保护法》第二十八条 - 行踪轨迹属于敏感个人信息
+    suggestion: 如非地图、导航等核心功能，应改用粗略定位（ACCESS_COARSE_LOCATION）；必须在隐私政策中说明定位用途并提供关闭选项。
+    patterns:
+      - "android\\.permission\\.ACCESS_FINE_LOCATION"
+
+  - id: PERM-006
+    name: 申请后台定位权限
+    type: permission
+    risk: high
+    description: 应用申请了后台定位权限，可在用户不使用应用时持续获取位置信息，存在严重隐私风险。
+    legal_basis: 《个人信息保护法》第二十八条；《App违法违规收集使用个人信息行为认定方法》- 后台收集个人信息
+    suggestion: 除非是导航、运动记录等必须后台运行的应用，否则应移除该权限；使用时必须取得用户单独同意并显著告知。
+    patterns:
+      - "android\\.permission\\.ACCESS_BACKGROUND_LOCATION"
+
+  - id: PERM-007
+    name: 申请相机权限
+    type: permission
+    risk: medium
+    description: 应用申请了相机权限，可访问摄像头拍摄照片或视频。
+    legal_basis: 《个人信息保护法》第二十八条
+    suggestion: 如非扫码、拍照等核心功能必需，应移除；使用时必须在用户主动触发时申请，不得预先申请。
+    patterns:
+      - "android\\.permission\\.CAMERA"
+
+  - id: PERM-008
+    name: 申请录音权限
+    type: permission
+    risk: high
+    description: 应用申请了录音权限，可录制环境声音，存在严重隐私风险。
+    legal_basis: 《个人信息保护法》第二十八条
+    suggestion: 如非语音输入、通话录音等核心功能，应移除；使用时必须明确告知并取得用户单独同意，不得后台静默录音。
+    patterns:
+      - "android\\.permission\\.RECORD_AUDIO"
+
+  - id: PERM-009
+    name: 申请读取电话状态权限
+    type: permission
+    risk: medium
+    description: 应用申请了读取电话状态权限，可获取设备 IMEI、IMSI、手机号等设备标识符。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》- 收集设备信息
+    suggestion: Android 10+ 已限制第三方应用获取 IMEI，应使用 Android ID 或 Firebase Instance ID 等替代方案；如非必需应移除。
+    patterns:
+      - "android\\.permission\\.READ_PHONE_STATE"
+
+  - id: PERM-010
+    name: 申请读取外部存储权限
+    type: permission
+    risk: low
+    description: 应用申请了读取外部存储权限，可访问用户存储在 SD 卡上的文件。
+    legal_basis: 《个人信息保护法》
+    suggestion: 如非文件选择、图片浏览等功能必需，应使用 SAF（Storage Access Framework）替代；Android 13+ 应使用细分媒体权限。
+    patterns:
+      - "android\\.permission\\.READ_EXTERNAL_STORAGE"
+
+  - id: PERM-011
+    name: 申请写入外部存储权限
+    type: permission
+    risk: low
+    description: 应用申请了写入外部存储权限，可修改用户存储在 SD 卡上的文件。
+    legal_basis: 《个人信息保护法》
+    suggestion: 优先使用应用私有目录存储，避免申请外部存储写入权限；Android 10+ 推荐使用 MediaStore API。
+    patterns:
+      - "android\\.permission\\.WRITE_EXTERNAL_STORAGE"
+
+  - id: PERM-012
+    name: 申请读取日历权限
+    type: permission
+    risk: medium
+    description: 应用申请了读取日历权限，可获取用户日程安排信息。
+    legal_basis: 《个人信息保护法》第二十八条
+    suggestion: 如非日历同步、提醒等核心功能，应移除；使用时必须取得用户同意。
+    patterns:
+      - "android\\.permission\\.READ_CALENDAR"
+
+  - id: PERM-013
+    name: 申请获取账户列表权限
+    type: permission
+    risk: medium
+    description: 应用申请了获取账户列表权限，可获取设备上已登录的账户信息（包括邮箱等）。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 如非必需应移除；如需账户登录功能，应使用系统 AccountPicker 让用户主动选择，而非读取全部账户列表。
+    patterns:
+      - "android\\.permission\\.GET_ACCOUNTS"
+
+  - id: PERM-014
+    name: 申请安装应用权限
+    type: permission
+    risk: high
+    description: 应用申请了安装其他应用的权限，存在静默安装恶意软件的风险。
+    legal_basis: 工信部《关于开展APP侵害用户权益专项整治工作的通知》
+    suggestion: 除非是应用商店类应用，否则应移除该权限；应用更新应通过官方应用商店进行。
+    patterns:
+      - "android\\.permission\\.REQUEST_INSTALL_PACKAGES"
+
+  - id: PERM-015
+    name: 申请系统弹窗权限
+    type: permission
+    risk: medium
+    description: 应用申请了在其他应用上层显示的权限，可能用于弹窗广告或欺诈性界面。
+    legal_basis: 工信部《关于开展APP侵害用户权益专项整治工作的通知》- 弹窗骚扰
+    suggestion: 如非悬浮窗、来电显示等核心功能，应移除；不得用于欺骗性弹窗或强制广告。
+    patterns:
+      - "android\\.permission\\.SYSTEM_ALERT_WINDOW"

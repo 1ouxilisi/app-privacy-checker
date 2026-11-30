@@ -1,0 +1,32 @@
+{
+  "ai_enabled": true,
+  "ai_analysis_enabled": true,
+  "fp_filter_enabled": true,
+  "llm_enabled": false,
+  "llm_provider": "doubao",
+  "llm_api_key": "",
+  "llm_model": "doubao-pro",
+  "llm_api_base": "https://ark.cn-beijing.volces.com/api/v3",
+  "llm_max_tokens": 2000,
+  "llm_temperature": 0.3,
+  "llm_timeout": 30,
+  "analysis_strategy": {
+    "include_overall_assessment": true,
+    "include_risk_priority": true,
+    "include_remediation_plan": true,
+    "include_compliance_trend": true,
+    "include_executive_summary": true,
+    "include_category_analysis": true,
+    "max_issues_for_llm": 30
+  },
+  "fp_filter_strategy": {
+    "auto_filter": true,
+    "min_confidence_to_show": 0,
+    "hide_likely_fp": false,
+    "user_feedback_enabled": true,
+    "learn_from_feedback": true
+  },
+  "cache_enabled": true,
+  "cache_ttl_hours": 24,
+  "version": "v18.0"
+}

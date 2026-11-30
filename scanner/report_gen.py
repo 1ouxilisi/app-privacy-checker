@@ -1,0 +1,286 @@
+"""
+报告生成器
+将检测结果输出为 Word 文档
+"""
+import os
+from datetime import datetime
+from scanner.sanitize import sanitize_results, sanitize_string, sanitize_dict
+from docx import Document
+from docx.shared import Inches, Pt, RGBColor
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.oxml.ns import qn
+from docx.enum.text import WD_BREAK
+
+
+class ReportGenerator:
+    """Word 报告生成器 v2.0"""
+
+    VERSION = "2.0"
+    TOOL_NAME = "App 隐私合规检测工具"
+
+    RISK_COLORS = {
+        "high": RGBColor(0xC0, 0x00, 0x00),    # 红色
+        "medium": RGBColor(0xE6, 0x7E, 0x22),   # 橙色
+        "low": RGBColor(0xF1, 0xC4, 0x0F),      # 黄色
+        "info": RGBColor(0x29, 0x80, 0xB9),     # 蓝色
+    }
+
+    def __init__(self):
+        self.doc = Document()
+        self._setup_styles()
+
+    def _setup_styles(self):
+        """设置文档默认样式"""
+        style = self.doc.styles["Normal"]
+        style.font.name = "微软雅黑"
+        style.font.size = Pt(10.5)
+        style._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+
+    def add_title(self, text):
+        """添加标题"""
+        p = self.doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = p.add_run(text)
+        run.font.size = Pt(22)
+        run.font.bold = True
+        run.font.name = "微软雅黑"
+        run._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+        self.doc.add_paragraph()
+
+    def add_heading(self, text, level=1):
+        """添加章节标题"""
+        h = self.doc.add_heading(text, level=level)
+        for run in h.runs:
+            run.font.name = "微软雅黑"
+            run._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+
+    def add_paragraph(self, text, bold=False, color=None):
+        """添加段落"""
+        p = self.doc.add_paragraph()
+        run = p.add_run(text)
+        run.font.bold = bold
+        if color:
+            run.font.color.rgb = color
+        run.font.name = "微软雅黑"
+        run._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+        return p
+
+    def add_table(self, headers, rows):
+        """添加表格"""
+        table = self.doc.add_table(rows=1 + len(rows), cols=len(headers))
+        table.style = "Light Grid Accent 1"
+        table.alignment = WD_TABLE_ALIGNMENT.CENTER
+
+        # 表头
+        hdr_cells = table.rows[0].cells
+        for i, h in enumerate(headers):
+            hdr_cells[i].text = h
+            for p in hdr_cells[i].paragraphs:
+                for run in p.runs:
+                    run.font.bold = True
+                    run.font.name = "微软雅黑"
+                    run._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+
+        # 数据行
+        for r_idx, row in enumerate(rows):
+            cells = table.rows[r_idx + 1].cells
+            for c_idx, val in enumerate(row):
+                cells[c_idx].text = str(val)
+                for p in cells[c_idx].paragraphs:
+                    for run in p.runs:
+                        run.font.name = "微软雅黑"
+                        run.font.size = Pt(9)
+                        run._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+        return table
+
+    def generate(self, scan_data, results, summary, output_path):
+        # v10.0: 清洗字符串，移除 NULL 字节和控制字符，确保 XML 兼容
+        results = sanitize_results(results, max_length=2000)
+        summary = sanitize_dict(summary)
+        scan_data = sanitize_dict(scan_data) if isinstance(scan_data, dict) else scan_data
+        """生成完整报告 v2.0"""
+        basic = scan_data.get("basic_info", {})
+        now = datetime.now()
+
+        # ========== 封面页 ==========
+        for _ in range(6):
+            self.doc.add_paragraph()
+
+        p = self.doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = p.add_run("App 隐私合规")
+        run.font.size = Pt(36)
+        run.font.bold = True
+        run.font.name = "微软雅黑"
+        run._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+
+        p = self.doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = p.add_run("检测报告")
+        run.font.size = Pt(36)
+        run.font.bold = True
+        run.font.color.rgb = RGBColor(0xC0, 0x39, 0x2B)
+        run.font.name = "微软雅黑"
+        run._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+
+        for _ in range(4):
+            self.doc.add_paragraph()
+
+        # 应用信息
+        info_lines = [
+            f"应用名称：{basic.get('app_name', '未知')}",
+            f"包　　名：{basic.get('package_name', '未知')}",
+            f"版　　本：{basic.get('version_name', '未知')}（{basic.get('version_code', '未知')}）",
+        ]
+        for line in info_lines:
+            p = self.doc.add_paragraph()
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            run = p.add_run(line)
+            run.font.size = Pt(14)
+            run.font.name = "微软雅黑"
+            run._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+
+        for _ in range(6):
+            self.doc.add_paragraph()
+
+        p = self.doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = p.add_run(f"检测时间：{now.strftime('%Y年%m月%d日 %H:%M')}")
+        run.font.size = Pt(12)
+        run.font.name = "微软雅黑"
+        run._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+
+        p = self.doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = p.add_run(f"{self.TOOL_NAME} v{self.VERSION} 自动生成")
+        run.font.size = Pt(10)
+        run.font.color.rgb = RGBColor(0x80, 0x80, 0x80)
+        run.font.name = "微软雅黑"
+        run._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+
+        # 分页
+        self.doc.add_page_break()
+
+        # ========== 正文 ==========
+        # 一、应用基本信息
+        self.add_heading("一、应用基本信息", level=1)
+        info_rows = [
+            ["应用名称", basic.get("app_name", "未知")],
+            ["包名", basic.get("package_name", "未知")],
+            ["版本名称", basic.get("version_name", "未知")],
+            ["版本号", basic.get("version_code", "未知")],
+            ["最低 SDK 版本", basic.get("min_sdk", "未知")],
+            ["目标 SDK 版本", basic.get("target_sdk", "未知")],
+            ["主 Activity", basic.get("main_activity", "未知")],
+            ["声明权限数", str(len(scan_data.get("permissions", [])))],
+            ["Activity 数", str(len(scan_data.get("activities", [])))],
+            ["Service 数", str(len(scan_data.get("services", [])))],
+            ["Receiver 数", str(len(scan_data.get("receivers", [])))],
+            ["Provider 数", str(len(scan_data.get("providers", [])))],
+        ]
+        self.add_table(["项目", "内容"], info_rows)
+        self.doc.add_paragraph()
+
+        # 二、检测结果汇总
+        self.add_heading("二、检测结果汇总", level=1)
+        summary_rows = [
+            ["高风险", str(summary.get("high", 0)), "必须立即整改"],
+            ["中风险", str(summary.get("medium", 0)), "建议限期整改"],
+            ["低风险", str(summary.get("low", 0)), "建议关注"],
+            ["提示", str(summary.get("info", 0)), "参考信息"],
+            ["合计", str(summary.get("total", 0)), "-"],
+        ]
+        self.add_table(["风险等级", "数量", "处理建议"], summary_rows)
+        self.doc.add_paragraph()
+
+        # 总体评价
+        high_count = summary.get("high", 0)
+        medium_count = summary.get("medium", 0)
+        if high_count > 0:
+            verdict = "本次检测发现高风险问题，应用存在较严重的隐私合规风险，建议立即整改后重新检测。"
+            verdict_color = self.RISK_COLORS["high"]
+        elif medium_count > 0:
+            verdict = "本次检测发现中风险问题，应用存在一定的隐私合规风险，建议限期整改。"
+            verdict_color = self.RISK_COLORS["medium"]
+        else:
+            verdict = "本次检测未发现高风险和中风险问题，应用隐私合规状况良好。"
+            verdict_color = RGBColor(0x27, 0xAE, 0x60)
+        self.add_paragraph(f"总体评价：{verdict}", bold=True, color=verdict_color)
+        self.doc.add_paragraph()
+
+        # 三、详细检测结果
+        self.add_heading("三、详细检测结果", level=1)
+
+        # 按风险等级排序
+        risk_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
+        sorted_results = sorted(results, key=lambda x: risk_order.get(x.get("risk_level", "info"), 99))
+
+        for idx, r in enumerate(sorted_results, 1):
+            risk_level = r.get("risk_level", "info")
+            risk_color = self.RISK_COLORS.get(risk_level, RGBColor(0, 0, 0))
+
+            self.add_heading(f"{idx}. [{r.get('risk_level_cn','')}] {r.get('name','')}", level=2)
+
+            self.add_paragraph(f"规则编号：{r.get('id','')}")
+            self.add_paragraph(f"风险等级：{r.get('risk_level_cn','')}", color=risk_color, bold=True)
+            self.add_paragraph(f"问题描述：{r.get('description','')}")
+
+            if r.get("legal_basis"):
+                self.add_paragraph(f"法规依据：{r.get('legal_basis','')}")
+
+            if r.get("matched_items"):
+                self.add_paragraph("检测证据：", bold=True)
+                for item in r.get("matched_items", [])[:10]:
+                    self.add_paragraph(f"  - {item}")
+
+            if r.get("suggestion"):
+                self.add_paragraph(f"整改建议：{r.get('suggestion','')}", color=RGBColor(0x27, 0xAE, 0x60))
+
+            self.doc.add_paragraph()
+
+        # 四、声明权限清单
+        self.add_heading("四、声明权限清单", level=1)
+        permissions = scan_data.get("permissions", [])
+        if permissions:
+            perm_rows = [[i + 1, p] for i, p in enumerate(sorted(permissions))]
+            self.add_table(["序号", "权限名称"], perm_rows)
+        else:
+            self.add_paragraph("未检测到声明权限。")
+        self.doc.add_paragraph()
+
+        # 五、隐私政策文件检测
+        self.add_heading("五、隐私政策文件检测", level=1)
+        privacy_files = scan_data.get("privacy_policy_files", [])
+        if privacy_files:
+            self.add_paragraph("检测到以下可能的隐私政策相关文件：")
+            for f in privacy_files:
+                self.add_paragraph(f"  - {f}")
+        else:
+            self.add_paragraph("未在应用安装包中检测到明显的隐私政策文件。建议确认应用内是否通过网络加载隐私政策。",
+                                color=self.RISK_COLORS["medium"])
+        self.doc.add_paragraph()
+
+        # 六、整改建议汇总
+        self.add_heading("六、整改建议汇总", level=1)
+        suggestions = [r for r in sorted_results if r.get("suggestion")]
+        if suggestions:
+            for idx, r in enumerate(suggestions, 1):
+                self.add_paragraph(f"{idx}. [{r.get('risk_level_cn','')}] {r.get('name','')}：{r.get('suggestion','')}")
+        else:
+            self.add_paragraph("暂无整改建议。")
+        self.doc.add_paragraph()
+
+        # 免责声明
+        self.add_heading("免责声明", level=1)
+        disclaimer = (
+            f"本报告由 {self.TOOL_NAME} v{self.VERSION} 自动生成，仅供参考。检测结果基于静态代码分析，"
+            "可能存在误报或漏报。实际合规情况请结合人工审核和动态测试综合判断。"
+            "本工具仅限用于检测自己拥有或已获书面授权的 Android 应用。"
+        )
+        self.add_paragraph(disclaimer)
+
+        # 保存
+        self.doc.save(output_path)
+        print(f"[信息] 报告已生成: {output_path}")
+        return output_path

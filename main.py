@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+"""
+App 隐私合规检测工具 v5.0 - 命令行入口
+支持 Android APK / iOS IPA，目录批量扫描，CI/CD 集成，全格式导出
+用法:
+    python main.py scan --file <apk/ipa> [--format word/html/json/csv/excel/all]
+    python main.py scan --dir <目录> [--recursive]
+    python main.py scan --file app.apk --quiet --fail-on-high
+    python main.py info --file <apk/ipa>
+    python main.py rules --list [--risk high]
+    python main.py dashboard --output <html文件>
+"""
+import os
+import sys
+import argparse
+import glob
+from datetime import datetime
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from scanner.apk_scanner import APKScanner
+from scanner.ipa_scanner import IPAScanner
+from scanner.rule_engine import RuleEngine
+from scanner.report_gen import ReportGenerator
+from scanner.html_report import HTMLReportGenerator
+from scanner.export_manager import ExportManager
+from scanner.history_manager import HistoryManager
+from scanner.dashboard import DashboardGenerator
+
+
+def get_scanner(file_path):
+    """根据文件扩展名返回对应的扫描器"""
+    ext = os.path.splitext(file_path)[1].lower()
+    if ext == ".ipa":
+        return IPAScanner(file_path)
+    return APKScanner(file_path)
+
+
+def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False):
+    """扫描单个文件，返回 (success, summary, results, scan_data)"""
+    if not os.path.exists(file_path):
+        if not quiet:
+            print(f"[错误] 文件不存在: {file_path}")
+        return False, None, None, None
+
+    ext = os.path.splitext(file_path)[1].lower()
+    platform = "iOS" if ext == ".ipa" else "Android"
+    filename = os.path.basename(file_path)
+
+    if not quiet:
+        print(f"[扫描] {filename} ({platform})")
+
+    try:
+        scanner = get_scanner(file_path)
+    except Exception as e:
+        if not quiet:
+            print(f"[错误] 解析失败: {e}")
+        return False, None, None, None
+
+    scan_data = scanner.get_full_report_data()
+    scan_data["file_path"] = file_path
+
+    try:
+        engine = RuleEngine(rules_dir)
+        results = engine.run(scan_data)
+        summary = engine.summarize(results)
+    except Exception as e:
+        if not quiet:
+            print(f"[错误] 规则检测失败: {e}")
+        return False, None, None, None
+
+    if not quiet:
+        print(f"  结果: 高{summary['high']} 中{summary['medium']} 低{summary['low']} 提示{summary['info']} (共{summary['total']}项)")
+
+    # 导出报告
+    base_name = os.path.splitext(filename)[0]
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    os.makedirs(output_dir, exist_ok=True)
+
+    for fmt in formats:
+        try:
+            if fmt == "word":
+                op = os.path.join(output_dir, f"{base_name}_报告_{timestamp}.docx")
+                ReportGenerator().generate(scan_data, results, summary, op)
+            elif fmt == "html":
+                op = os.path.join(output_dir, f"{base_name}_报告_{timestamp}.html")
+                HTMLReportGenerator().generate(scan_data, results, summary, op)
+            elif fmt == "json":
+                op = os.path.join(output_dir, f"{base_name}_{timestamp}.json")
+                ExportManager.to_json(scan_data, results, summary, op)
+            elif fmt == "csv":
+                op = os.path.join(output_dir, f"{base_name}_{timestamp}.csv")
+                ExportManager.to_csv(results, op)
+            elif fmt == "excel":
+                op = os.path.join(output_dir, f"{base_name}_{timestamp}.xlsx")
+                ExportManager.to_excel(scan_data, results, summary, op)
+            if not quiet:
+                print(f"  导出: {fmt.upper()} -> {os.path.basename(op)}")
+        except Exception as e:
+            if not quiet:
+                print(f"  [警告] {fmt.upper()}导出失败: {e}")
+
+    return True, summary, results, scan_data
+
+
+def cmd_scan(args):
+    """执行扫描命令"""
+    rules_dir = args.rules or os.path.join(os.path.dirname(os.path.abspath(__file__)), "rules")
+    output_dir = args.output or os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
+    formats = args.format.split(",") if args.format else ["word"]
+    if "all" in formats:
+        formats = ["word", "html", "json", "csv", "excel"]
+
+    # 收集待扫描文件
+    files = []
+    if args.file:
+        files.append(args.file)
+    if args.dir:
+        if not os.path.isdir(args.dir):
+            print(f"[错误] 目录不存在: {args.dir}")
+            sys.exit(1)
+        pattern = os.path.join(args.dir, "**" if args.recursive else "*", "*.apk")
+        files.extend(glob.glob(pattern, recursive=args.recursive))
+        pattern = os.path.join(args.dir, "**" if args.recursive else "*", "*.ipa")
+        files.extend(glob.glob(pattern, recursive=args.recursive))
+        files = list(set(files))
+
+    if not files:
+        print("[错误] 没有指定扫描文件，请使用 --file 或 --dir")
+        sys.exit(1)
+
+    if not args.quiet:
+        print("=" * 60)
+        print(f"  App 隐私合规检测工具 v5.0")
+        print(f"  待扫描: {len(files)} 个文件")
+        print(f"  导出格式: {', '.join(formats).upper()}")
+        print("=" * 60)
+
+    history = HistoryManager()
+    total_high = 0
+    success_count = 0
+    failed_files = []
+
+    for i, f in enumerate(files, 1):
+        if not args.quiet:
+            print(f"\n[{i}/{len(files)}]", end=" ")
+        success, summary, results, scan_data = scan_single_file(
+            f, rules_dir, output_dir, formats, args.quiet
+        )
+        if success:
+            success_count += 1
+            total_high += summary.get("high", 0)
+            try:
+                history.add_record(scan_data, results, summary)
+            except Exception:
+                pass
+        else:
+            failed_files.append(f)
+
+    # 汇总
+    if not args.quiet:
+        print("\n" + "=" * 60)
+        print(f"  扫描完成: 成功 {success_count}/{len(files)}")
+        print(f"  累计高风险: {total_high} 项")
+        if failed_files:
+            print(f"  失败文件: {len(failed_files)} 个")
+        print(f"  报告输出目录: {output_dir}")
+        print("=" * 60)
+
+    # CI/CD 退出码
+    if args.fail_on_high and total_high > 0:
+        if not args.quiet:
+            print(f"[CI] 检测到 {total_high} 项高风险问题，返回非零退出码")
+        sys.exit(1)
+
+    if args.fail_on_any and (total_high > 0 or any(
+        s.get("medium", 0) > 0 for s in [history.get_all_records(1)[0]] if history.get_all_records(1)
+    )):
+        sys.exit(1)
+
+
+def cmd_info(args):
+    """显示应用基本信息"""
+    file_path = args.file
+    if not os.path.exists(file_path):
+        print(f"[错误] 文件不存在: {file_path}")
+        sys.exit(1)
+
+    ext = os.path.splitext(file_path)[1].lower()
+    platform = "iOS" if ext == ".ipa" else "Android"
+
+    print(f"[信息] 正在解析 {platform} 文件...")
+    try:
+        scanner = get_scanner(file_path)
+    except Exception as e:
+        print(f"[错误] 解析失败: {e}")
+        sys.exit(1)
+
+    basic = scanner.get_basic_info()
+    print()
+    print("=" * 50)
+    print(f"  应用基本信息 ({platform})")
+    print("=" * 50)
+    for k, v in basic.items():
+        print(f"  {k}: {v}")
+
+    permissions = scanner.get_permissions() if hasattr(scanner, 'get_permissions') else scanner.get_permission_list()
+    print()
+    print(f"  声明权限 ({len(permissions)}):")
+    for p in sorted(permissions):
+        print(f"    - {p}")
+
+
+def cmd_rules(args):
+    """规则管理命令"""
+    rules_dir = args.rules or os.path.join(os.path.dirname(os.path.abspath(__file__)), "rules")
+    engine = RuleEngine(rules_dir)
+
+    if args.list:
+        rules = engine.rules
+        if args.risk:
+            rules = [r for r in rules if r.get("risk") == args.risk]
+        print(f"规则总数: {len(rules)} 条")
+        print("-" * 70)
+        for r in rules:
+            print(f"  [{r.get('risk','?').upper():6}] {r.get('id',''):12} {r.get('name','')}")
+        return
+
+    if args.stats:
+        stats = engine.summarize(engine.rules)
+        print(f"规则总数: {len(engine.rules)}")
+        print(f"  高风险: {sum(1 for r in engine.rules if r.get('risk')=='high')}")
+        print(f"  中风险: {sum(1 for r in engine.rules if r.get('risk')=='medium')}")
+        print(f"  低风险: {sum(1 for r in engine.rules if r.get('risk')=='low')}")
+        print(f"  提示: {sum(1 for r in engine.rules if r.get('risk')=='info')}")
+        return
+
+    print("使用 --list 列出规则，--stats 查看统计")
+
+
+def cmd_dashboard(args):
+    """生成数据仪表盘"""
+    output_path = args.output or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "output", "合规仪表盘.html"
+    )
+    history = HistoryManager()
+    try:
+        DashboardGenerator().generate(history, output_path)
+        print(f"[成功] 数据仪表盘已生成: {output_path}")
+    except Exception as e:
+        print(f"[错误] 仪表盘生成失败: {e}")
+        sys.exit(1)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="App 隐私合规检测工具 v5.0 - 支持 Android APK / iOS IPA",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+示例:
+  # 扫描单个APK，导出Word
+  python main.py scan --file app.apk
+
+  # 扫描IPA，导出HTML和JSON
+  python main.py scan --file app.ipa --format html,json
+
+  # 批量扫描目录下所有APK/IPA，导出全部格式
+  python main.py scan --dir ./apps --recursive --format all
+
+  # CI/CD模式：静默扫描，有高风险返回非零退出码
+  python main.py scan --file app.apk --quiet --fail-on-high
+
+  # 查看应用信息
+  python main.py info --file app.apk
+
+  # 列出所有高风险规则
+  python main.py rules --list --risk high
+
+  # 生成数据仪表盘
+  python main.py dashboard --output dashboard.html
+        """
+    )
+    subparsers = parser.add_subparsers(dest="command", help="可用命令")
+
+    # scan 命令
+    sp = subparsers.add_parser("scan", help="扫描应用并生成报告")
+    sp.add_argument("--file", "-f", help="APK 或 IPA 文件路径")
+    sp.add_argument("--dir", "-d", help="扫描目录（自动查找APK/IPA）")
+    sp.add_argument("--recursive", "-r", action="store_true", help="递归扫描子目录")
+    sp.add_argument("--output", "-o", help="报告输出目录")
+    sp.add_argument("--format", choices=["word", "html", "json", "csv", "excel", "all"],
+                     default="word", help="导出格式（逗号分隔，默认word）")
+    sp.add_argument("--rules", help="自定义规则目录")
+    sp.add_argument("--quiet", "-q", action="store_true", help="静默模式（仅输出结果）")
+    sp.add_argument("--fail-on-high", action="store_true", help="CI/CD：有高风险返回非零退出码")
+    sp.add_argument("--fail-on-any", action="store_true", help="CI/CD：有任何风险返回非零退出码")
+
+    # info 命令
+    ip = subparsers.add_parser("info", help="显示应用基本信息")
+    ip.add_argument("--file", "-f", required=True, help="APK 或 IPA 文件路径")
+
+    # rules 命令
+    rp = subparsers.add_parser("rules", help="规则管理")
+    rp.add_argument("--list", action="store_true", help="列出所有规则")
+    rp.add_argument("--stats", action="store_true", help="显示规则统计")
+    rp.add_argument("--risk", choices=["high", "medium", "low", "info"], help="按风险等级筛选")
+    rp.add_argument("--rules", help="自定义规则目录")
+
+    # dashboard 命令
+    dp = subparsers.add_parser("dashboard", help="生成数据仪表盘")
+    dp.add_argument("--output", "-o", help="输出HTML文件路径")
+
+    args = parser.parse_args()
+
+    if args.command == "scan":
+        cmd_scan(args)
+    elif args.command == "info":
+        cmd_info(args)
+    elif args.command == "rules":
+        cmd_rules(args)
+    elif args.command == "dashboard":
+        cmd_dashboard(args)
+    else:
+        parser.print_help()
+
+
+if __name__ == "__main__":
+    main()

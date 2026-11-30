@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>扫描历史 - App隐私合规检测工具</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; color: #333; line-height: 1.6; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; border-radius: 12px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+        .header h1 { font-size: 24px; margin-bottom: 4px; }
+        .header p { opacity: 0.9; font-size: 14px; }
+        .btn { display: inline-block; padding: 10px 20px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.3s; text-decoration: none; }
+        .btn-primary { background: white; color: #667eea; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+        .btn-secondary { background: #6c757d; color: white; }
+        .btn-secondary:hover { background: #5a6268; }
+        .btn-sm { padding: 6px 12px; font-size: 12px; }
+        .card { background: white; border-radius: 12px; padding: 24px; margin-bottom: 20px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
+        .card h2 { font-size: 20px; margin-bottom: 16px; color: #333; border-left: 4px solid #667eea; padding-left: 12px; }
+        .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin-bottom: 20px; }
+        .stat-card { background: white; padding: 20px; border-radius: 10px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .stat-value { font-size: 32px; font-weight: 700; color: #667eea; }
+        .stat-label { font-size: 13px; color: #888; margin-top: 4px; }
+        .history-table { width: 100%; border-collapse: collapse; }
+        .history-table th, .history-table td { padding: 14px 12px; text-align: left; border-bottom: 1px solid #eee; font-size: 14px; }
+        .history-table th { background: #f8f9fa; font-weight: 600; color: #555; font-size: 13px; }
+        .history-table tr:hover { background: #f8f9fa; }
+        .badge { display: inline-block; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+        .badge-excellent { background: #d4edda; color: #155724; }
+        .badge-good { background: #d1ecf1; color: #0c5460; }
+        .badge-fair { background: #fff3cd; color: #856404; }
+        .badge-poor { background: #ffeeba; color: #856404; }
+        .badge-critical { background: #f8d7da; color: #721c24; }
+        .score-bar { display: inline-block; width: 60px; height: 8px; background: #e9ecef; border-radius: 4px; overflow: hidden; vertical-align: middle; margin-right: 8px; }
+        .score-fill { height: 100%; background: linear-gradient(90deg, #667eea, #764ba2); }
+        .empty-state { text-align: center; padding: 60px 20px; color: #999; }
+        .empty-state-icon { font-size: 64px; margin-bottom: 16px; }
+        .empty-state-text { font-size: 16px; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div>
+                <h1>扫描历史</h1>
+                <p>查看所有全维度安全扫描记录</p>
+            </div>
+            <a href="/security/scan" class="btn btn-primary">新建扫描</a>
+        </div>
+
+        <div class="stats-row">
+            <div class="stat-card">
+                <div class="stat-value">{{ total if total else 0 }}</div>
+                <div class="stat-label">总扫描次数</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">{{ history|length if history else 0 }}</div>
+                <div class="stat-label">显示记录</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>扫描记录</h2>
+            {% if history %}
+            <div style="overflow-x: auto;">
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th>扫描ID</th>
+                            <th>扫描时间</th>
+                            <th>综合评分</th>
+                            <th>安全等级</th>
+                            <th>发现数</th>
+                            <th>扫描维度</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for scan in history %}
+                        <tr>
+                            <td><strong>{{ scan.scan_id }}</strong></td>
+                            <td>{{ scan.timestamp }}</td>
+                            <td>
+                                <span class="score-bar">
+                                    <span class="score-fill" style="width: {{ scan.overall_score }}%;"></span>
+                                </span>
+                                <strong>{{ scan.overall_score }}</strong>/100
+                            </td>
+                            <td><span class="badge badge-{{ scan.security_level }}">{{ scan.security_level }}</span></td>
+                            <td>{{ scan.total_findings }}</td>
+                            <td>{{ scan.dimensions_scanned if scan.dimensions_scanned else '-' }}</td>
+                            <td>
+                                <a href="/security/scan/result/{{ scan.scan_id }}" class="btn btn-sm btn-secondary">查看详情</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-state-icon">📋</div>
+                <div class="empty-state-text">暂无扫描记录</div>
+                <a href="/security/scan" class="btn btn-primary">开始第一次扫描</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</body>
+</html>

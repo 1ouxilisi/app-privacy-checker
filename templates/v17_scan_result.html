@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>扫描结果 - v18.0</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; }
+        .topbar { background: white; padding: 16px 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); display: flex; justify-content: space-between; align-items: center; }
+        .topbar h1 { font-size: 20px; color: #333; }
+        .topbar a { color: #667eea; text-decoration: none; font-size: 14px; }
+        .container { max-width: 1000px; margin: 24px auto; padding: 0 20px; }
+        .summary { background: white; border-radius: 12px; padding: 24px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); display: flex; justify-content: space-around; align-items: center; flex-wrap: wrap; gap: 20px; }
+        .score-circle { width: 100px; height: 100px; border-radius: 50%; background: linear-gradient(135deg, #667eea, #764ba2); color: white; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .score-circle .score { font-size: 32px; font-weight: 700; }
+        .score-circle .label { font-size: 12px; }
+        .issue-counts { display: flex; gap: 24px; flex-wrap: wrap; }
+        .issue-count { text-align: center; }
+        .issue-count .num { font-size: 28px; font-weight: 700; }
+        .issue-count .label { font-size: 13px; color: #888; }
+        .critical .num { color: #f44336; }
+        .high .num { color: #ff9800; }
+        .medium .num { color: #ffc107; }
+        .low .num { color: #4caf50; }
+        .info .num { color: #2196f3; }
+        .status-bar { background: white; border-radius: 12px; padding: 20px 24px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+        .status-info { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .status-badge { padding: 4px 12px; border-radius: 20px; font-size: 13px; font-weight: 500; }
+        .status-pending { background: #fff3e0; color: #f57c00; }
+        .status-running { background: #e3f2fd; color: #1976d2; }
+        .status-completed { background: #e8f5e9; color: #388e3c; }
+        .status-failed { background: #ffebee; color: #c62828; }
+        .progress-bar { width: 100%; height: 8px; background: #e0e0e0; border-radius: 4px; overflow: hidden; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #667eea, #764ba2); transition: width 0.3s; border-radius: 4px; }
+        .status-message { font-size: 14px; color: #666; margin-top: 8px; }
+        .tabs { background: white; border-radius: 12px 12px 0 0; padding: 0 24px; display: flex; border-bottom: 1px solid #eee; }
+        .tab { padding: 14px 20px; cursor: pointer; font-size: 14px; color: #666; border-bottom: 2px solid transparent; }
+        .tab.active { color: #667eea; border-bottom-color: #667eea; }
+        .issue-list { background: white; border-radius: 0 0 12px 12px; padding: 24px; min-height: 200px; }
+        .issue-item { padding: 16px; border-bottom: 1px solid #f0f0f0; }
+        .issue-item:last-child { border-bottom: none; }
+        .issue-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .issue-title { font-size: 15px; font-weight: 500; color: #333; }
+        .severity-badge { padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+        .severity-critical { background: #ffebee; color: #c62828; }
+        .severity-high { background: #fff3e0; color: #e65100; }
+        .severity-medium { background: #fff8e1; color: #f57f17; }
+        .severity-low { background: #e8f5e9; color: #2e7d32; }
+        .severity-info { background: #e3f2fd; color: #1565c0; }
+        .issue-desc { font-size: 13px; color: #666; margin-bottom: 8px; }
+        .issue-meta { font-size: 12px; color: #999; }
+        .empty-state { text-align: center; color: #999; padding: 40px 0; }
+        .report-section { background: white; border-radius: 12px; padding: 24px; margin-top: 16px; }
+        .report-section h3 { font-size: 16px; margin-bottom: 16px; color: #333; }
+        .report-buttons { display: flex; gap: 12px; flex-wrap: wrap; }
+        .report-btn { padding: 12px 20px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 500; }
+        .report-btn.regulatory { background: #e3f2fd; color: #1976d2; }
+        .report-btn.developer { background: #fff3e0; color: #f57c00; }
+        .report-btn.manager { background: #fce4ec; color: #c2185b; }
+        .app-info { background: white; border-radius: 12px; padding: 20px 24px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+        .app-info h3 { font-size: 16px; margin-bottom: 12px; color: #333; }
+        .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+        .info-item { font-size: 13px; }
+        .info-item .label { color: #888; }
+        .info-item .value { color: #333; font-weight: 500; }
+        .error-box { background: #ffebee; border-left: 4px solid #f44336; padding: 16px; border-radius: 4px; margin-bottom: 16px; }
+        .error-box h4 { color: #c62828; margin-bottom: 8px; }
+        .error-box p { color: #666; font-size: 14px; }
+        /* v18 AI智能分析面板 */
+        .ai-analysis-panel {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 24px;
+            color: white;
+        }
+        .ai-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .ai-header h3 { margin: 0; font-size: 20px; }
+        .ai-badge {
+            background: rgba(255,255,255,0.2);
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+        }
+        .ai-overall {
+            display: flex;
+            gap: 24px;
+            margin-bottom: 20px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+            padding: 20px;
+        }
+        .ai-score-card { text-align: center; min-width: 120px; }
+        .ai-score {
+            font-size: 48px;
+            font-weight: bold;
+            line-height: 1;
+        }
+        .ai-score.good { color: #4ade80; }
+        .ai-score.medium { color: #fbbf24; }
+        .ai-score.bad { color: #f87171; }
+        .ai-score-label { font-size: 12px; opacity: 0.8; margin-top: 4px; }
+        .ai-level { font-size: 16px; margin-top: 8px; font-weight: 500; }
+        .ai-verdict { flex: 1; }
+        .ai-verdict h4 { margin: 0 0 8px 0; font-size: 16px; }
+        .ai-verdict p { margin: 0 0 12px 0; line-height: 1.6; opacity: 0.95; }
+        .ai-recommendation {
+            background: rgba(255,255,255,0.15);
+            padding: 10px 14px;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        .ai-priority, .ai-remediation, .ai-executive, .ai-fp-filter {
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+            padding: 16px 20px;
+            margin-bottom: 16px;
+        }
+        .ai-priority h4, .ai-remediation h4, .ai-executive h4, .ai-fp-filter h4 {
+            margin: 0 0 12px 0; font-size: 16px;
+        }
+        .priority-bars { display: flex; gap: 8px; margin-bottom: 16px; }
+        .priority-bar {
+            flex: 1;
+            text-align: center;
+            padding: 10px;
+            border-radius: 6px;
+            background: rgba(255,255,255,0.15);
+        }
+        .priority-bar.p0 { background: #ef4444; }
+        .priority-bar.p1 { background: #f97316; }
+        .priority-bar.p2 { background: #eab308; }
+        .priority-bar.p3 { background: #22c55e; }
+        .priority-bar .p-label { display: block; font-size: 12px; opacity: 0.9; }
+        .priority-bar .p-count { display: block; font-size: 24px; font-weight: bold; }
+        .top-risks h5 { margin: 0 0 10px 0; font-size: 14px; opacity: 0.9; }
+        .top-risk-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        .top-risk-item:last-child { border-bottom: none; }
+        .risk-priority {
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            background: rgba(255,255,255,0.2);
+            white-space: nowrap;
+        }
+        .risk-name { flex: 1; font-size: 14px; }
+        .risk-time { font-size: 12px; opacity: 0.8; }
+        .remediation-effort { font-size: 14px; margin: 0 0 12px 0; opacity: 0.9; }
+        .timeline { display: flex; flex-direction: column; gap: 10px; }
+        .timeline-item {
+            background: rgba(255,255,255,0.1);
+            padding: 12px 16px;
+            border-radius: 6px;
+            border-left: 3px solid #fbbf24;
+        }
+        .timeline-phase { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+        .timeline-focus { font-size: 13px; opacity: 0.9; margin-bottom: 4px; }
+        .timeline-deliverable { font-size: 12px; opacity: 0.75; }
+        .executive-one-liner {
+            font-size: 15px;
+            line-height: 1.6;
+            margin: 0 0 16px 0;
+            padding: 12px;
+            background: rgba(255,255,255,0.15);
+            border-radius: 6px;
+        }
+        .executive-metrics { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+        .exec-metric {
+            background: rgba(255,255,255,0.15);
+            padding: 10px 16px;
+            border-radius: 6px;
+            text-align: center;
+            min-width: 80px;
+        }
+        .exec-value { font-size: 20px; font-weight: bold; }
+        .exec-label { font-size: 11px; opacity: 0.8; margin-top: 2px; }
+        .executive-decision {
+            background: rgba(255,255,255,0.15);
+            padding: 10px 14px;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        .fp-stats { display: flex; gap: 16px; font-size: 13px; opacity: 0.9; }
+        .fp-stats span { background: rgba(255,255,255,0.15); padding: 4px 10px; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <div class="topbar">
+        <h1>扫描结果 - {{ scan_id }}</h1>
+        <a href="/scan">← 新建扫描</a>
+    </div>
+    <div class="container">
+        {% if task_status %}
+        <div class="status-bar">
+            <div class="status-info">
+                <span>扫描状态</span>
+                <span class="status-badge status-{{ task_status.status }}">
+                    {% if task_status.status == 'pending' %}等待中
+                    {% elif task_status.status == 'running' %}扫描中
+                    {% elif task_status.status == 'completed' %}已完成
+                    {% elif task_status.status == 'failed' %}失败
+                    {% else %}{{ task_status.status }}
+                    {% endif %}
+                </span>
+            </div>
+            <div class="progress-bar">
+                <div class="progress-fill" style="width: {{ task_status.progress }}%"></div>
+            </div>
+            <div class="status-message">{{ task_status.message }} ({{ task_status.progress }}%)</div>
+            <div class="status-message" style="margin-top:4px;font-size:12px;">平台: {{ task_status.platform }} | 文件: {{ task_status.filename }}</div>
+        </div>
+        {% endif %}
+
+        {% if task_status and task_status.status == 'failed' %}
+        <div class="error-box">
+            <h4>扫描失败</h4>
+            <p>{{ task_status.error or '未知错误' }}</p>
+        </div>
+        {% endif %}
+
+        {% if result_data %}
+        {% set summary = result_data.summary or {} %}
+        {% set scan_data = result_data.scan_data or {} %}
+        <div class="app-info">
+            <h3>应用信息</h3>
+            <div class="info-grid">
+                <div class="info-item"><div class="label">应用名称</div><div class="value">{{ scan_data.app_name or result_data.filename or '未知' }}</div></div>
+                <div class="info-item"><div class="label">平台</div><div class="value">{{ result_data.platform or '未知' }}</div></div>
+                <div class="info-item"><div class="label">版本</div><div class="value">{{ scan_data.version_name or '未知' }}</div></div>
+                <div class="info-item"><div class="label">包名</div><div class="value">{{ scan_data.package_name or '未知' }}</div></div>
+                <div class="info-item"><div class="label">扫描时间</div><div class="value">{{ result_data.scanned_at or '未知' }}</div></div>
+                <div class="info-item"><div class="label">扫描类型</div><div class="value">{{ result_data.scan_type or 'full' }}</div></div>
+            </div>
+        </div>
+
+        <div class="summary">
+            <div class="score-circle">
+                <div class="score">{{ summary.score or '-' }}</div>
+                <div class="label">合规评分</div>
+            </div>
+            <div class="issue-counts">
+                <div class="issue-count critical"><div class="num">{{ summary.critical or 0 }}</div><div class="label">严重</div></div>
+                <div class="issue-count high"><div class="num">{{ summary.high or 0 }}</div><div class="label">高危</div></div>
+                <div class="issue-count medium"><div class="num">{{ summary.medium or 0 }}</div><div class="label">中危</div></div>
+                <div class="issue-count low"><div class="num">{{ summary.low or 0 }}</div><div class="label">低危</div></div>
+                <div class="issue-count info"><div class="num">{{ summary.info or 0 }}</div><div class="label">提示</div></div>
+            </div>
+        </div>
+
+        {% if result_data.ai_analysis %}
+        {% set ai = result_data.ai_analysis %}
+        {% set oa = ai.overall_assessment or {} %}
+        <div class="ai-analysis-panel">
+            <div class="ai-header">
+                <h3>🤖 AI智能分析</h3>
+                <span class="ai-badge">v18 智能引擎</span>
+            </div>
+
+            <div class="ai-overall">
+                <div class="ai-score-card">
+                    <div class="ai-score {% if oa.score >= 85 %}good{% elif oa.score >= 60 %}medium{% else %}bad{% endif %}">
+                        {{ oa.score or '-' }}
+                    </div>
+                    <div class="ai-score-label">AI合规评分</div>
+                    <div class="ai-level">{{ oa.level or '-' }}</div>
+                </div>
+                <div class="ai-verdict">
+                    <h4>整体评估</h4>
+                    <p>{{ oa.verdict or '-' }}</p>
+                    <div class="ai-recommendation">
+                        <strong>建议：</strong>{{ oa.recommendation or '-' }}
+                    </div>
+                </div>
+            </div>
+
+            {% if ai.risk_priority %}
+            <div class="ai-priority">
+                <h4>风险优先级排序</h4>
+                <div class="priority-bars">
+                    {% set p0 = ai.risk_priority|selectattr('priority_level', 'equalto', 'P0-紧急')|list|length %}
+                    {% set p1 = ai.risk_priority|selectattr('priority_level', 'equalto', 'P1-高')|list|length %}
+                    {% set p2 = ai.risk_priority|selectattr('priority_level', 'equalto', 'P2-中')|list|length %}
+                    {% set p3 = ai.risk_priority|selectattr('priority_level', 'equalto', 'P3-低')|list|length %}
+                    <div class="priority-bar p0"><span class="p-label">P0紧急</span><span class="p-count">{{ p0 }}</span></div>
+                    <div class="priority-bar p1"><span class="p-label">P1高</span><span class="p-count">{{ p1 }}</span></div>
+                    <div class="priority-bar p2"><span class="p-label">P2中</span><span class="p-count">{{ p2 }}</span></div>
+                    <div class="priority-bar p3"><span class="p-label">P3低</span><span class="p-count">{{ p3 }}</span></div>
+                </div>
+                {% if ai.risk_priority[:3] %}
+                <div class="top-risks">
+                    <h5>Top 3 优先整改项</h5>
+                    {% for risk in ai.risk_priority[:3] %}
+                    <div class="top-risk-item">
+                        <span class="risk-priority {{ risk.priority_level[:2]|lower }}">{{ risk.priority_level }}</span>
+                        <span class="risk-name">{{ risk.name }}</span>
+                        <span class="risk-time">预估{{ risk.estimated_fix_time }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {% if ai.remediation_plan %}
+            {% set rp = ai.remediation_plan %}
+            <div class="ai-remediation">
+                <h4>AI整改计划</h4>
+                <p class="remediation-effort">预估总工作量：{{ rp.estimated_total_effort or '-' }}</p>
+                {% if rp.timeline %}
+                <div class="timeline">
+                    {% for phase in rp.timeline %}
+                    <div class="timeline-item">
+                        <div class="timeline-phase">{{ phase.phase }}</div>
+                        <div class="timeline-focus">{{ phase.focus }}（{{ phase.count }}项）</div>
+                        <div class="timeline-deliverable">{{ phase.deliverable }}</div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {% if ai.executive_summary %}
+            {% set es = ai.executive_summary %}
+            <div class="ai-executive">
+                <h4>高管摘要</h4>
+                <p class="executive-one-liner">{{ es.one_liner or '-' }}</p>
+                {% if es.key_metrics %}
+                <div class="executive-metrics">
+                    {% for m in es.key_metrics %}
+                    <div class="exec-metric">
+                        <div class="exec-value">{{ m.value }}</div>
+                        <div class="exec-label">{{ m.label }}</div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                <div class="executive-decision">
+                    <strong>决策建议：</strong>{{ es.decision_recommendation or '-' }}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if result_data.fp_filter %}
+            {% set fp = result_data.fp_filter %}
+            <div class="ai-fp-filter">
+                <h4>AI误报过滤</h4>
+                <p>{{ fp.summary or '-' }}</p>
+                {% if fp.stats %}
+                <div class="fp-stats">
+                    <span>高置信度：{{ fp.stats.high_confidence or 0 }}</span>
+                    <span>可能误报：{{ fp.stats.possible_fp or 0 }}</span>
+                    <span>疑似误报：{{ fp.stats.likely_fp or 0 }}</span>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="tabs">
+            <div class="tab active" onclick="filterIssues('all')">全部 ({{ summary.total or 0 }})</div>
+            <div class="tab" onclick="filterIssues('critical')">严重 ({{ summary.critical or 0 }})</div>
+            <div class="tab" onclick="filterIssues('high')">高危 ({{ summary.high or 0 }})</div>
+            <div class="tab" onclick="filterIssues('medium')">中危 ({{ summary.medium or 0 }})</div>
+            <div class="tab" onclick="filterIssues('low')">低危 ({{ summary.low or 0 }})</div>
+        </div>
+        <div class="issue-list" id="issueList">
+            {% set results = result_data.results or [] %}
+            {% if results %}
+            {% for issue in results[:50] %}
+            <div class="issue-item" data-severity="{{ issue.severity or 'info' }}">
+                <div class="issue-header">
+                    <span class="issue-title">{{ issue.rule_name or issue.rule_id or '未命名规则' }}</span>
+                    <span class="severity-badge severity-{{ issue.severity or 'info' }}">{{ issue.severity or 'info' }}</span>
+                </div>
+                <div class="issue-desc">{{ issue.description or issue.message or '无描述' }}</div>
+                <div class="issue-meta">
+                    {% if issue.category %}类别: {{ issue.category }}{% endif %}
+                    {% if issue.file %} | 文件: {{ issue.file }}{% endif %}
+                    {% if issue.line %} | 行: {{ issue.line }}{% endif %}
+                </div>
+            </div>
+            {% endfor %}
+            {% if results|length > 50 %}
+            <div class="empty-state">仅显示前50项，共 {{ results|length }} 项问题</div>
+            {% endif %}
+            {% else %}
+            <div class="empty-state">未检测到问题</div>
+            {% endif %}
+        </div>
+
+        <div class="report-section">
+            <h3>下载场景化报告</h3>
+            <div class="report-buttons">
+                <a href="/report/{{ scan_id }}/regulatory" class="report-btn regulatory">📋 监管版报告</a>
+                <a href="/report/{{ scan_id }}/developer" class="report-btn developer">💻 开发版报告</a>
+                <a href="/report/{{ scan_id }}/manager" class="report-btn manager">📊 管理版报告</a>
+                <a href="/api/v17/scan/{{ scan_id }}/result" class="report-btn developer" target="_blank">📄 原始JSON</a>
+            </div>
+        </div>
+        {% elif task_status and task_status.status != 'failed' %}
+        <div class="empty-state">
+            <p>扫描进行中，请稍候...</p>
+            <p style="margin-top:8px;font-size:13px;">页面将自动刷新</p>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <p>未找到扫描任务</p>
+            <a href="/scan" style="color:#667eea;">去新建扫描</a>
+        </div>
+        {% endif %}
+    </div>
+
+    <script>
+        function filterIssues(severity) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+            document.querySelectorAll('.issue-item').forEach(item => {
+                if (severity === 'all' || item.dataset.severity === severity) {
+                    item.style.display = 'block';
+                } else {
+                    item.style.display = 'none';
+                }
+            });
+        }
+        {% if task_status and task_status.status in ['pending', 'running'] %}
+        setTimeout(function() { location.reload(); }, 3000);
+        {% endif %}
+    </script>
+</body>
+</html>

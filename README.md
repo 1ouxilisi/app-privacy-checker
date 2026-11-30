@@ -1,0 +1,149 @@
+# App 隐私合规检测工具 v18.0
+
+一款面向企业和开发者的 **App 隐私合规自动化检测工具**，支持 Android APK 和 iOS IPA 双平台静态扫描，107 条检测规则，6 种报告格式，AI智能分析，隐私政策智能分析，重打包检测，数据仪表盘。
+
+## 界面预览
+
+| 首页（角色选择） | 统一扫描页 |
+|---|---|
+| ![首页](docs/screenshots/privacy-checker-home.png) | ![统一扫描页](docs/screenshots/privacy-checker-scan.png) |
+
+## 核心特性
+
+### 双平台支持
+- **Android APK**：DEX 解析、权限检测、SDK 识别、组件配置、网络与数据、签名加固、重打包检测
+- **iOS IPA**：Info.plist 解析、31 种权限检测、30 个 SDK 指纹、ATS 检测、URL Scheme 检测
+
+### 107 条检测规则
+| 类别 | 数量 | 说明 |
+|---|---|---|
+| 权限检测 | 15 | 危险权限、敏感权限、过度授权 |
+| SDK 检测 | 36 | 主流第三方 SDK 指纹识别 |
+| 敏感行为 | 15 | 通讯录、位置、相机、麦克风等 |
+| 组件配置 | 12 | Activity/Service/Receiver 导出风险 |
+| 网络与数据 | 14 | HTTP 明文、硬编码密钥、数据存储 |
+| 隐私合规 | 15 | 数据出境、AI算法、个性化推荐、用户画像等 |
+
+### 6 种报告格式
+- **Word**：正式合规报告，适合提交监管
+- **HTML**：交互式报告，图表可视化，筛选搜索
+- **PDF**：合规评分摘要、权限清单、整改建议等分页报告
+- **JSON**：结构化数据，适合 CI/CD 集成
+- **CSV**：表格格式，适合 Excel 分析
+- **Excel**：3 个 Sheet（汇总/详细/整改清单），带颜色标注
+
+### 智能分析
+- **隐私政策分析**：URL 提取、内容抓取、10 项必备条款检测、高风险表述识别、百分制评分+A-F 等级
+- **重打包检测**：9 种工具残留识别、签名一致性、Manifest 篡改、DEX 完整性、风险评分
+- **签名加固检测**：9 家加固厂商识别、混淆程度评估、硬编码密钥检测
+
+### 企业级功能
+- **批量扫描**：目录批量、递归扫描、任务队列
+- **历史管理**：SQLite 存储、版本对比、趋势分析
+- **数据仪表盘**：综合合规评分、风险趋势图、高风险应用 TOP10
+- **规则编辑器**：GUI 可视化增删改规则，无需手写 YAML
+- **CI/CD 集成**：静默模式、退出码、命令行全功能
+
+## 快速开始
+
+### 环境要求
+- Python 3.8+
+- Windows / macOS / Linux
+
+### 安装依赖
+```bash
+pip install -r requirements.txt
+```
+
+### Web 模式（主入口）
+```bash
+python app_web_v17.py
+# 访问 http://127.0.0.1:5000 （可用环境变量 PORT 改端口，FLASK_DEBUG=true 开调试）
+```
+
+### GUI 模式
+```bash
+python app.py
+```
+
+### 命令行模式
+
+```bash
+# 扫描单个 APK，导出 Word
+python main.py scan --file app.apk
+
+# 扫描 IPA，导出 HTML 和 JSON
+python main.py scan --file app.ipa --format html,json
+
+# 批量扫描目录，导出全部格式
+python main.py scan --dir ./apps --recursive --format all
+
+# CI/CD 模式：静默扫描，有高风险返回非零退出码
+python main.py scan --file app.apk --quiet --fail-on-high
+
+# 查看应用信息
+python main.py info --file app.apk
+
+# 列出所有高风险规则
+python main.py rules --list --risk high
+
+# 生成数据仪表盘
+python main.py dashboard --output dashboard.html
+```
+
+### 打包 EXE
+```bash
+build.bat
+```
+生成 `dist\App隐私合规检测.exe`（GUI）和 `dist\App隐私合规检测-CLI.exe`（命令行）
+
+## 项目结构
+
+```
+app-privacy-checker/
+├── app_web_v17.py            # Web 主入口（v18，Flask 蓝图注册 + 角色首页 + 统一扫描 + 结果/状态 API）
+├── main.py                   # 命令行入口（v5.0 子命令架构）
+├── app.py                    # PySide6 桌面 GUI 入口
+├── app_web.py                # 旧版 Web（v8，已弃用，仅保留对照）
+├── build.bat / *.spec        # PyInstaller 打包脚本
+├── requirements.txt          # 依赖清单
+├── scanner/                  # 扫描引擎（66 个 Python 模块：APK/IPA 解析、规则引擎、代码审计、
+│                             #   漏洞扫描、AI 分析/误报过滤、报告生成、历史管理、任务队列等）
+├── gui/                      # 图形界面（主窗口、扫描工作线程、规则编辑器、批量任务对话框）
+├── rules/                    # 检测规则（7 个 yaml，107 条）
+│   ├── permissions.yaml      # 权限检测 15条
+│   ├── sdk.yaml              # SDK 检测 12条
+│   ├── sdk_extended.yaml     # SDK 扩展 24条
+│   ├── behavior.yaml         # 敏感行为 15条
+│   ├── component.yaml        # 组件配置 12条
+│   ├── network_data.yaml     # 网络与数据 14条
+│   └── privacy_compliance.yaml # 隐私合规 15条
+├── templates/ static/        # Web 页面模板与静态资源
+├── tests/                    # pytest 测试（Web e2e / 引擎模块 / AI 模块，共 93 项）
+└── docs/                     # 文档
+    ├── USER_MANUAL.md        # 使用手册
+    ├── PRODUCT_INFO.md       # 产品介绍
+    └── CHANGELOG.md          # 更新日志
+```
+
+## 合规依据
+
+- 《中华人民共和国个人信息保护法》
+- 《中华人民共和国网络安全法》
+- 《中华人民共和国数据安全法》
+- 《App违法违规收集使用个人信息行为认定方法》
+- 《信息安全技术 个人信息安全规范》（GB/T 35273）
+- 《生成式人工智能服务管理暂行办法》
+
+## 免责声明
+
+本工具仅限检测自己拥有或已获授权的应用，不得用于未经授权的应用分析。检测结果仅供参考，不构成法律意见。
+
+## 版本历史
+
+- **v18.0**：Flask Web 主入口（`app_web_v17.py`），角色化首页、统一扫描上传、扫描任务状态/结果 API，接入 AI 分析与误报过滤；pytest 覆盖 Web e2e / 引擎 / AI 模块共 93 项；真实 APK 静态扫描链路实测通过，androguard 内部日志降噪，界面截图见 `docs/screenshots/`
+- **v5.0**：命令行全面增强、规则扩充到107条、打包优化
+- **v4.0**：隐私政策智能分析、多格式导出、规则编辑器、重打包检测、任务队列、数据仪表盘
+- **v3.0**：iOS IPA 支持、HTML 报告、批量对比、签名加固、历史管理
+- **v2.0**：GUI 界面、批量扫描、规则配置、打包脚本
+- **v1.0**：APK 扫描引擎、规则引擎、Word 报告

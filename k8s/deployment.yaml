@@ -1,0 +1,154 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-privacy-checker-web
+  namespace: app-privacy
+  labels:
+    app: app-privacy-checker
+    component: web
+    version: v13.0
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: app-privacy-checker
+      component: web
+  template:
+    metadata:
+      labels:
+        app: app-privacy-checker
+        component: web
+        version: v13.0
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "5000"
+        prometheus.io/path: "/metrics"
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: component
+                      operator: In
+                      values: ["web"]
+                topologyKey: kubernetes.io/hostname
+      containers:
+        - name: web
+          image: app-privacy-checker:v13.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "app_web.py"]
+          ports:
+            - containerPort: 5000
+              name: http
+          env:
+            - name: FLASK_ENV
+              value: "production"
+            - name: ENABLE_AUTH
+              value: "true"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: app-privacy-secrets
+                  key: database-url
+            - name: REDIS_URL
+              value: "redis://app-privacy-redis:6379/0"
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-privacy-secrets
+                  key: secret-key
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 3
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            - name: config
+              mountPath: /app/config
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: app-privacy-data
+        - name: config
+          configMap:
+            name: app-privacy-config
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-privacy-checker-worker
+  namespace: app-privacy
+  labels:
+    app: app-privacy-checker
+    component: worker
+    version: v13.0
+spec:
+  replicas: 5
+  strategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app: app-privacy-checker
+      component: worker
+  template:
+    metadata:
+      labels:
+        app: app-privacy-checker
+        component: worker
+        version: v13.0
+    spec:
+      containers:
+        - name: worker
+          image: app-privacy-checker:v13.0
+          imagePullPolicy: IfNotPresent
+          command: ["celery", "-A", "scanner.celery_app", "worker", "--loglevel=info", "--concurrency=4"]
+          env:
+            - name: CELERY_BROKER_URL
+              value: "redis://app-privacy-redis:6379/0"
+            - name: CELERY_RESULT_BACKEND
+              value: "redis://app-privacy-redis:6379/1"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: app-privacy-secrets
+                  key: database-url
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2000m"
+              memory: "2Gi"
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: app-privacy-data

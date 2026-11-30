@@ -1,0 +1,168 @@
+# App 隐私合规检测工具 - Helm Values
+# v13.0
+
+# 全局配置
+global:
+  namespace: app-privacy
+  imageRegistry: ""
+  imagePullSecrets: []
+
+# Web 服务配置
+web:
+  replicaCount: 3
+  image:
+    repository: app-privacy-checker
+    tag: v13.0
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 5000
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+  env:
+    FLASK_ENV: production
+    ENABLE_AUTH: "true"
+  probes:
+    readiness:
+      path: /health
+      initialDelaySeconds: 10
+      periodSeconds: 5
+    liveness:
+      path: /health
+      initialDelaySeconds: 30
+      periodSeconds: 10
+
+# Worker 配置
+worker:
+  replicaCount: 5
+  image:
+    repository: app-privacy-checker
+    tag: v13.0
+    pullPolicy: IfNotPresent
+  concurrency: 4
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 20
+    targetCPUUtilizationPercentage: 75
+
+# Ingress 配置
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+  hosts:
+    - host: privacy-checker.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: app-privacy-tls
+      hosts:
+        - privacy-checker.example.com
+
+# 持久化存储
+persistence:
+  enabled: true
+  storageClass: standard
+  accessMode: ReadWriteMany
+  size: 50Gi
+
+# Redis 配置
+redis:
+  enabled: true
+  architecture: standalone
+  auth:
+    enabled: false
+  master:
+    persistence:
+      enabled: true
+      size: 5Gi
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+# PostgreSQL 配置
+postgresql:
+  enabled: true
+  auth:
+    database: app_privacy
+    username: appuser
+    password: apppassword
+  primary:
+    persistence:
+      enabled: true
+      size: 20Gi
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: 1000m
+        memory: 1Gi
+
+# 安全配置
+security:
+  secretKey: ""
+  rateLimit: "100/minute"
+  maxFileSize: 104857600
+
+# 威胁情报配置
+threatIntel:
+  enabled: true
+  virustotalApiKey: ""
+
+# 机器学习配置
+ml:
+  enabled: true
+  anomalyThreshold: 0.7
+
+# 监控配置
+monitoring:
+  enabled: true
+  prometheus:
+    scrape: true
+    port: 5000
+    path: /metrics
+
+# 节点选择和容忍
+nodeSelector: {}
+tolerations: []
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchExpressions:
+              - key: component
+                operator: In
+                values: ["web"]
+          topologyKey: kubernetes.io/hostname

@@ -1,0 +1,290 @@
+# 第三方 SDK 检测规则 - 扩展包
+# 数据分析、推送、IM、音视频、云存储等
+rules:
+  - id: SDK-013
+    name: 集成神策数据 SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成神策数据（Sensors Analytics）SDK，用于用户行为数据分析，会收集用户行为数据和设备信息。
+    legal_basis: 《个人信息保护法》- 委托处理个人信息需告知用户并取得同意
+    suggestion: 应在隐私政策中披露神策 SDK 及其数据收集范围；确认在用户同意后初始化；关闭不必要的数据采集。
+    patterns:
+      - name: 神策数据
+        class_pattern: "com/sensorsdata/|com.sensorsdata"
+        risk_note: "收集用户行为、设备标识、使用轨迹"
+
+  - id: SDK-014
+    name: 集成 GrowingIO SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成 GrowingIO SDK，用于无埋点用户行为分析，会采集用户页面浏览、点击等行为数据。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露 GrowingIO SDK；确认用户同意后初始化；提供数据采集关闭选项。
+    patterns:
+      - name: GrowingIO
+        class_pattern: "com/growingio/|com.growingio"
+        risk_note: "无埋点采集用户行为数据"
+
+  - id: SDK-015
+    name: 集成易观分析 SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成易观分析（Argo）SDK，用于移动应用数据分析。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露易观 SDK；确认数据收集范围合规。
+    patterns:
+      - name: 易观分析
+        class_pattern: "com/eguan/|com.eguan|org/argo"
+        risk_note: "收集用户行为和设备数据"
+
+  - id: SDK-016
+    name: 集成 TalkingData SDK
+    type: sdk
+    risk: high
+    description: 检测到集成 TalkingData SDK，该 SDK 历史上曾因过度收集设备信息被通报，会收集设备指纹、应用列表等信息。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 应在隐私政策中显著披露 TalkingData SDK；升级到最新合规版本；检查是否收集了与功能无关的信息；考虑替代方案。
+    patterns:
+      - name: TalkingData
+        class_pattern: "com/tendcloud/|com.tendcloud|com/talkingdata"
+        risk_note: "曾因过度收集设备信息被通报"
+
+  - id: SDK-017
+    name: 集成华为推送 SDK
+    type: sdk
+    risk: low
+    description: 检测到集成华为推送（HMS Push）SDK，用于消息推送。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露华为推送 SDK；提供关闭推送选项。
+    patterns:
+      - name: 华为推送
+        class_pattern: "com/huawei/hms/|com.huawei.hms|com/huawei/android/hms"
+        risk_note: "华为设备推送服务"
+
+  - id: SDK-018
+    name: 集成小米推送 SDK
+    type: sdk
+    risk: low
+    description: 检测到集成小米推送 SDK，用于消息推送。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露小米推送 SDK；提供关闭推送选项。
+    patterns:
+      - name: 小米推送
+        class_pattern: "com/xiaomi/push/|com.xiaomi.push|com/xiaomi/mipush"
+        risk_note: "小米设备推送服务"
+
+  - id: SDK-019
+    name: 集成 OPPO 推送 SDK
+    type: sdk
+    risk: low
+    description: 检测到集成 OPPO 推送 SDK，用于消息推送。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露 OPPO 推送 SDK。
+    patterns:
+      - name: OPPO推送
+        class_pattern: "com/oppo/push/|com.oppo.push|com/heytap/push"
+        risk_note: "OPPO设备推送服务"
+
+  - id: SDK-020
+    name: 集成 vivo 推送 SDK
+    type: sdk
+    risk: low
+    description: 检测到集成 vivo 推送 SDK，用于消息推送。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露 vivo 推送 SDK。
+    patterns:
+      - name: vivo推送
+        class_pattern: "com/vivo/push/|com.vivo.push"
+        risk_note: "vivo设备推送服务"
+
+  - id: SDK-021
+    name: 集成魅族推送 SDK
+    type: sdk
+    risk: low
+    description: 检测到集成魅族推送 SDK，用于消息推送。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露魅族推送 SDK。
+    patterns:
+      - name: 魅族推送
+        class_pattern: "com/meizu/cloud/|com.meizu.cloud|com/meizu/push"
+        risk_note: "魅族设备推送服务"
+
+  - id: SDK-022
+    name: 集成阿里云推送 SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成阿里云移动推送 SDK，用于消息推送，可能收集设备信息。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露阿里云推送 SDK；确认用户同意后初始化。
+    patterns:
+      - name: 阿里云推送
+        class_pattern: "com/alibaba/sdk/android/push/|com.alibaba.sdk.android.push"
+        risk_note: "阿里云消息推送服务"
+
+  - id: SDK-023
+    name: 集成融云 IM SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成融云即时通讯 SDK，用于实时聊天功能，会传输用户消息内容。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露融云 SDK；确认消息传输加密；不存储敏感聊天内容于本地。
+    patterns:
+      - name: 融云IM
+        class_pattern: "io/rong/|io.rong|cn/rongcloud/|cn.rongcloud"
+        risk_note: "即时通讯，传输用户消息"
+
+  - id: SDK-024
+    name: 集成环信 IM SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成环信即时通讯 SDK，用于实时聊天功能。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露环信 SDK；确认消息传输加密。
+    patterns:
+      - name: 环信IM
+        class_pattern: "com/hyphenate/|com.hyphenate|com/easemob/|com.easemob"
+        risk_note: "即时通讯服务"
+
+  - id: SDK-025
+    name: 集成网易云信 SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成网易云信 SDK，用于即时通讯和音视频通话。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露网易云信 SDK；确认音视频数据传输加密。
+    patterns:
+      - name: 网易云信
+        class_pattern: "com/netease/nim/|com.netease.nim|com/netease/nrtc"
+        risk_note: "即时通讯和音视频服务"
+
+  - id: SDK-026
+    name: 集成声网 Agora SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成声网 Agora SDK，用于实时音视频通话，会传输音视频数据流。
+    legal_basis: 《个人信息保护法》第二十八条 - 生物识别信息（人脸、声纹）
+    suggestion: 应在隐私政策中披露声网 SDK；明确告知音视频数据的处理方式；确认传输加密；提供摄像头/麦克风权限管理。
+    patterns:
+      - name: 声网Agora
+        class_pattern: "io/agora/|io.agora|com/agora/|com.agora"
+        risk_note: "实时音视频传输，涉及人脸/声纹数据"
+
+  - id: SDK-027
+    name: 集成腾讯云 TRTC SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成腾讯云实时音视频（TRTC）SDK，用于音视频通话。
+    legal_basis: 《个人信息保护法》第二十八条
+    suggestion: 应在隐私政策中披露腾讯云 TRTC SDK；确认音视频数据加密传输。
+    patterns:
+      - name: 腾讯云TRTC
+        class_pattern: "com/tencent/liteav/|com.tencent.liteav|com/tencent/trtc"
+        risk_note: "实时音视频服务"
+
+  - id: SDK-028
+    name: 集成七牛云 SDK
+    type: sdk
+    risk: low
+    description: 检测到集成七牛云 SDK，用于文件上传和云存储。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露七牛云 SDK；确认上传文件不包含未脱敏的用户数据。
+    patterns:
+      - name: 七牛云
+        class_pattern: "com/qiniu/|com.qiniu|com/qiniu/android"
+        risk_note: "文件上传和云存储服务"
+
+  - id: SDK-029
+    name: 集成阿里云 OSS SDK
+    type: sdk
+    risk: low
+    description: 检测到集成阿里云对象存储（OSS）SDK，用于文件上传下载。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露阿里云 OSS SDK；确认存储数据的访问权限控制。
+    patterns:
+      - name: 阿里云OSS
+        class_pattern: "com/alibaba/sdk/android/oss/|com.alibaba.sdk.android.oss"
+        risk_note: "对象存储服务"
+
+  - id: SDK-030
+    name: 集成腾讯云 COS SDK
+    type: sdk
+    risk: low
+    description: 检测到集成腾讯云对象存储（COS）SDK，用于文件上传下载。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露腾讯云 COS SDK。
+    patterns:
+      - name: 腾讯云COS
+        class_pattern: "com/tencent/cos/|com.tencent.cos|com/qcloud/cos"
+        risk_note: "对象存储服务"
+
+  - id: SDK-031
+    name: 集成科大讯飞 SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成科大讯飞 SDK，用于语音识别、语音合成等功能，会处理用户语音数据。
+    legal_basis: 《个人信息保护法》第二十八条 - 声纹属于生物识别信息
+    suggestion: 应在隐私政策中披露科大讯飞 SDK；明确语音数据的处理和保留方式；取得用户单独同意。
+    patterns:
+      - name: 科大讯飞
+        class_pattern: "com/iflytek/|com.iflytek|com/voicecloud"
+        risk_note: "语音识别/合成，处理声纹数据"
+
+  - id: SDK-032
+    name: 集成百度语音 SDK
+    type: sdk
+    risk: medium
+    description: 检测到集成百度语音 SDK，用于语音识别和合成。
+    legal_basis: 《个人信息保护法》第二十八条
+    suggestion: 应在隐私政策中披露百度语音 SDK；明确语音数据处理方式。
+    patterns:
+      - name: 百度语音
+        class_pattern: "com/baidu/speech/|com.baidu.speech"
+        risk_note: "语音识别/合成服务"
+
+  - id: SDK-033
+    name: 集成数字联盟 SDK
+    type: sdk
+    risk: high
+    description: 检测到集成数字联盟（DUI）SDK，该 SDK 用于设备指纹识别，会收集大量设备信息生成唯一设备 ID，曾因过度收集被关注。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 应在隐私政策中显著披露数字联盟 SDK 及其设备指纹收集行为；评估是否为核心功能必需；考虑使用 Android ID 等替代方案。
+    patterns:
+      - name: 数字联盟
+        class_pattern: "com/duxiaoman/|com.duxiaseml|com/shuzilm/|com.shuzilm"
+        risk_note: "设备指纹识别，收集大量设备信息"
+
+  - id: SDK-034
+    name: 集成 Sentry SDK
+    type: sdk
+    risk: low
+    description: 检测到集成 Sentry SDK，用于错误监控和性能追踪。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露 Sentry SDK；确认错误日志中不包含用户敏感个人信息。
+    patterns:
+      - name: Sentry
+        class_pattern: "io/sentry/|io.sentry"
+        risk_note: "错误监控和性能追踪"
+
+  - id: SDK-035
+    name: 集成 AppsFlyer SDK
+    type: sdk
+    risk: high
+    description: 检测到集成 AppsFlyer SDK，用于移动归因和营销分析，会收集设备信息、安装来源、用户行为数据，且数据可能传输至境外。
+    legal_basis: 《个人信息保护法》第三十八条 - 个人信息出境需满足法定条件；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 应在隐私政策中显著披露 AppsFlyer SDK 及数据出境情况；完成个人信息出境安全评估或标准合同备案；提供关闭归因追踪的选项。
+    patterns:
+      - name: AppsFlyer
+        class_pattern: "com/appsflyer/|com.appsflyer"
+        risk_note: "移动归因，数据可能出境"
+
+  - id: SDK-036
+    name: 集成 Adjust SDK
+    type: sdk
+    risk: high
+    description: 检测到集成 Adjust SDK，用于移动归因和营销分析，数据可能传输至境外。
+    legal_basis: 《个人信息保护法》第三十八条 - 个人信息出境
+    suggestion: 应在隐私政策中披露 Adjust SDK 及数据出境情况；完成出境合规手续。
+    patterns:
+      - name: Adjust
+        class_pattern: "com/adjust/sdk/|com.adjust.sdk"
+        risk_note: "移动归因，数据可能出境"

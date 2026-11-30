@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>全维度安全扫描 - App隐私合规检测工具</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background: #f5f7fa; color: #333; line-height: 1.6; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; border-radius: 12px; margin-bottom: 24px; }
+        .header h1 { font-size: 28px; margin-bottom: 8px; }
+        .header p { opacity: 0.9; font-size: 14px; }
+        .card { background: white; border-radius: 12px; padding: 24px; margin-bottom: 20px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
+        .card h2 { font-size: 20px; margin-bottom: 16px; color: #333; border-left: 4px solid #667eea; padding-left: 12px; }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; font-weight: 600; margin-bottom: 6px; color: #555; }
+        .form-group textarea, .form-group input[type="text"], .form-group select { width: 100%; padding: 10px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; font-family: inherit; transition: border-color 0.3s; }
+        .form-group textarea:focus, .form-group input:focus, .form-group select:focus { outline: none; border-color: #667eea; box-shadow: 0 0 0 3px rgba(102,126,234,0.1); }
+        .form-group textarea { min-height: 120px; resize: vertical; }
+        .dimensions-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+        .dimension-item { display: flex; align-items: center; padding: 12px; background: #f8f9fa; border-radius: 8px; border: 1px solid #e9ecef; cursor: pointer; transition: all 0.3s; }
+        .dimension-item:hover { border-color: #667eea; background: #f0f2ff; }
+        .dimension-item input[type="checkbox"] { margin-right: 10px; width: 18px; height: 18px; cursor: pointer; }
+        .dimension-item label { cursor: pointer; font-weight: 500; font-size: 14px; }
+        .btn { display: inline-block; padding: 12px 28px; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer; transition: all 0.3s; text-decoration: none; }
+        .btn-primary { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(102,126,234,0.4); }
+        .btn-secondary { background: #6c757d; color: white; }
+        .btn-secondary:hover { background: #5a6268; }
+        .btn-sm { padding: 6px 14px; font-size: 13px; }
+        .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin-bottom: 20px; }
+        .stat-card { background: white; padding: 20px; border-radius: 10px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .stat-value { font-size: 32px; font-weight: 700; color: #667eea; }
+        .stat-label { font-size: 13px; color: #888; margin-top: 4px; }
+        .history-table { width: 100%; border-collapse: collapse; }
+        .history-table th, .history-table td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
+        .history-table th { background: #f8f9fa; font-weight: 600; color: #555; font-size: 13px; }
+        .history-table tr:hover { background: #f8f9fa; }
+        .badge { display: inline-block; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+        .badge-excellent { background: #d4edda; color: #155724; }
+        .badge-good { background: #d1ecf1; color: #0c5460; }
+        .badge-fair { background: #fff3cd; color: #856404; }
+        .badge-poor { background: #ffeeba; color: #856404; }
+        .badge-critical { background: #f8d7da; color: #721c24; }
+        .alert { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; }
+        .alert-info { background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+        .file-input { display: block; margin-top: 8px; }
+        .file-input input[type="file"] { display: block; margin-top: 4px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>全维度安全扫描</h1>
+            <p>整合RASP运行时保护、深度代码审计、漏洞扫描、API安全测试、硬编码检测、SOC集成六大安全能力，一键全维度扫描</p>
+        </div>
+
+        <div class="stats-row">
+            <div class="stat-card">
+                <div class="stat-value">{{ dimensions|length if dimensions else 7 }}</div>
+                <div class="stat-label">扫描维度</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">{{ history_count if history_count else 0 }}</div>
+                <div class="stat-label">历史扫描</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">v16.0</div>
+                <div class="stat-label">工具版本</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>扫描配置</h2>
+            <form action="/security/scan/start" method="post" enctype="multipart/form-data">
+                <div class="form-group">
+                    <label for="scan_data">静态扫描数据（JSON格式，可选）</label>
+                    <textarea id="scan_data" name="scan_data" placeholder='{"platform": "android", "app_name": "示例应用", "issues": []}'></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="code">源代码（用于代码审计和硬编码检测，可选）</label>
+                    <textarea id="code" name="code" placeholder="粘贴源代码..."></textarea>
+                    <div class="file-input">
+                        <label>或上传代码文件：</label>
+                        <input type="file" name="code_file" accept=".java,.kt,.swift,.js,.ts,.py,.xml,.json">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="packages">第三方组件包名（逗号分隔，用于漏洞扫描，可选）</label>
+                    <input type="text" id="packages" name="packages" placeholder="com.alibaba.fastjson, com.squareup.okhttp, org.apache.logging.log4j">
+                </div>
+
+                <div class="form-group">
+                    <label>扫描维度（默认全选）</label>
+                    <div class="dimensions-grid">
+                        {% for dim_key, dim_info in dimensions.items() %}
+                        <div class="dimension-item">
+                            <input type="checkbox" id="dim_{{ dim_key }}" name="dimensions" value="{{ dim_key }}" checked>
+                            <label for="dim_{{ dim_key }}">{{ dim_info.name }}</label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div style="text-align: center; margin-top: 24px;">
+                    <button type="submit" class="btn btn-primary">开始全维度扫描</button>
+                    <a href="/security/scan/history" class="btn btn-secondary">查看历史</a>
+                </div>
+            </form>
+        </div>
+
+        {% if recent_scans %}
+        <div class="card">
+            <h2>最近扫描</h2>
+            <table class="history-table">
+                <thead>
+                    <tr>
+                        <th>扫描ID</th>
+                        <th>时间</th>
+                        <th>评分</th>
+                        <th>等级</th>
+                        <th>发现数</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for scan in recent_scans %}
+                    <tr>
+                        <td>{{ scan.scan_id }}</td>
+                        <td>{{ scan.timestamp }}</td>
+                        <td><strong>{{ scan.overall_score }}</strong>/100</td>
+                        <td><span class="badge badge-{{ scan.security_level }}">{{ scan.security_level }}</span></td>
+                        <td>{{ scan.total_findings }}</td>
+                        <td><a href="/security/scan/result/{{ scan.scan_id }}" class="btn btn-sm btn-secondary">查看</a></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <div class="alert alert-info">
+            <strong>提示：</strong>全维度安全扫描会同时执行静态检测、RASP评估、代码审计、漏洞扫描、API安全测试、硬编码检测和SOC运营评估，扫描时间可能较长，请耐心等待。
+        </div>
+    </div>
+</body>
+</html>

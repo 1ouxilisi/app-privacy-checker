@@ -1,0 +1,28 @@
+apiVersion: v2
+name: app-privacy-checker
+description: App 隐私合规检测工具 - 企业级Kubernetes部署
+type: application
+version: 13.0.0
+appVersion: "v13.0"
+keywords:
+  - privacy
+  - security
+  - apk
+  - ipa
+  - compliance
+  - scanner
+home: https://github.com/app-privacy-checker/app-privacy-checker
+sources:
+  - https://github.com/app-privacy-checker/app-privacy-checker
+maintainers:
+  - name: App Privacy Checker Team
+    email: admin@app-privacy-checker.com
+dependencies:
+  - name: redis
+    version: "17.x"
+    repository: "https://charts.bitnami.com/bitnami"
+    condition: redis.enabled
+  - name: postgresql
+    version: "12.x"
+    repository: "https://charts.bitnami.com/bitnami"
+    condition: postgresql.enabled

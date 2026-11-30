@@ -1,0 +1,247 @@
+# 隐私政策与数据合规检测规则
+# 覆盖隐私政策完整性、数据出境、AI算法、个性化推荐、个人信息保护等热点合规领域
+rules:
+  - id: PRIV-001
+    name: 隐私政策URL检测
+    type: string
+    risk: medium
+    description: 检测应用代码中是否包含隐私政策相关URL。应用应在首次启动时展示隐私政策并提供访问入口。
+    legal_basis: 《个人信息保护法》第十七条 - 处理个人信息前应明确告知处理目的、方式、范围
+    suggestion: 应在应用内提供隐私政策访问入口；首次启动时应展示隐私政策并取得用户同意；隐私政策内容应完整、清晰、易懂。
+    patterns:
+      - "privacy.*policy"
+      - "隐私政策"
+      - "user.*agreement"
+      - "用户协议"
+
+  - id: PRIV-002
+    name: 检测到数据出境相关代码
+    type: string
+    risk: high
+    description: 检测到应用中存在数据出境相关的代码或境外服务器地址。个人信息出境需满足法定条件并完成安全评估。
+    legal_basis: 《个人信息保护法》第三十八条 - 个人信息出境需通过安全评估、认证或签订标准合同
+    suggestion: 如确需向境外提供个人信息，应完成个人信息出境安全评估或签订标准合同；在隐私政策中明确告知数据出境情况；考虑将数据存储在境内服务器。
+    patterns:
+      - "aws\\.com"
+      - "amazonaws\\.com"
+      - "googleapis\\.com"
+      - "firebaseio\\.com"
+      - "appsflyer\\.com"
+      - "adjust\\.com"
+      - "facebook\\.com"
+      - "graph\\.facebook"
+
+  - id: PRIV-003
+    name: 检测到个性化推荐相关代码
+    type: string
+    risk: medium
+    description: 检测到应用中存在个性化推荐或算法推送相关代码。应用应提供关闭个性化推荐的选项，并说明算法基本原理。
+    legal_basis: 《个人信息保护法》第二十四条 - 利用个人信息进行自动化决策应保证透明度和结果公平，提供拒绝选项
+    suggestion: 应在隐私政策中说明个性化推荐的基本原理和目的；提供关闭个性化推荐的选项；不得对用户在交易价格等交易条件上实行不合理的差别待遇。
+    patterns:
+      - "recommend"
+      - "recommendation"
+      - "personalize"
+      - "personalization"
+      - "algorithm"
+      - "feed.*recommend"
+      - "个性化推荐"
+      - "算法推荐"
+
+  - id: PRIV-004
+    name: 检测到用户画像/标签相关代码
+    type: string
+    risk: medium
+    description: 检测到应用中存在用户画像、标签或人群分类相关代码。用户画像属于个人信息处理，应告知并取得同意。
+    legal_basis: 《个人信息保护法》第二十四条 - 自动化决策包括用户画像
+    suggestion: 应在隐私政策中说明用户画像的目的、方式和范围；提供拒绝用户画像的选项；不得基于用户画像进行歧视性对待。
+    patterns:
+      - "user.*profile"
+      - "user.*tag"
+      - "user.*label"
+      - "persona"
+      - "portrait"
+      - "用户画像"
+      - "用户标签"
+      - "人群包"
+
+  - id: PRIV-005
+    name: 检测到SDK初始化在用户同意之前
+    type: string
+    risk: high
+    description: 检测到第三方SDK可能在用户同意隐私政策之前就被初始化，属于"未同意先收集"的违规行为。
+    legal_basis: 《个人信息保护法》第十三条 - 处理个人信息应取得个人同意；《App违法违规收集使用个人信息行为认定方法》- 未经同意收集个人信息
+    suggestion: 所有收集个人信息的SDK应在用户同意隐私政策之后再初始化；在用户同意前不应调用任何收集个人信息的API；可先初始化不收集信息的基础功能模块。
+    patterns:
+      - "Application.*onCreate"
+      - "init.*sdk"
+      - "initialize.*sdk"
+      - "MobclickAgent.*init"
+      - "JPUSHInterface.*init"
+      - "Bugly.*init"
+
+  - id: PRIV-006
+    name: 检测到敏感个人信息处理
+    type: string
+    risk: high
+    description: 检测到应用中存在处理敏感个人信息的相关代码。敏感个人信息处理需取得用户单独同意，并具有特定目的和充分必要性。
+    legal_basis: 《个人信息保护法》第二十八条 - 敏感个人信息包括生物识别、宗教信仰、特定身份、医疗健康、金融账户、行踪轨迹等
+    suggestion: 处理敏感个人信息应取得用户单独同意；在隐私政策中单独说明处理目的、方式和必要性；仅在具有特定目的和充分必要性时处理敏感个人信息。
+    patterns:
+      - "biometric"
+      - "fingerprint"
+      - "face.*recogni"
+      - "health"
+      - "medical"
+      - "bank.*card"
+      - "credit.*card"
+      - "金融账户"
+      - "医疗健康"
+      - "生物识别"
+
+  - id: PRIV-007
+    name: 检测到未成年人个人信息处理
+    type: string
+    risk: high
+    description: 检测到应用中存在处理未成年人个人信息的相关代码。处理不满14周岁未成年人个人信息需取得监护人同意。
+    legal_basis: 《个人信息保护法》第三十一条 - 处理不满十四周岁未成年人个人信息应取得监护人同意
+    suggestion: 应制定专门的未成年人个人信息处理规则；处理不满14周岁未成年人信息应取得监护人同意；不得诱导未成年人提供个人信息；提供未成年人个人信息删除渠道。
+    patterns:
+      - "minor"
+      - "children"
+      - "teen"
+      - "underage"
+      - "parental.*consent"
+      - "未成年人"
+      - "儿童"
+      - "监护人"
+
+  - id: PRIV-008
+    name: 检测到个人信息删除权相关代码
+    type: string
+    risk: low
+    description: 检测到应用中是否存在个人信息删除相关功能。应用应提供个人信息删除渠道。
+    legal_basis: 《个人信息保护法》第四十七条 - 个人有权请求删除个人信息
+    suggestion: 应提供便捷的个人信息删除渠道；在符合法定情形时应主动删除个人信息；删除请求应在合理期限内响应。
+    patterns:
+      - "delete.*account"
+      - "delete.*user"
+      - "delete.*data"
+      - "delete.*personal"
+      - "注销账号"
+      - "删除账号"
+      - "清除数据"
+
+  - id: PRIV-009
+    name: 检测到个人信息查询/复制权相关代码
+    type: string
+    risk: low
+    description: 检测到应用中是否存在个人信息查询、复制相关功能。应用应提供个人信息查询和复制渠道。
+    legal_basis: 《个人信息保护法》第四十五条 - 个人有权查询、复制其个人信息
+    suggestion: 应提供个人信息查询功能；应提供个人信息复制功能（可转移格式）；查询和复制请求应在合理期限内响应。
+    patterns:
+      - "query.*personal"
+      - "export.*data"
+      - "download.*data"
+      - "copy.*data"
+      - "个人信息查询"
+      - "个人信息导出"
+      - "数据下载"
+
+  - id: PRIV-010
+    name: 检测到Cookie/同类技术使用
+    type: string
+    risk: medium
+    description: 检测到应用中存在Cookie或同类技术使用。使用Cookie等跟踪技术应告知用户并取得同意。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 应在隐私政策中说明Cookie等技术的使用目的；提供关闭Cookie的选项；不得使用Cookie收集与功能无关的个人信息。
+    patterns:
+      - "cookie"
+      - "CookieManager"
+      - "webstorage"
+      - "localStorage"
+      - "sessionStorage"
+      - "device.*fingerprint"
+      - "设备指纹"
+
+  - id: PRIV-011
+    name: 检测到AI模型/机器学习相关代码
+    type: string
+    risk: medium
+    description: 检测到应用中存在AI模型或机器学习相关代码。使用AI处理个人信息应保证透明度并提供拒绝选项。
+    legal_basis: 《个人信息保护法》第二十四条 - 自动化决策透明度要求；《生成式人工智能服务管理暂行办法》
+    suggestion: 使用AI处理个人信息应在隐私政策中说明；提供拒绝AI处理的选项；AI决策结果应可解释；不得利用AI进行歧视性对待；生成式AI服务应进行安全评估。
+    patterns:
+      - "tensorflow"
+      - "pytorch"
+      - "tflite"
+      - "onnx"
+      - "mlkit"
+      - "machinelearning"
+      - "neuralnetwork"
+      - "深度学习"
+      - "机器学习"
+      - "人工智能"
+
+  - id: PRIV-012
+    name: 检测到第三方数据共享相关代码
+    type: string
+    risk: high
+    description: 检测到应用中存在向第三方共享、转让个人信息的相关代码。向第三方提供个人信息应告知并取得单独同意。
+    legal_basis: 《个人信息保护法》第二十三条 - 向第三方提供个人信息应告知接收方信息并取得单独同意
+    suggestion: 向第三方提供个人信息应告知接收方名称、联系方式、处理目的、处理方式和个人信息种类；取得用户单独同意；与接收方约定处理目的、期限、方式和安全措施；对接收方处理活动进行监督。
+    patterns:
+      - "share.*data"
+      - "transfer.*data"
+      - "provide.*data"
+      - "third.*party"
+      - "数据共享"
+      - "数据转让"
+      - "第三方共享"
+
+  - id: PRIV-013
+    name: 检测到委托处理相关代码
+    type: string
+    risk: medium
+    description: 检测到应用中存在委托第三方处理个人信息的相关代码（如云服务、统计分析等）。委托处理应与受托方约定处理目的、期限和安全措施。
+    legal_basis: 《个人信息保护法》第二十一条 - 委托处理个人信息应与受托方约定处理目的、期限、方式、种类、保护措施和双方权利义务
+    suggestion: 委托处理个人信息应与受托方签订数据处理协议；约定处理目的、期限、方式、个人信息种类、保护措施和双方权利义务；对受托方处理活动进行监督；未经同意不得转委托。
+    patterns:
+      - "outsource"
+      - "delegate"
+      - "委托处理"
+      - "受托方"
+      - "数据处理协议"
+      - "DPA"
+
+  - id: PRIV-014
+    name: 检测到合并/分立/解散/破产相关代码
+    type: string
+    risk: medium
+    description: 检测到应用中是否存在合并、分立、解散、破产时个人信息转移的相关处理。企业变更时应告知个人信息转移情况。
+    legal_basis: 《个人信息保护法》第二十二条 - 合并、分立、解散、被宣告破产等原因转移个人信息应告知接收方
+    suggestion: 企业合并、分立、解散、破产时转移个人信息应告知接收方名称、联系方式和处理目的；接收方应继续履行个人信息处理者义务；变更处理目的应重新取得同意。
+    patterns:
+      - "merge"
+      - "acquisition"
+      - "bankrupt"
+      - "dissolve"
+      - "合并"
+      - "分立"
+      - "破产"
+      - "解散"
+
+  - id: PRIV-015
+    name: 检测到个人信息保护影响评估相关代码
+    type: string
+    risk: low
+    description: 检测到应用中是否存在个人信息保护影响评估（PIA）相关功能。处理敏感个人信息、自动化决策等情形应进行PIA。
+    legal_basis: 《个人信息保护法》第五十五条 - 处理敏感个人信息、自动化决策、委托处理、对外提供、公开等情形应进行个人信息保护影响评估
+    suggestion: 处理敏感个人信息、利用个人信息进行自动化决策、委托处理、对外提供、公开个人信息等情形应进行个人信息保护影响评估；评估报告和处理情况记录应至少保存三年。
+    patterns:
+      - "privacy.*impact"
+      - "PIA"
+      - "DPIA"
+      - "影响评估"
+      - "隐私评估"
+      - "合规评估"

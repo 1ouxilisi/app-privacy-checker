@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}首页 - App 隐私合规检测工具{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card p-5 text-center mb-4">
+            <h1 class="display-5 mb-3">🛡️ App 隐私合规检测</h1>
+            <p class="lead text-muted mb-4">支持 Android APK / iOS IPA 双平台静态检测<br>107+ 检测规则 · 代码安全审计 · OWASP Top 10 · 合规评分</p>
+            <div class="row justify-content-center mb-4">
+                <div class="col-md-3 col-6 mb-2">
+                    <div class="card p-3 bg-light">
+                        <div class="h3 mb-0 risk-high">32</div>
+                        <small class="text-muted">高风险规则</small>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6 mb-2">
+                    <div class="card p-3 bg-light">
+                        <div class="h3 mb-0 risk-medium">47</div>
+                        <small class="text-muted">中风险规则</small>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6 mb-2">
+                    <div class="card p-3 bg-light">
+                        <div class="h3 mb-0 risk-low">28</div>
+                        <small class="text-muted">低风险规则</small>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6 mb-2">
+                    <div class="card p-3 bg-light">
+                        <div class="h3 mb-0 risk-info">107</div>
+                        <small class="text-muted">检测规则总数</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card p-4">
+            <h4 class="mb-3">📤 上传应用文件</h4>
+            <form id="uploadForm">
+                <div class="mb-3">
+                    <input type="file" class="form-control form-control-lg" id="fileInput" accept=".apk,.ipa" required>
+                    <div class="form-text">支持 APK (Android) 和 IPA (iOS)，最大 500MB</div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-lg w-100" id="uploadBtn">
+                    开始检测
+                </button>
+            </form>
+            <div id="uploadStatus" class="mt-3" style="display:none;">
+                <div class="alert alert-info">
+                    <span id="statusText">正在上传...</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card p-4 mt-4">
+            <h5 class="mb-3">🔍 检测内容</h5>
+            <div class="row">
+                <div class="col-md-6">
+                    <ul class="list-unstyled">
+                        <li class="mb-2">✅ 权限合规检测（15条）</li>
+                        <li class="mb-2">✅ 第三方SDK检测（36条）</li>
+                        <li class="mb-2">✅ 敏感行为检测（15条）</li>
+                        <li class="mb-2">✅ 组件安全检测（12条）</li>
+                    </ul>
+                </div>
+                <div class="col-md-6">
+                    <ul class="list-unstyled">
+                        <li class="mb-2">✅ 网络与数据安全（14条）</li>
+                        <li class="mb-2">✅ 隐私合规检测（15条）</li>
+                        <li class="mb-2">✅ 代码安全审计（8大类）</li>
+                        <li class="mb-2">✅ OWASP Mobile Top 10</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const file = document.getElementById('fileInput').files[0];
+    if (!file) return;
+
+    const btn = document.getElementById('uploadBtn');
+    const statusDiv = document.getElementById('uploadStatus');
+    const statusText = document.getElementById('statusText');
+
+    btn.disabled = true;
+    btn.textContent = '上传中...';
+    statusDiv.style.display = 'block';
+    statusText.textContent = '正在上传文件...';
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+        const response = await fetch('/upload', { method: 'POST', body: formData });
+        const data = await response.json();
+        if (data.task_id) {
+            statusText.textContent = '上传成功，正在跳转到扫描页面...';
+            setTimeout(() => { window.location.href = '/scan/' + data.task_id; }, 1000);
+        } else {
+            statusText.textContent = '上传失败: ' + (data.error || '未知错误');
+            btn.disabled = false;
+            btn.textContent = '开始检测';
+        }
+    } catch (err) {
+        statusText.textContent = '上传失败: ' + err.message;
+        btn.disabled = false;
+        btn.textContent = '开始检测';
+    }
+});
+</script>
+{% endblock %}

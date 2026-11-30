@@ -1,0 +1,38 @@
+# ===== Python 缓存 =====
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ===== 构建产物（可由 build.bat / PyInstaller 重建）=====
+build/
+dist/
+*.spec.bak
+
+# ===== 运行时产物（扫描生成，可重建）=====
+output/
+scan_results/
+uploads/
+web_results/
+web_uploads/
+reports/
+cache/
+
+# ===== 数据库与本地配置 =====
+*.db
+*.sqlite
+*.sqlite3
+.env
+config/ai_config.json
+
+# ===== 测试样本包（不随源码分发）=====
+*.apk
+*.ipa
+
+# ===== IDE / 系统 =====
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store

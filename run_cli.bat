@@ -1,0 +1,10 @@
+@echo off
+chcp 65001 >nul
+echo ========================================
+echo   App 隐私合规检测工具 v2.0
+echo   命令行模式
+echo ========================================
+echo.
+python main.py %*
+echo.
+pause

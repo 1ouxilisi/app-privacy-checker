@@ -1,0 +1,100 @@
+# App 隐私合规检测工具 - GitLab CI/CD 配置
+stages:
+  - test
+  - scan
+  - build
+  - deploy
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PYTHON_VERSION: "3.11"
+
+cache:
+  paths:
+    - .cache/pip
+    - venv/
+
+# 测试阶段
+test:
+  stage: test
+  image: python:3.11-slim
+  before_script:
+    - python -m venv venv
+    - source venv/bin/activate
+    - pip install --upgrade pip
+    - pip install -r requirements.txt
+    - pip install flask reportlab pytest
+  script:
+    - echo "=== 语法检查 ==="
+    - python -m py_compile scanner/*.py gui/*.py
+    - echo "=== 模块导入测试 ==="
+    - python -c "import sys; sys.path.insert(0,'.'); [__import__(m) for m in ['scanner.apk_scanner','scanner.rule_engine','scanner.database','scanner.dashboard_v2','scanner.sanitize']]; print('所有模块导入成功')"
+    - echo "=== 规则加载测试 ==="
+    - python -c "import sys; sys.path.insert(0,'.'); from scanner.rule_engine import RuleEngine; e=RuleEngine('rules'); print(f'加载{len(e.rules)}条规则'); assert len(e.rules)>=100"
+  artifacts:
+    when: always
+    paths:
+      - output/
+    expire_in: 7 days
+
+# 扫描演示
+scan-demo:
+  stage: scan
+  image: python:3.11-slim
+  before_script:
+    - pip install --upgrade pip
+    - pip install -r requirements.txt
+    - pip install flask reportlab
+  script:
+    - echo "=== 下载测试APK ==="
+    - curl -L -o test_app.apk "https://mirrors.tuna.tsinghua.edu.cn/fdroid/archive/org.fdroid.fdroid_1019052.apk" || true
+    - echo "=== 执行扫描 ==="
+    - if [ -f test_app.apk ]; then python main.py scan --file test_app.apk --format all --output output/ci_scan --quiet || true; fi
+  artifacts:
+    when: always
+    paths:
+      - output/
+    expire_in: 7 days
+
+# Windows EXE 构建
+build-windows:
+  stage: build
+  tags:
+    - windows
+  before_script:
+    - python -m pip install --upgrade pip
+    - pip install -r requirements.txt
+    - pip install flask reportlab pyinstaller
+  script:
+    - echo "=== 构建Windows EXE ==="
+    - pyinstaller --onefile --windowed --name "AppPrivacyChecker" --add-data "rules;rules" --add-data "scanner;scanner" --add-data "gui;gui" --hidden-import androguard --hidden-import lxml --hidden-import jinja2 app.py
+  artifacts:
+    paths:
+      - dist/*.exe
+    expire_in: 30 days
+
+# Docker 镜像构建
+build-docker:
+  stage: build
+  image: docker:latest
+  services:
+    - docker:dind
+  script:
+    - echo "=== 构建Docker镜像 ==="
+    - docker build -t app-privacy-checker:$CI_COMMIT_SHORT_SHA .
+    - docker tag app-privacy-checker:$CI_COMMIT_SHORT_SHA app-privacy-checker:latest
+  only:
+    - main
+    - master
+
+# 部署（生产环境）
+deploy-production:
+  stage: deploy
+  image: alpine:latest
+  script:
+    - echo "部署到生产环境"
+    - echo "请在此处配置实际的部署命令（如 kubectl apply / docker-compose up 等）"
+  only:
+    - main
+    - master
+  when: manual

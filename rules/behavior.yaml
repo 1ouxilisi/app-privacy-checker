@@ -1,0 +1,175 @@
+# 敏感行为检测规则
+rules:
+  - id: BEH-001
+    name: 检测到获取 IMEI 设备标识符
+    type: api
+    risk: high
+    description: 代码中存在获取 IMEI（设备唯一标识符）的调用。IMEI 属于可识别个人身份的设备信息，Android 10+ 已禁止第三方应用获取。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》- 收集设备标识符
+    suggestion: 应移除 IMEI 获取代码；使用 Android ID（Settings.Secure.ANDROID_ID）或 Firebase Instance ID 等替代方案；如必须使用需在隐私政策中明确说明并取得用户同意。
+    patterns:
+      - "getDeviceId"
+      - "getImei"
+      - "getMeid"
+
+  - id: BEH-002
+    name: 检测到获取 IMSI 信息
+    type: api
+    risk: high
+    description: 代码中存在获取 IMSI（国际移动用户识别码）的调用，IMSI 与用户 SIM 卡绑定，属于敏感个人信息。
+    legal_basis: 《个人信息保护法》第二十八条
+    suggestion: 应移除 IMSI 获取代码；普通应用无合理理由需要 IMSI。
+    patterns:
+      - "getSubscriberId"
+      - "getSimSerialNumber"
+
+  - id: BEH-003
+    name: 检测到获取手机号码
+    type: api
+    risk: high
+    description: 代码中存在获取手机号码的调用，手机号属于敏感个人信息。
+    legal_basis: 《个人信息保护法》第二十八条
+    suggestion: 如非核心功能必需，应移除；如确需获取应通过用户主动输入方式，而非自动读取，并取得用户单独同意。
+    patterns:
+      - "getLine1Number"
+      - "getPhoneNumber"
+
+  - id: BEH-004
+    name: 检测到位置信息获取
+    type: api
+    risk: medium
+    description: 代码中存在调用位置服务 API 获取用户地理位置的行为。
+    legal_basis: 《个人信息保护法》第二十八条 - 行踪轨迹属于敏感个人信息
+    suggestion: 应确认位置获取是否在用户同意后进行；提供关闭定位的选项；遵循最小必要原则，不使用时及时停止定位；避免后台持续定位。
+    patterns:
+      - "requestLocationUpdates"
+      - "getLastKnownLocation"
+      - "LocationManager"
+      - "FusedLocationProviderClient"
+
+  - id: BEH-005
+    name: 检测到通讯录读取
+    type: api
+    risk: high
+    description: 代码中存在读取通讯录的 API 调用，可能收集用户联系人信息。
+    legal_basis: 《个人信息保护法》第二十八条
+    suggestion: 如非核心功能必需，应移除通讯录读取代码；如确需使用，必须在用户主动触发时请求权限，并在隐私政策中明确说明用途。
+    patterns:
+      - "ContactsContract"
+      - "getContentResolver\\(\\).query.*contacts"
+
+  - id: BEH-006
+    name: 检测到短信读取
+    type: api
+    risk: high
+    description: 代码中存在读取短信内容的 API 调用，短信内容属于高度敏感个人信息。
+    legal_basis: 《个人信息保护法》第二十八条；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 强烈建议移除短信读取代码；验证码功能应使用 SMS Retriever API 或短信广播接收器（仅读取含特定前缀的验证码短信）。
+    patterns:
+      - "content://sms"
+      - "Telephony.Sms"
+
+  - id: BEH-007
+    name: 检测到麦克风录音
+    type: api
+    risk: high
+    description: 代码中存在麦克风录音相关 API 调用，可能录制用户环境声音。
+    legal_basis: 《个人信息保护法》第二十八条
+    suggestion: 应确认录音仅在用户主动触发时进行；提供明显的录音状态指示；不得后台静默录音；在隐私政策中说明录音用途。
+    patterns:
+      - "MediaRecorder"
+      - "AudioRecord"
+      - "startRecording"
+
+  - id: BEH-008
+    name: 检测到相机调用
+    type: api
+    risk: medium
+    description: 代码中存在相机相关 API 调用，可能拍摄照片或视频。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应确认相机仅在用户主动触发时调用；提供预览界面让用户知晓；不得后台静默拍摄。
+    patterns:
+      - "Camera\\.open"
+      - "CameraManager"
+      - "android\\.hardware\\.camera2"
+
+  - id: BEH-009
+    name: 检测到剪贴板读取
+    type: api
+    risk: medium
+    description: 代码中存在读取系统剪贴板的行为，剪贴板可能包含用户复制的敏感信息（密码、验证码等）。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 应避免在应用启动或后台时自动读取剪贴板；仅在用户主动粘贴时读取；Android 12+ 系统会提示剪贴板访问，应确保行为合理。
+    patterns:
+      - "getPrimaryClip"
+      - "ClipboardManager"
+
+  - id: BEH-010
+    name: 检测到已安装应用列表读取
+    type: api
+    risk: medium
+    description: 代码中存在读取设备已安装应用列表的行为，可推断用户兴趣画像。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: Android 11+ 已限制查询已安装应用，需在 Manifest 中声明 queries；如非必需应移除；使用时应在隐私政策中说明用途。
+    patterns:
+      - "getInstalledPackages"
+      - "getInstalledApplications"
+      - "queryIntentActivities"
+
+  - id: BEH-011
+    name: 检测到 Wi-Fi 信息读取
+    type: api
+    risk: low
+    description: 代码中存在读取 Wi-Fi 状态和信息的行为，Wi-Fi SSID/BSSID 可用于位置推断。
+    legal_basis: 《个人信息保护法》
+    suggestion: 如非网络状态监测等核心功能，应减少 Wi-Fi 信息读取；Android 10+ 获取 SSID 需要定位权限，应确保用户知情同意。
+    patterns:
+      - "WifiManager"
+      - "getConnectionInfo"
+      - "getScanResults"
+
+  - id: BEH-012
+    name: 检测到蓝牙信息读取
+    type: api
+    risk: low
+    description: 代码中存在蓝牙相关 API 调用，蓝牙设备信息可用于位置追踪和设备识别。
+    legal_basis: 《个人信息保护法》
+    suggestion: 如非蓝牙连接等核心功能，应移除；使用时应在隐私政策中说明。
+    patterns:
+      - "BluetoothAdapter"
+      - "BluetoothManager"
+      - "startDiscovery"
+
+  - id: BEH-013
+    name: 检测到网络状态持续监听
+    type: api
+    risk: low
+    description: 代码中存在注册网络状态变化广播接收器的行为，可能持续监控用户网络环境。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应确认网络监听的必要性；避免不必要的持续后台监听；Android 7+ 已限制静态注册 CONNECTIVITY_ACTION 广播。
+    patterns:
+      - "CONNECTIVITY_ACTION"
+      - "ConnectivityManager"
+      - "registerDefaultNetworkCallback"
+
+  - id: BEH-014
+    name: 检测到外部存储文件遍历
+    type: api
+    risk: medium
+    description: 代码中存在遍历外部存储目录的行为，可能扫描用户存储的文件列表。
+    legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 应使用 SAF（Storage Access Framework）让用户主动选择文件，而非遍历整个存储目录；避免收集用户文件列表信息。
+    patterns:
+      - "Environment\\.getExternalStorageDirectory"
+      - "listFiles\\(\\)"
+      - "walkFileTree"
+
+  - id: BEH-015
+    name: 检测到 HTTP 明文传输
+    type: string
+    risk: medium
+    description: 代码中存在 HTTP 明文网络请求，未使用 HTTPS 加密，存在数据被窃听和篡改的风险。
+    legal_basis: 《个人信息保护法》第五十一条 - 应采取加密等安全技术措施；《网络安全法》
+    suggestion: 应将所有 HTTP 请求升级为 HTTPS；在 AndroidManifest 中设置 usesCleartextTraffic=false；对确实需要 HTTP 的场景在 networkSecurityConfig 中明确配置。
+    patterns:
+      - "http://"
