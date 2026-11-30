@@ -35,7 +35,8 @@ rules:
     suggestion: 如非核心功能必需，应移除；如确需获取应通过用户主动输入方式，而非自动读取，并取得用户单独同意。
     patterns:
       - "getLine1Number"
-      - "getPhoneNumber"
+      # 不匹配裸 getPhoneNumber：业务 Bean / 房源号码 getter 是字段读取，
+      # 不等于读取本机 SIM 号码；本机号码的系统 API 为 getLine1Number。
 
   - id: BEH-004
     name: 检测到位置信息获取

@@ -109,8 +109,8 @@ rules:
     patterns:
       - '\bminor\b'
       - '\bchildren\b'
-      - "teen"
-      - "underage"
+      - '\bteen(?:ager)?\b'
+      - '\bunderage\b'
       - "parental.*consent"
       - "未成年人"
       - "儿童"
@@ -142,8 +142,8 @@ rules:
     patterns:
       - "query.*personal"
       - "export.*data"
-      - "download.*data"
-      - "copy.*data"
+      - "download(?:Personal|User)Data"
+      - "copy(?:Personal|User)Data"
       - "个人信息查询"
       - "个人信息导出"
       - "数据下载"
@@ -172,13 +172,13 @@ rules:
     legal_basis: 《个人信息保护法》第二十四条 - 自动化决策透明度要求；《生成式人工智能服务管理暂行办法》
     suggestion: 使用AI处理个人信息应在隐私政策中说明；提供拒绝AI处理的选项；AI决策结果应可解释；不得利用AI进行歧视性对待；生成式AI服务应进行安全评估。
     patterns:
-      - "tensorflow"
-      - "pytorch"
-      - "tflite"
-      - "onnx"
-      - "mlkit"
-      - "machinelearning"
-      - "neuralnetwork"
+      - "\btensorflow\b"
+      - "\bpytorch\b"
+      - "\btflite\b"
+      - "\bonnx\b"
+      - "\bmlkit\b"
+      - "\bmachinelearning\b"
+      - "\bneuralnetwork\b"
       - "深度学习"
       - "机器学习"
       - "人工智能"
@@ -207,12 +207,12 @@ rules:
     legal_basis: 《个人信息保护法》第二十一条 - 委托处理个人信息应与受托方约定处理目的、期限、方式、种类、保护措施和双方权利义务
     suggestion: 委托处理个人信息应与受托方签订数据处理协议；约定处理目的、期限、方式、个人信息种类、保护措施和双方权利义务；对受托方处理活动进行监督；未经同意不得转委托。
     patterns:
-      - "outsource"
+      - "\boutsource[sd]?\b"
       - '\bdelegate\b'
       - "委托处理"
       - "受托方"
       - "数据处理协议"
-      - "DPA"
+      - "\bDPA\b"
 
   - id: PRIV-014
     name: 检测到合并/分立/解散/破产相关代码
@@ -223,9 +223,9 @@ rules:
     suggestion: 企业合并、分立、解散、破产时转移个人信息应告知接收方名称、联系方式和处理目的；接收方应继续履行个人信息处理者义务；变更处理目的应重新取得同意。
     patterns:
       - '\bmerge\b'
-      - "acquisition"
-      - "bankrupt"
-      - "dissolve"
+      - '\bacquisition\b'
+      - '\bbankrupt(?:cy)?\b'
+      - '\bdissolve[sd]?\b'
       - "合并"
       - "分立"
       - "破产"

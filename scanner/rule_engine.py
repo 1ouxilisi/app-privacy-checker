@@ -37,6 +37,10 @@ class RuleEngine:
         "com/fasterxml/", "org/xmlpull/", "com/getcapacitor/",
         "io/grpc/", "com/squareup/", "com/google/gson/", "io/reactivex/",
         "org/conscrypt/", "com/airbnb/", "org/slf4j/", "com/google/firebase/",
+        # 第三方安全/支付/地图 SDK 内部实现：其内部 TrustManager、文件工具等
+        # 属于依赖库代码，不代表 App 自身行为（SDK 召回规则不受此前缀影响）。
+        "com/facebook/common/", "com/huawei/secure/", "com/unionpay/",
+        "com/baidu/location/",
     )
 
     # 结构性字符串：不可能是合规证据，直接丢弃
@@ -52,12 +56,17 @@ class RuleEngine:
         r"^https?://ns\.adobe\.com/",
         r"^https?://(?:www\.)?w3\.org/",
         r"^https?://purl\.org/",
+        # Kotlin 编译器合成成员：$delegate、$default$xxx 等，不是业务代码
+        r"\$delegate$",
+        r"\$default\$",
     )
 
     # 弱证据判定：去掉库来源、只剩裸英文单词时，不足以支撑高风险结论
     _CAMEL = re.compile(r"[a-z][A-Z]")
     _UPPER_RUN = re.compile(r"[A-Z]{2,}")
     _IDENT = re.compile(r"[/:_.$>@-]")
+    # 纯 Base64 长串（无路径/方法分隔符）：编码产物，不是可解读的合规证据
+    _B64 = re.compile(r"^[A-Za-z0-9+/=_-]{40,}$")
 
     def __init__(self, rules_dir):
         self.rules_dir = rules_dir
@@ -265,6 +274,9 @@ class RuleEngine:
         if not s:
             return False
         t = str(s).strip()
+        # 纯 Base64 编码长串，属编码产物，排除出合规证据
+        if self._B64.match(t):
+            return True
         # 长 SQL 语句、建表字段、报错日志等，缺乏直接行为上下文，不足为据
         if len(t) > 100:
             return True

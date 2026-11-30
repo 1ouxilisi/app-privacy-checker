@@ -1,0 +1,172 @@
+# 网络与数据存储检测规则
+rules:
+  - id: NET-001
+    name: 检测到 HTTP 明文 URL
+    type: string
+    risk: high
+    description: 代码中硬编码了 HTTP 明文 URL，未使用 HTTPS 加密传输，用户数据可能被网络中间人窃听或篡改。
+    legal_basis: 《个人信息保护法》第五十一条 - 应采取加密等安全技术措施；《网络安全法》第二十一条
+    suggestion: 应将所有 HTTP 请求升级为 HTTPS；在 networkSecurityConfig 中禁用明文流量；对确实需要 HTTP 的内部服务，应明确配置并确保不传输敏感数据。
+    patterns:
+      - "http://[a-zA-Z0-9]"
+
+  - id: NET-002
+    name: 检测到 WebSocket 非加密连接
+    type: string
+    risk: medium
+    description: 代码中使用了非加密的 WebSocket 连接（ws://），数据传输未加密。
+    legal_basis: 《个人信息保护法》第五十一条
+    suggestion: 应将 ws:// 升级为 wss://（WebSocket Secure），确保实时通信数据加密传输。
+    patterns:
+      - "ws://[a-zA-Z0-9]"
+
+  - id: NET-003
+    name: 检测到 SSL 校验绕过
+    type: api
+    risk: high
+    description: 代码中存在自定义 TrustManager 或 HostnameVerifier，可能绕过 SSL 证书校验，导致中间人攻击风险。
+    legal_basis: 《个人信息保护法》第五十一条；《网络安全法》
+    suggestion: 应移除自定义的信任所有证书的 TrustManager；使用系统默认的 SSL 校验；如需要自签名证书，应将证书固定到应用中（SSL Pinning），而非信任所有证书。
+    patterns:
+      # 裸 "TrustManager" 会命中任何名字里带 TrustManager 的方法（例如
+      # io.grpc 的 OkHttpChannelBuilder.createTrustManager），属结构性误报。
+      # 只保留真正指向"自定义校验"的调用点。
+      - "checkServerTrusted"
+      - "setHostnameVerifier"
+      - "setDefaultHostnameVerifier"
+      - "X509TrustManager;->checkServerTrusted"
+
+  - id: NET-004
+    name: 检测到 OkHttp 客户端配置
+    type: api
+    risk: low
+    description: 应用使用了 OkHttp 网络库，应检查是否正确配置了超时、证书校验和拦截器。
+    legal_basis: 《个人信息保护法》第五十一条
+    suggestion: 应配置合理的连接超时和读取超时；确保未禁用 SSL 校验；检查拦截器是否会泄露请求数据到日志。
+    patterns:
+      - "OkHttpClient"
+      - "okhttp3\\.OkHttpClient"
+
+  - id: NET-005
+    name: 检测到 Retrofit 网络框架
+    type: api
+    risk: low
+    description: 应用使用了 Retrofit 网络框架，应检查 API 接口定义是否包含敏感数据传输。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应确保所有 API 请求使用 HTTPS；检查请求参数和响应中是否包含未加密的敏感个人信息。
+    patterns:
+      - "retrofit2\\.Retrofit"
+      - "Retrofit\\.Builder"
+
+  - id: NET-006
+    name: 检测到 Volley 网络框架
+    type: api
+    risk: low
+    description: 应用使用了 Volley 网络框架。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应确保网络请求使用 HTTPS；检查是否在请求头中传递了敏感信息。
+    patterns:
+      - "com\\.android\\.volley"
+      - "RequestQueue"
+
+  - id: DATA-001
+    name: 检测到 SharedPreferences 存储
+    type: api
+    risk: medium
+    description: 应用使用 SharedPreferences 存储数据，应检查是否存储了敏感个人信息（密码、token 等）。
+    legal_basis: 《个人信息保护法》第五十一条
+    suggestion: 不应在 SharedPreferences 中明文存储密码、token 等敏感信息；应使用 EncryptedSharedPreferences 或 KeyStore 加密存储；检查是否使用了 MODE_WORLD_READABLE 或 MODE_WORLD_WRITEABLE（已废弃但仍可能存在）。
+    patterns:
+      - "SharedPreferences"
+      - "getSharedPreferences"
+      - "getDefaultSharedPreferences"
+
+  - id: DATA-002
+    name: 检测到 SQLite 数据库
+    type: api
+    risk: medium
+    description: 应用使用 SQLite 数据库存储数据，应检查是否存储了敏感个人信息，以及数据库是否加密。
+    legal_basis: 《个人信息保护法》第五十一条
+    suggestion: 敏感数据应加密存储；可使用 SQLCipher 对数据库进行加密；检查数据库文件是否存储在外部存储；确保不会通过备份泄露数据库内容。
+    patterns:
+      - "SQLiteDatabase"
+      - "SQLiteOpenHelper"
+      - "android\\.database\\.sqlite"
+
+  - id: DATA-003
+    name: 检测到外部存储写入
+    type: api
+    risk: medium
+    description: 应用向外部存储写入文件，其他应用或用户可直接访问这些文件，存在数据泄露风险。
+    legal_basis: 《个人信息保护法》第五十一条；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 敏感数据应存储在应用私有目录（getFilesDir()/getCacheDir()）；如必须存储到外部存储，应对文件进行加密；Android 10+ 推荐使用 MediaStore API 或 SAF。
+    patterns:
+      - "getExternalStorageDirectory"
+      - "getExternalStoragePublicDirectory"
+      - "Environment\\.external"
+
+  - id: DATA-004
+    name: 检测到日志输出敏感信息
+    type: api
+    risk: medium
+    description: 应用中存在大量 Log 输出，可能在日志中泄露用户数据、API 密钥、token 等敏感信息。
+    legal_basis: 《个人信息保护法》第五十一条
+    suggestion: 发布版本应移除或禁用调试日志（使用 ProGuard 移除 Log 调用，或通过 BuildConfig.DEBUG 控制）；绝不在日志中输出密码、token、用户个人信息等敏感数据。
+    patterns:
+      - "Log\\.d"
+      - "Log\\.v"
+      - "Log\\.i"
+      - "Log\\.w"
+      - "Log\\.e"
+      - "System\\.out\\.println"
+
+  - id: DATA-005
+    name: 检测到硬编码的 API 密钥
+    type: string
+    risk: high
+    description: 代码中可能存在硬编码的 API 密钥、密码或 token，可被反编译提取后滥用。
+    legal_basis: 《个人信息保护法》第五十一条；《网络安全法》
+    suggestion: 不应在代码中硬编码密钥和密码；应使用 BuildConfig 从环境变量注入，或使用 NDK 在 native 层存储，或通过服务端动态获取；定期轮换泄露的密钥。
+    patterns:
+      - "api[_-]?key"
+      - "secret[_-]?key"
+      - "access[_-]?token"
+      - "password\\s*=\\s*\""
+      - "apiKey\\s*="
+
+  - id: DATA-006
+    name: 检测到 AES 加密使用
+    type: api
+    risk: low
+    description: 应用使用了 AES 加密，应检查加密模式和密钥管理是否安全。
+    legal_basis: 《个人信息保护法》第五十一条
+    suggestion: 应使用 AES/GCM/NoPadding 模式（提供认证加密）；避免使用 ECB 模式；密钥应使用 KeyStore 存储，不应硬编码；确保 IV（初始化向量）随机生成且唯一。
+    patterns:
+      - "AES"
+      - "Cipher\\.getInstance.*AES"
+
+  - id: DATA-007
+    name: 检测到 MD5/SHA1 哈希使用
+    type: api
+    risk: medium
+    description: 应用使用了 MD5 或 SHA1 哈希算法，这两种算法已被证明不安全，存在碰撞攻击风险。
+    legal_basis: 《个人信息保护法》第五十一条 - 应采取安全技术措施
+    suggestion: 不应使用 MD5 或 SHA1 进行密码存储或数据完整性校验；密码应使用 bcrypt、scrypt 或 Argon2 等慢哈希算法；数据完整性应使用 SHA-256 或更高强度算法。
+    patterns:
+      - "MD5"
+      - "SHA-1"
+      - "SHA1"
+      - "MessageDigest\\.getInstance.*MD5"
+      - "MessageDigest\\.getInstance.*SHA1"
+
+  - id: DATA-008
+    name: 检测到 Base64 编码使用
+    type: api
+    risk: low
+    description: 应用使用了 Base64 编码，Base64 不是加密，仅为编码，不能用于保护敏感数据。
+    legal_basis: 《个人信息保护法》第五十一条
+    suggestion: 不应将 Base64 编码作为数据保护手段；敏感数据应使用真正的加密算法（AES 等）；检查是否有使用 Base64 存储密码或 token 的情况。
+    patterns:
+      - "Base64\\.encode"
+      - "Base64\\.decode"
+      - "android\\.util\\.Base64"

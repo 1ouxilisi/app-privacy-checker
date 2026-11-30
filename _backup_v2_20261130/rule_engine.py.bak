@@ -1,0 +1,328 @@
+"""
+规则引擎
+加载 YAML 检测规则，对扫描数据进行匹配，输出合规检测结果
+"""
+import os
+import re
+import glob
+import yaml
+
+
+class RuleEngine:
+    """合规检测规则引擎"""
+
+    RISK_LEVELS = {
+        "high": "高风险",
+        "medium": "中风险",
+        "low": "低风险",
+        "info": "提示",
+    }
+
+    # 证据强度分级（v18.1 降噪）
+    # ------------------------------------------------------------------
+    # 背景：纯子串匹配会在真实 App 上产生大量噪声。实测 FitAI-Coach 20 项检出中
+    # 16 项为误报，例如把 Sentry 的 DeviceInfoUtil.getDeviceId 判成读取 IMEI、
+    # 把 Android 的 XML 命名空间 http://schemas.android.com/apk/res/android 判成
+    # HTTP 明文传输、把 Compose 的 getChildren 判成处理未成年人信息。
+    # 对策不是删规则，而是给每条命中标注证据强度：只有落在应用自有代码/清单上的
+    # 命中才算强证据（保持原风险等级），来自第三方库或裸英文单词的命中降为低风险。
+    # ------------------------------------------------------------------
+
+    # 第三方库/框架类名前缀：命中这些路径说明是依赖库在调用，不是 App 自己在收集
+    LIB_PREFIXES = (
+        "io/sentry/", "androidx/", "android/support/", "kotlin/", "kotlinx/",
+        "com/google/android/", "com/google/common/", "com/google/protobuf/",
+        "org/apache/", "org/json/", "org/jetbrains/", "org/chromium/",
+        "com/bumptech/", "okhttp3/", "okio/", "org/bouncycastle/",
+        "com/fasterxml/", "org/xmlpull/", "com/getcapacitor/",
+        "io/grpc/", "com/squareup/", "com/google/gson/", "io/reactivex/",
+        "org/conscrypt/", "com/airbnb/", "org/slf4j/", "com/google/firebase/",
+    )
+
+    # 结构性字符串：不可能是合规证据，直接丢弃
+    STRUCT_NOISE = (
+        r"^http://schemas\.android\.com/",
+        r"^https?://schemas\.",
+        r"^https?://\*/\*$",
+        r"^https?://$",
+        r"^L[A-Za-z0-9_/$]+;$",          # 类描述符
+        r"^[A-Za-z0-9]+_[a-z][A-Za-z0-9_]*$",  # 资源键，如 AppCompatTheme_xxx
+        r"^android[/.](?:app|content|os|view)\.",
+        # XML/XMP/RDF 等命名空间 URL，属于元数据结构，不是网络请求
+        r"^https?://ns\.adobe\.com/",
+        r"^https?://(?:www\.)?w3\.org/",
+        r"^https?://purl\.org/",
+    )
+
+    # 弱证据判定：去掉库来源、只剩裸英文单词时，不足以支撑高风险结论
+    _CAMEL = re.compile(r"[a-z][A-Z]")
+    _UPPER_RUN = re.compile(r"[A-Z]{2,}")
+    _IDENT = re.compile(r"[/:_.$>@-]")
+
+    def __init__(self, rules_dir):
+        self.rules_dir = rules_dir
+        self.rules = []
+        self._load_rules()
+
+    def _load_rules(self):
+        """加载所有 YAML 规则文件（带完整性校验，防止规则文件被截断读取）"""
+        rule_files = glob.glob(os.path.join(self.rules_dir, "*.yaml"))
+        rule_files += glob.glob(os.path.join(self.rules_dir, "*.yml"))
+
+        manifest = self._load_manifest()
+        broken = []
+
+        for rf in rule_files:
+            name = os.path.basename(rf)
+            data = self._read_yaml(rf)
+            expect = (manifest.get(name) or {}).get("count")
+            if data is None:
+                print(f"[警告] 规则文件加载失败 {rf}")
+                broken.append(name)
+                continue
+            got = len(data.get("rules") or [])
+            if expect is not None and got != expect:
+                # 读到的条数少于清单记录：极可能是文件未完整同步/被截断，重试一次
+                data = self._read_yaml(rf)
+                got = len(data.get("rules") or []) if data else 0
+                if got != expect:
+                    print(f"[警告] 规则文件条数异常 {name}: 期望 {expect} 实得 {got}"
+                          f"（可能文件未完整同步，请检查磁盘同步状态）")
+                    broken.append(name)
+            if data and "rules" in data:
+                self.rules.extend(data["rules"])
+
+        total_expect = (manifest.get("_total") or {}).get("count")
+        if total_expect and len(self.rules) != total_expect:
+            print(f"[警告] 规则库总数异常: 期望 {total_expect} 实得 {len(self.rules)}"
+                  f"{'（异常文件: ' + ', '.join(broken) + '）' if broken else ''}")
+
+        print(f"[信息] 已加载 {len(self.rules)} 条检测规则")
+
+    def _load_manifest(self):
+        """读取规则清单 rules/rules_manifest.json（不存在时跳过校验）"""
+        path = os.path.join(self.rules_dir, "rules_manifest.json")
+        if not os.path.exists(path):
+            return {}
+        try:
+            import json
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+
+    @staticmethod
+    def _read_yaml(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return yaml.safe_load(f)
+        except Exception as e:
+            print(f"[警告] 规则文件解析失败 {path}: {e}")
+            return None
+
+    def run(self, scan_data):
+        """
+        执行所有规则检测
+        返回: list of detection results
+        """
+        results = []
+        for rule in self.rules:
+            try:
+                result = self._match_rule(rule, scan_data)
+                if result:
+                    results.append(result)
+            except Exception as e:
+                print(f"[警告] 规则执行失败 {rule.get('id', 'unknown')}: {e}")
+        return results
+
+    def _match_rule(self, rule, scan_data):
+        """匹配单条规则"""
+        rule_id = rule.get("id", "UNKNOWN")
+        rule_name = rule.get("name", "未命名规则")
+        rule_type = rule.get("type", "")
+        risk_level = rule.get("risk", "info")
+        description = rule.get("description", "")
+        legal_basis = rule.get("legal_basis", "")
+        suggestion = rule.get("suggestion", "")
+        patterns = rule.get("patterns", [])
+
+        matched_items = []
+
+        if rule_type == "permission":
+            # 权限检测：检查是否声明了某些权限
+            permissions = scan_data.get("permissions", [])
+            for pat in patterns:
+                for perm in permissions:
+                    if re.search(pat, perm, re.IGNORECASE):
+                        matched_items.append(perm)
+
+        elif rule_type == "permission_absence":
+            # 权限缺失检测：检查是否缺少必要权限声明（用于检测未声明就使用）
+            permissions = scan_data.get("permissions", [])
+            all_methods = scan_data.get("all_methods", [])
+            for pat in patterns:
+                # 检查代码中是否有调用，但权限未声明
+                api_calls = [m for m in all_methods if re.search(pat.get("api", ""), m, re.IGNORECASE)]
+                if api_calls:
+                    required_perm = pat.get("required_permission", "")
+                    if required_perm and required_perm not in permissions:
+                        matched_items.append(f"代码调用 {pat.get('api','')} 但未声明权限 {required_perm}")
+
+        elif rule_type == "sdk":
+            # SDK 检测
+            all_classes = scan_data.get("all_classes", [])
+            for pat in patterns:
+                sdk_name = pat.get("name", "")
+                class_pattern = pat.get("class_pattern", "")
+                risk_note = pat.get("risk_note", "")
+                matches = [c for c in all_classes if re.search(class_pattern, c, re.IGNORECASE)]
+                if matches:
+                    matched_items.append(f"{sdk_name}: 发现 {len(matches)} 个相关类。{risk_note}")
+
+        elif rule_type == "api":
+            # 敏感 API 调用检测
+            all_methods = scan_data.get("all_methods", [])
+            for pat in patterns:
+                matches = [m for m in all_methods if re.search(pat, m, re.IGNORECASE)]
+                if matches:
+                    matched_items.extend(matches[:5])
+
+        elif rule_type == "string":
+            # 字符串检测
+            all_strings = scan_data.get("all_strings", [])
+            for pat in patterns:
+                matches = [s for s in all_strings if re.search(pat, s, re.IGNORECASE)]
+                if matches:
+                    matched_items.extend(matches[:5])
+
+        elif rule_type == "file":
+            # 文件存在性检测
+            # 检查 assets 或 res 中的文件
+            all_strings = scan_data.get("all_strings", [])
+            for pat in patterns:
+                matches = [s for s in all_strings if re.search(pat, s, re.IGNORECASE)]
+                if matches:
+                    matched_items.extend(matches[:5])
+
+        elif rule_type == "component":
+            # 组件检测
+            components = []
+            components.extend(scan_data.get("activities", []))
+            components.extend(scan_data.get("services", []))
+            components.extend(scan_data.get("receivers", []))
+            for pat in patterns:
+                for comp in components:
+                    if re.search(pat, comp, re.IGNORECASE):
+                        matched_items.append(comp)
+
+        if matched_items:
+            matched_items = list(set(matched_items))
+            kept, evidence, note = self._grade_evidence(rule_type, matched_items)
+            if not kept:
+                return None
+            if evidence == "weak" and risk_level in ("high", "medium"):
+                risk_level = "low"
+            # 字符串规则只能是线索：代码里出现过某个词，不等于发生了该行为。
+            # 实测在真实 App 上文本命中误报率约 85%，因此字符串命中
+            # 不参与高/中风险定级，统一压到低风险并在报告里注明"线索"。
+            if rule_type == "string" and risk_level in ("high", "medium"):
+                risk_level = "low"
+                if not note:
+                    note = "关键词线索，需结合其他证据判断，不作为违规结论"
+            return {
+                "id": rule_id,
+                "name": rule_name,
+                "type": rule_type,
+                "risk_level": risk_level,
+                "risk_level_cn": self.RISK_LEVELS.get(risk_level, "未知"),
+                "description": description,
+                "legal_basis": legal_basis,
+                "suggestion": suggestion,
+                "matched_items": kept,
+                "match_count": len(kept),
+                "evidence": evidence,
+                "evidence_note": note,
+                "dropped_items": len(matched_items) - len(kept),
+            }
+        return None
+
+    # ---- v18.1 证据分级 -------------------------------------------------
+    def _is_lib(self, item):
+        """命中是否来自第三方库/框架代码"""
+        if not item:
+            return False
+        head = item[1:] if item.startswith("L") else item
+        return head.startswith(self.LIB_PREFIXES)
+
+    def _is_weak_string(self, s):
+        """
+        弱证据判定：字符串规则本质是"代码里出现过这个词"，不是"发生了这个行为"。
+        以下情况视为弱证据：
+          - 单个纯字母词（无路径/下划线/驼峰/分隔符），如 merge、CHILDREN、PORTRAIT
+          - 含空格的句子，如日志与异常文案
+          - 长 SQL 语句 / 报错日志 / 多句文案，属于上下文噪声
+        """
+        if not s:
+            return False
+        t = str(s).strip()
+        # 长 SQL 语句、建表字段、报错日志等，缺乏直接行为上下文，不足为据
+        if len(t) > 100:
+            return True
+        sql_markers = ("CREATE TABLE", "PRIMARY KEY", "FOREIGN KEY",
+                       "AUTOINCREMENT", "INSERT INTO", "REFERENCES")
+        if any(m in t for m in sql_markers):
+            return True
+        if " " in t:
+            return True
+        if self._IDENT.search(t) or self._CAMEL.search(t):
+            return False
+        return t.isalpha()
+
+    def _grade_evidence(self, rule_type, items):
+        """
+        返回 (保留的命中, 证据强度, 说明)
+        证据强度：strong / weak
+        """
+        struct = re.compile("|".join(self.STRUCT_NOISE), re.IGNORECASE)
+        kept = [i for i in items if not struct.search(str(i))]
+        if not kept:
+            return [], "strong", ""
+
+        # 命中全部来自第三方库/框架接口时，不计为 App 自身行为，直接丢弃
+        lib_only = [i for i in kept if self._is_lib(str(i))]
+        if lib_only and len(lib_only) == len(kept):
+            return [], "weak", "命中全部来自第三方库/框架接口，不计为 App 自身行为"
+
+        # SDK/权限/组件类规则本身就落在清单或类名前缀上，直接视为强证据
+        if rule_type in ("sdk", "permission", "permission_absence", "component"):
+            return kept, "strong", ""
+
+        weak = [i for i in kept if self._is_weak_string(str(i))]
+        strong = [i for i in kept if i not in weak]
+        # 弱证据不展示，但若全为弱证据则保留原样（规则整体降级）
+        kept = strong if strong else kept
+
+        lib_hits = [i for i in strong if self._is_lib(str(i))]
+        if strong and lib_hits and len(lib_hits) == len(strong):
+            return kept, "weak", "命中全部来自第三方库/框架，需人工确认是否属于 App 自身行为"
+        if not strong:
+            return kept, "weak", "命中为通用单词/日志文案，缺乏调用上下文，证据不足"
+        return kept, "strong", ""
+
+    def summarize(self, results):
+        """生成检测结果汇总统计"""
+        summary = {
+            "total": len(results),
+            "high": 0,
+            "medium": 0,
+            "low": 0,
+            "info": 0,
+            "by_type": {},
+        }
+        for r in results:
+            level = r.get("risk_level", "info")
+            if level in summary:
+                summary[level] += 1
+            rtype = r.get("type", "unknown")
+            summary["by_type"][rtype] = summary["by_type"].get(rtype, 0) + 1
+        return summary
