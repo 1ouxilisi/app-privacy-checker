@@ -168,7 +168,7 @@ def build_index(apk_path, string_filter=None, max_strings=0, api_filter=None):
             pass
 
     stats["classes"] = len(classes)
-    stats["methods"] = len(methods)
+    # 方法/字符串只保留预筛命中后的数量；原始表规模见 method_table / string_table
     stats["strings_kept"] = len(strings)
     stats["methods_kept"] = len(methods)
 

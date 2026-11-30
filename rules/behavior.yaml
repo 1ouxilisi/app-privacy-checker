@@ -106,7 +106,14 @@ rules:
     suggestion: 应避免在应用启动或后台时自动读取剪贴板；仅在用户主动粘贴时读取；Android 12+ 系统会提示剪贴板访问，应确保行为合理。
     patterns:
       - "getPrimaryClip"
-      - "ClipboardManager"
+      - "setPrimaryClip"
+      - "hasPrimaryClip"
+      - "copyToClipboard"
+      - "getClipboardText"
+      - "Landroid/content/ClipboardManager;->"
+      # 只认系统 ClipboardManager 上的调用点与剪贴板读写方法名；
+      # 裸 "ClipboardManager" 会命中 Compose ViewTree 内部 getClipboardManager()
+      # 取服务缓存方法、业务类字段获取器，二者都不等于读写剪贴板内容。
 
   - id: BEH-010
     name: 检测到已安装应用列表读取

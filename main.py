@@ -14,7 +14,11 @@ import os
 import sys
 import argparse
 import glob
+import logging
 from datetime import datetime
+
+# androguard 解析畸形 AXML 时会刷 WARNING（不影响结果），对外输出里不展示
+logging.getLogger("androguard").setLevel(logging.ERROR)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -38,7 +42,7 @@ def get_scanner(file_path, filters=None):
     return APKScanner(file_path, filters=filters)
 
 
-def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False):
+def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False, use_cache=True):
     """扫描单个文件，返回 (success, summary, results, scan_data)"""
     if not os.path.exists(file_path):
         if not quiet:
@@ -59,7 +63,7 @@ def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False):
 
     cache = ScanCache()
     cache_rules_sig = ScanCache.rules_signature(rules_dir)
-    cached = cache.get_cache(file_path, cache_rules_sig)
+    cached = cache.get_cache(file_path, cache_rules_sig) if use_cache else None
 
     if cached:
         # 命中历史缓存：跳过解析与规则匹配，直接复用上次结果
@@ -111,7 +115,8 @@ def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False):
             return False, None, None, None
 
         try:
-            cache.set_cache(file_path, {"scan_data": scan_data, "results": results}, summary, cache_rules_sig)
+            if use_cache:
+                cache.set_cache(file_path, {"scan_data": scan_data, "results": results}, summary, cache_rules_sig)
         except Exception:
             pass
 
@@ -202,7 +207,7 @@ def cmd_scan(args):
         if not args.quiet:
             print(f"\n[{i}/{len(files)}]", end=" ")
         success, summary, results, scan_data = scan_single_file(
-            f, rules_dir, output_dir, formats, args.quiet
+            f, rules_dir, output_dir, formats, args.quiet, use_cache=not getattr(args, "no_cache", False)
         )
         if success:
             success_count += 1
@@ -350,6 +355,8 @@ def main():
                     help="导出格式，可逗号分隔：word/pdf/html/json/csv/excel/markdown/all（默认 word）")
     sp.add_argument("--rules", help="自定义规则目录")
     sp.add_argument("--quiet", "-q", action="store_true", help="静默模式（仅输出结果）")
+    sp.add_argument("--no-cache", action="store_true",
+                    help="禁用扫描缓存：强制重新解析（测耗时、出证据时必用）")
     sp.add_argument("--fail-on-high", action="store_true", help="CI/CD：有高风险返回非零退出码")
     sp.add_argument("--fail-on-any", action="store_true", help="CI/CD：有任何风险返回非零退出码")
 

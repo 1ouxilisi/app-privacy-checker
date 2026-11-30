@@ -58,7 +58,7 @@ docker-compose --profile with-nginx up -d
 
 - **双平台扫描**：Android APK + iOS IPA
 - **119条检测规则**：权限/数据收集/第三方SDK/网络传输/存储安全/代码安全
-- **大包自动降级解析**：≥40MB 的包自动切快速索引模式，89.5MB 实测约 148 秒、峰值约 240MB 内存（标准模式扫 12.9MB 包峰值反而约 650MB，因为要建 androguard 对象）
+- **大包自动降级解析**：≥40MB 的包自动切快速索引模式，89.5MB 实测约 92 秒、165MB 约 120 秒，峰值内存约 240–341MB（标准模式扫 12.9MB 包峰值反而约 650MB，因为要建 androguard 对象）
 - **稳定性可复现**：`python tools/stability_check.py <apk> --runs 2` 连扫比对 rule_id 集合，不一致非零退出
 - **AI智能分析**：合规评分(0-100) + 风险优先级(P0-P3) + 整改计划 + 误报过滤
 - **6种报告格式**：Word / PDF / HTML / Excel / JSON / CSV（另支持 Markdown）
