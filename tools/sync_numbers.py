@@ -91,7 +91,8 @@ def benchmark_stats():
     p = os.path.join(CASE_DIRS[1], "benchmark", "benchmark_metrics.json")
     try:
         d = json.load(io.open(p, encoding="utf-8"))
-        return {"bench_samples": len(d.get("samples") or d.get("results") or []),
+        rows = d.get("rows") or d.get("samples") or d.get("results") or []
+        return {"bench_samples": len(rows),
                 "bench_recall": d.get("avg_recall") or d.get("average_recall")}
     except Exception:
         return {}
