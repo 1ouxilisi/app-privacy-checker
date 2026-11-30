@@ -262,13 +262,22 @@ class ExportManager:
         h2 = ParagraphStyle("h2", parent=styles["Heading2"], fontName=font, fontSize=13, leading=20,
                             spaceBefore=10, spaceAfter=6)
         body = ParagraphStyle("body", parent=styles["BodyText"], fontName=font, fontSize=9,
-                             leading=14)
+                             leading=14, wordWrap="CJK")
         small = ParagraphStyle("small", parent=body, fontSize=8, leading=11, textColor=colors.grey)
 
         doc = SimpleDocTemplate(output_path, pagesize=A4,
                                 leftMargin=18 * mm, rightMargin=18 * mm,
-                                topMargin=18 * mm, bottomMargin=16 * mm,
+                                topMargin=18 * mm, bottomMargin=18 * mm,
                                 title="App 隐私合规检测报告")
+
+        def _footer(canv, doc_):
+            canv.saveState()
+            canv.setFont(font, 8)
+            canv.setFillColor(colors.grey)
+            canv.drawString(18 * mm, 11 * mm, "App 隐私合规检测报告 · v%s · 静态分析结果，不含运行时证据" % TOOL_VERSION)
+            canv.drawRightString(A4[0] - 18 * mm, 11 * mm, "第 %d 页" % canv.getPageNumber())
+            canv.restoreState()
+
         story = []
         story.append(Paragraph("App 隐私合规检测报告", h1))
         story.append(Spacer(1, 6))
@@ -299,24 +308,59 @@ class ExportManager:
         ]))
         story.append(t)
         story.append(Paragraph("说明：命中表示静态代码中存在调用点或声明，不代表运行时实际发生。", small))
+        story.append(Spacer(1, 8))
+
+        diag = scan_data.get("parse_diagnostics") or {}
+        fx = (scan_data.get("fast_index") or {}).get("stats") or scan_data.get("fast_index") or {}
+        scope = [
+            ["解析模式", "fast-large（快速索引，不解析字节码）" if scan_data.get("scan_mode") == "fast-large"
+             else "standard（androguard 全量解析）"],
+            ["规则条数", str(scan_data.get("rule_count") or _rule_total())],
+            ["DEX 文件数", str(diag.get("dex_files", fx.get("dex_files", "-")))],
+            ["解析类数", str(diag.get("classes", fx.get("classes", "-")))],
+            ["参与匹配的方法数", str(diag.get("methods", fx.get("methods_kept", "-")))],
+            ["参与匹配的字符串数", str(diag.get("strings", fx.get("strings_kept", "-")))],
+            ["解析异常条数", str(diag.get("parse_errors", 0))],
+        ]
+        story.append(Paragraph("二、检测范围（可复核）", h2))
+        st = Table([[Paragraph("<b>%s</b>" % k, body), Paragraph(v, body)] for k, v in scope],
+                   colWidths=[46 * mm, 128 * mm])
+        st.setStyle(TableStyle([
+            ("FONTNAME", (0, 0), (-1, -1), font),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D9D9D9")),
+            ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F2F5FA")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(st)
+        story.append(Spacer(1, 6))
+        story.append(Paragraph(
+            "复核方法：同一条命中的规则 ID 在 JSON 报告的 results[].rule_id 里逐条可查；"
+            "parse_errors 为 0 表示解析过程没有静默丢类。", small))
         story.append(PageBreak())
 
-        story.append(Paragraph("二、逐条结果", h2))
-        header = ["编号", "检测项", "风险", "匹配", "法规依据 / 整改建议"]
+        story.append(Paragraph("三、逐条结果", h2))
+        header = ["编号 / 命中", "检测项", "风险", "法规依据 / 整改建议"]
+        risk_color = {"high": colors.HexColor("#C00000"), "medium": colors.HexColor("#C55A11"),
+                      "low": colors.HexColor("#7F7F7F"), "info": colors.HexColor("#7F7F7F")}
         rows = [[Paragraph("<b>%s</b>" % h, body) for h in header]]
         risk_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
         for r in sorted(results, key=lambda x: risk_order.get(x.get("risk_level", "info"), 99)):
             detail = "<b>%s</b><br/>%s" % (
                 (r.get("legal_basis") or "-").replace("&", "&amp;").replace("<", "&lt;"),
                 (r.get("suggestion") or "").replace("&", "&amp;").replace("<", "&lt;"))
+            rl = r.get("risk_level", "info")
+            risk_style = ParagraphStyle("risk_%s" % rl, parent=body,
+                                        textColor=risk_color.get(rl, colors.grey))
             rows.append([
-                Paragraph(r.get("id", ""), body),
+                Paragraph("%s<br/><font size=7 color='#7F7F7F'>命中 %s 处</font>" % (
+                    r.get("id", ""), r.get("match_count", 0)), body),
                 Paragraph((r.get("name") or "").replace("&", "&amp;").replace("<", "&lt;"), body),
-                Paragraph(r.get("risk_level_cn", ""), body),
-                Paragraph(str(r.get("match_count", 0)), body),
+                Paragraph("<b>%s</b>" % (r.get("risk_level_cn") or ""), risk_style),
                 Paragraph(detail, body),
             ])
-        t2 = Table(rows, colWidths=[22 * mm, 38 * mm, 13 * mm, 9 * mm, 92 * mm], repeatRows=1)
+        t2 = Table(rows, colWidths=[24 * mm, 40 * mm, 16 * mm, 94 * mm], repeatRows=1)
         t2.setStyle(TableStyle([
             ("FONTNAME", (0, 0), (-1, -1), font),
             ("FONTSIZE", (0, 0), (-1, -1), 8.5),
@@ -328,7 +372,7 @@ class ExportManager:
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(t2)
-        doc.build(story)
+        doc.build(story, onFirstPage=_footer, onLaterPages=_footer)
         return output_path
 
     @classmethod

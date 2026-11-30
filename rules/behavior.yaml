@@ -106,14 +106,15 @@ rules:
     suggestion: 应避免在应用启动或后台时自动读取剪贴板；仅在用户主动粘贴时读取；Android 12+ 系统会提示剪贴板访问，应确保行为合理。
     patterns:
       - "getPrimaryClip"
-      - "setPrimaryClip"
       - "hasPrimaryClip"
-      - "copyToClipboard"
       - "getClipboardText"
-      - "Landroid/content/ClipboardManager;->"
-      # 只认系统 ClipboardManager 上的调用点与剪贴板读写方法名；
-      # 裸 "ClipboardManager" 会命中 Compose ViewTree 内部 getClipboardManager()
-      # 取服务缓存方法、业务类字段获取器，二者都不等于读写剪贴板内容。
+      - "Landroid/content/ClipboardManager;->getPrimaryClip"
+      - "Landroid/content/ClipboardManager;->hasPrimaryClip"
+      - "Landroid/content/ClipboardManager;->getText"
+      # 只认"读"剪贴板：getPrimaryClip / hasPrimaryClip / getText。
+      # 裸 "ClipboardManager" 会命中 Compose ViewTree 的 getClipboardManager() 取服务缓存、
+      # 业务类字段获取器；setPrimaryClip / copyToClipboard 是"写"剪贴板（把自家文案复制走），
+      # 都不是读取用户复制的敏感信息，不能算这条规则。
 
   - id: BEH-010
     name: 检测到已安装应用列表读取
@@ -149,7 +150,10 @@ rules:
     patterns:
       - "BluetoothAdapter"
       - "BluetoothManager"
-      - "startDiscovery"
+      # 锚定方法名边界 "->startDiscovery"：裸 "startDiscovery" 会把
+      # NsdManager.DiscoveryListener 的 onStartDiscoveryFailed / onStopDiscoveryFailed
+      # （NSD 网络服务发现回调，方法体只调 Landroid/net/nsd/NsdManager）误判成蓝牙发现。
+      - "->startDiscovery"
 
   - id: BEH-013
     name: 检测到网络状态持续监听

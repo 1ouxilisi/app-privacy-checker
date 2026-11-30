@@ -19,6 +19,11 @@ from datetime import datetime
 
 # androguard 解析畸形 AXML 时会刷 WARNING（不影响结果），对外输出里不展示
 logging.getLogger("androguard").setLevel(logging.ERROR)
+try:  # androguard 用 loguru 输出，需单独关掉
+    from loguru import logger as _lg
+    _lg.disable("androguard")
+except Exception:
+    pass
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
