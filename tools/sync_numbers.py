@@ -70,7 +70,8 @@ def code_stats():
     scanner_mods = [f for f in glob.glob(os.path.join(ROOT, "scanner", "*.py"))
                     if os.path.basename(f) != "__init__.py"]
     py_all = [f for f in glob.glob(os.path.join(ROOT, "**", "*.py"), recursive=True)
-              if "_archive" not in f and "__pycache__" not in f]
+              if "_archive" not in f and "__pycache__" not in f
+              and not os.path.basename(f).startswith("_tmp")]
     return {"scanner_modules": len(scanner_mods), "py_files": len(py_all),
             "code_lines": lines(py_all)}
 

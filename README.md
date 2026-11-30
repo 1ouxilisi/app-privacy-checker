@@ -106,11 +106,25 @@ python main.py scan -f Anjuke.apk -o out --format json
 # "scan_mode": "fast-large", "fast_index": {...}, "rule_count": 119
 ```
 
-实测（安居客 89.5 MB / 11 个 DEX / 91,744 个类）：**120 秒、峰值内存约 125 MB、56 项检出、14 条 SDK 命中**，
+实测（安居客 89.5 MB / 11 个 DEX / 91,744 个类）：**约 148 秒、峰值内存约 240 MB、56 项检出、14 条 SDK 命中**，
 改动前该包用 androguard 全量解析会内存溢出。≤ 40 MB 的包仍走标准模式，结果与之前一致。
 
 大包模式的边界要讲清楚：它能覆盖 api / string / sdk / permission 四类规则，不做控制流与数据流分析，
 因此报告里不会出现"某权限被实际调用"这类动态结论。
+
+### 稳定性与内存实测
+
+```bash
+python tools/stability_check.py path/to/app.apk --runs 2
+```
+
+同一个包连扫多次，比对 `rule_id` 集合、耗时与子进程峰值内存；不一致直接非零退出，可挂 CI。
+
+| 样本 | 体积 | 模式 | 耗时 | 峰值内存 | 连扫一致性 |
+|---|---|---|---|---|---|
+| F-Droid 客户端 | 12.9 MB | standard | 48–59 s | 约 650 MB | 2 次 rule_id 完全一致 |
+| Mullvad VPN | 39.0 MB | standard | 21–23 s | 约 300 MB | 2 次一致 |
+| 安居客 | 89.5 MB | fast-large | 148 s | 约 240 MB | 2 次一致（提前另跑过 3 次） |
 
 ### 打包 EXE
 ```bash

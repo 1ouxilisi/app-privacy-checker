@@ -81,8 +81,8 @@ rules:
     legal_basis: 《个人信息保护法》第二十八条
     suggestion: 应确认录音仅在用户主动触发时进行；提供明显的录音状态指示；不得后台静默录音；在隐私政策中说明录音用途。
     patterns:
-      - "MediaRecorder"
-      - "AudioRecord"
+      - "Landroid/media/MediaRecorder"
+      - "Landroid/media/AudioRecord"
       - "startRecording"
 
   - id: BEH-008

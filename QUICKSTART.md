@@ -58,7 +58,8 @@ docker-compose --profile with-nginx up -d
 
 - **双平台扫描**：Android APK + iOS IPA
 - **119条检测规则**：权限/数据收集/第三方SDK/网络传输/存储安全/代码安全
-- **大包自动降级解析**：≥40MB 的包自动切快速索引模式，89.5MB 实测 120 秒、约 125MB 内存
+- **大包自动降级解析**：≥40MB 的包自动切快速索引模式，89.5MB 实测约 148 秒、峰值约 240MB 内存（标准模式扫 12.9MB 包峰值反而约 650MB，因为要建 androguard 对象）
+- **稳定性可复现**：`python tools/stability_check.py <apk> --runs 2` 连扫比对 rule_id 集合，不一致非零退出
 - **AI智能分析**：合规评分(0-100) + 风险优先级(P0-P3) + 整改计划 + 误报过滤
 - **6种报告格式**：Word / PDF / HTML / Excel / JSON / CSV（另支持 Markdown）
 - **Web界面 + REST API**：支持私有化部署
@@ -106,7 +107,7 @@ ENABLE_AUTH=false
 A: 运行 `pip install -r requirements.txt` 安装依赖。
 
 **Q: 扫描大APK时内存不足**
-A: v18.3 起 ≥40MB 的包会自动切大包模式（只索引三张 DEX 表，不建解析对象），实测 89.5MB 峰值内存约 125MB，一般 2GB 内存的机器够用。若仍不足，先确认扫的是本地磁盘副本而不是网盘同步目录；必要时用 `python main.py scan -f big.apk --quiet` 单独跑，避免与其他任务并发。
+A: v18.3 起 ≥40MB 的包会自动切大包模式（只索引三张 DEX 表，不建解析对象），实测 89.5MB 峰值内存约 240MB；标准模式（<40MB）因为走 androguard 全量解析，12.9MB 包峰值约 650MB，建议机器留 1GB 以上余量。若仍不足，先确认扫的是本地磁盘副本而不是网盘同步目录；必要时用 `python main.py scan -f big.apk --quiet` 单独跑，避免与其他任务并发。
 
 **Q: PDF报告中文乱码**
 A: Docker镜像已内置中文字体。本地运行请安装中文字体（Windows默认有，Linux需安装 `fonts-wqy-zenhei`）。

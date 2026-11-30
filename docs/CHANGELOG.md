@@ -48,7 +48,7 @@
   `string_ids` / `type_ids` / `method_ids` 三张表，不构建 androguard 对象、不解析字节码与注解；
   `RuleEngine.match_filters()` 先把 api / string 规则合并成大正则做预筛（方法 668,280 → 5,166，
   字符串 593,217 → 7,749），再走正常匹配。
-- **实测**：安居客 89.5 MB / 11 个 DEX / 91,744 个类 → **120 秒、峰值 RSS 约 125 MB、56 项检出
+- **实测**：安居客 89.5 MB / 11 个 DEX / 91,744 个类 → **约 148 秒、峰值 RSS 约 240 MB、56 项检出
   （高 6 / 中 19 / 低 31）、14 条 SDK 命中**。同类包此前用 androguard 全量解析必内存溢出。
 - **报告可自证**：JSON 新增 `scan_mode`（standard / fast-large）与 `fast_index`（三张表规模、
   预筛后保留数），并计入 `rule_count`。
