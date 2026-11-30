@@ -40,7 +40,7 @@ class RuleEngine:
         # 第三方安全/支付/地图 SDK 内部实现：其内部 TrustManager、文件工具等
         # 属于依赖库代码，不代表 App 自身行为（SDK 召回规则不受此前缀影响）。
         "com/facebook/common/", "com/huawei/secure/", "com/unionpay/",
-        "com/baidu/location/",
+        "com/baidu/location/", "com/baidu/mshield/",
     )
 
     # 结构性字符串：不可能是合规证据，直接丢弃
@@ -300,23 +300,22 @@ class RuleEngine:
         if not kept:
             return [], "strong", ""
 
-        # 命中全部来自第三方库/框架接口时，不计为 App 自身行为，直接丢弃
-        lib_only = [i for i in kept if self._is_lib(str(i))]
-        if lib_only and len(lib_only) == len(kept):
-            return [], "weak", "命中全部来自第三方库/框架接口，不计为 App 自身行为"
-
         # SDK/权限/组件类规则本身就落在清单或类名前缀上，直接视为强证据
         if rule_type in ("sdk", "permission", "permission_absence", "component"):
             return kept, "strong", ""
+
+        # 逐条剔除第三方库/框架内部命中：库内调用不代表 App 自身行为；
+        # 若剔除后为空，整规则不计为 App 行为。
+        non_lib = [i for i in kept if not self._is_lib(str(i))]
+        if not non_lib:
+            return [], "weak", "命中全部来自第三方库/框架接口，不计为 App 自身行为"
+        kept = non_lib
 
         weak = [i for i in kept if self._is_weak_string(str(i))]
         strong = [i for i in kept if i not in weak]
         # 弱证据不展示，但若全为弱证据则保留原样（规则整体降级）
         kept = strong if strong else kept
 
-        lib_hits = [i for i in strong if self._is_lib(str(i))]
-        if strong and lib_hits and len(lib_hits) == len(strong):
-            return kept, "weak", "命中全部来自第三方库/框架，需人工确认是否属于 App 自身行为"
         if not strong:
             return kept, "weak", "命中为通用单词/日志文案，缺乏调用上下文，证据不足"
         return kept, "strong", ""
