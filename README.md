@@ -107,7 +107,7 @@ app-privacy-checker/
 ├── app_web.py                # 旧版 Web（v8，已弃用，仅保留对照）
 ├── build.bat / *.spec        # PyInstaller 打包脚本
 ├── requirements.txt          # 依赖清单
-├── scanner/                  # 扫描引擎（66 个 Python 模块：APK/IPA 解析、规则引擎、代码审计、
+├── scanner/                  # 扫描引擎（52 个 Python 模块：APK/IPA 解析、规则引擎、代码审计、
 │                             #   漏洞扫描、AI 分析/误报过滤、报告生成、历史管理、任务队列等）
 ├── gui/                      # 图形界面（主窗口、扫描工作线程、规则编辑器、批量任务对话框）
 ├── rules/                    # 检测规则（7 个 yaml，121 条）
@@ -119,7 +119,7 @@ app-privacy-checker/
 │   ├── network_data.yaml     # 网络与数据 14条
 │   └── privacy_compliance.yaml # 隐私合规 15条
 ├── templates/ static/        # Web 页面模板与静态资源
-├── tests/                    # pytest 测试（Web e2e / 引擎模块 / AI 模块，共 93 项）
+├── tests/                    # pytest 测试（Web e2e / 引擎模块 / AI 模块，共 46 项）
 └── docs/                     # 文档
     ├── USER_MANUAL.md        # 使用手册
     ├── PRODUCT_INFO.md       # 产品介绍
@@ -141,7 +141,7 @@ app-privacy-checker/
 
 ## 版本历史
 
-- **v18.0**：Flask Web 主入口（`app_web_v17.py`），角色化首页、统一扫描上传、扫描任务状态/结果 API，接入 AI 分析与误报过滤；pytest 覆盖 Web e2e / 引擎 / AI 模块共 93 项；真实 APK 静态扫描链路实测通过，androguard 内部日志降噪，界面截图见 `docs/screenshots/`
+- **v18.0**：Flask Web 主入口（`app_web_v17.py`），角色化首页、统一扫描上传、扫描任务状态/结果 API，接入 AI 分析与误报过滤；pytest 覆盖 Web e2e / 引擎 / AI 模块共 46 项；真实 APK 静态扫描链路实测通过，androguard 内部日志降噪，界面截图见 `docs/screenshots/`
 - **v5.0**：命令行全面增强、规则扩充到121条、打包优化
 - **v4.0**：隐私政策智能分析、多格式导出、规则编辑器、重打包检测、任务队列、数据仪表盘
 - **v3.0**：iOS IPA 支持、HTML 报告、批量对比、签名加固、历史管理

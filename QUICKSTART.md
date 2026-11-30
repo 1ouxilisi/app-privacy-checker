@@ -72,13 +72,13 @@ AppPrivacyChecker-v18/
 ├── docker-compose.yml   # Docker Compose配置
 ├── nginx.conf           # Nginx反向代理配置
 ├── .env.example         # 环境变量示例
-├── scanner/             # 核心模块（66个Python文件）
+├── scanner/             # 核心模块（52个Python文件）
 ├── templates/           # Web模板（22个HTML）
 ├── rules/               # 检测规则（7套YAML）
 ├── data/                # 数据文件（漏洞库等）
 ├── docs/                # 文档（用户手册/法律文件等）
 ├── tools/               # 工具脚本
-└── tests/               # 测试用例（93个测试）
+└── tests/               # 测试用例（46个测试）
 ```
 
 ## 环境变量配置
@@ -122,5 +122,5 @@ A: 设置环境变量 `FLASK_DEBUG=true` 后启动。生产环境请勿开启。
 ## 版本信息
 
 - 当前版本：v18.0
-- 代码规模：7.1万行 / 66模块 / 93个测试
+- 代码规模：2.3 万行 / 52模块 / 46个测试
 - 最后更新：2026-08-26
