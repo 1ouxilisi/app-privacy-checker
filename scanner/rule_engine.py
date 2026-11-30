@@ -18,6 +18,42 @@ class RuleEngine:
         "info": "提示",
     }
 
+    # 证据强度分级（v18.1 降噪）
+    # ------------------------------------------------------------------
+    # 背景：纯子串匹配会在真实 App 上产生大量噪声。实测 FitAI-Coach 20 项检出中
+    # 16 项为误报，例如把 Sentry 的 DeviceInfoUtil.getDeviceId 判成读取 IMEI、
+    # 把 Android 的 XML 命名空间 http://schemas.android.com/apk/res/android 判成
+    # HTTP 明文传输、把 Compose 的 getChildren 判成处理未成年人信息。
+    # 对策不是删规则，而是给每条命中标注证据强度：只有落在应用自有代码/清单上的
+    # 命中才算强证据（保持原风险等级），来自第三方库或裸英文单词的命中降为低风险。
+    # ------------------------------------------------------------------
+
+    # 第三方库/框架类名前缀：命中这些路径说明是依赖库在调用，不是 App 自己在收集
+    LIB_PREFIXES = (
+        "io/sentry/", "androidx/", "android/support/", "kotlin/", "kotlinx/",
+        "com/google/android/", "com/google/common/", "com/google/protobuf/",
+        "org/apache/", "org/json/", "org/jetbrains/", "org/chromium/",
+        "com/bumptech/", "okhttp3/", "okio/", "org/bouncycastle/",
+        "com/fasterxml/", "org/xmlpull/", "com/getcapacitor/",
+        "io/grpc/", "com/squareup/", "com/google/gson/", "io/reactivex/",
+        "org/conscrypt/", "com/airbnb/", "org/slf4j/", "com/google/firebase/",
+    )
+
+    # 结构性字符串：不可能是合规证据，直接丢弃
+    STRUCT_NOISE = (
+        r"^http://schemas\.android\.com/",
+        r"^https?://schemas\.",
+        r"^https?://\*/\*$",
+        r"^L[A-Za-z0-9_/$]+;$",          # 类描述符
+        r"^[A-Za-z0-9]+_[a-z][A-Za-z0-9_]*$",  # 资源键，如 AppCompatTheme_xxx
+        r"^android[/.](?:app|content|os|view)\.",
+    )
+
+    # 弱证据判定：去掉库来源、只剩裸英文单词时，不足以支撑高风险结论
+    _CAMEL = re.compile(r"[a-z][A-Z]")
+    _UPPER_RUN = re.compile(r"[A-Z]{2,}")
+    _IDENT = re.compile(r"[/:_.$>@-]")
+
     def __init__(self, rules_dir):
         self.rules_dir = rules_dir
         self.rules = []
@@ -135,6 +171,19 @@ class RuleEngine:
                         matched_items.append(comp)
 
         if matched_items:
+            matched_items = list(set(matched_items))
+            kept, evidence, note = self._grade_evidence(rule_type, matched_items)
+            if not kept:
+                return None
+            if evidence == "weak" and risk_level in ("high", "medium"):
+                risk_level = "low"
+            # 字符串规则只能是线索：代码里出现过某个词，不等于发生了该行为。
+            # 实测在真实 App 上文本命中误报率约 85%，因此字符串命中
+            # 不参与高/中风险定级，统一压到低风险并在报告里注明"线索"。
+            if rule_type == "string" and risk_level in ("high", "medium"):
+                risk_level = "low"
+                if not note:
+                    note = "关键词线索，需结合其他证据判断，不作为违规结论"
             return {
                 "id": rule_id,
                 "name": rule_name,
@@ -144,10 +193,63 @@ class RuleEngine:
                 "description": description,
                 "legal_basis": legal_basis,
                 "suggestion": suggestion,
-                "matched_items": list(set(matched_items)),
-                "match_count": len(set(matched_items)),
+                "matched_items": kept,
+                "match_count": len(kept),
+                "evidence": evidence,
+                "evidence_note": note,
+                "dropped_items": len(matched_items) - len(kept),
             }
         return None
+
+    # ---- v18.1 证据分级 -------------------------------------------------
+    def _is_lib(self, item):
+        """命中是否来自第三方库/框架代码"""
+        if not item:
+            return False
+        head = item[1:] if item.startswith("L") else item
+        return head.startswith(self.LIB_PREFIXES)
+
+    def _is_weak_string(self, s):
+        """
+        弱证据判定：字符串规则本质是"代码里出现过这个词"，不是"发生了这个行为"。
+        以下情况视为弱证据：
+          - 单个纯字母词（无路径/下划线/驼峰/分隔符），如 merge、CHILDREN、PORTRAIT
+          - 含空格的句子，如日志与异常文案
+        """
+        if not s or len(s) > 200:
+            return False
+        t = str(s).strip()
+        if " " in t:
+            return True
+        if self._IDENT.search(t) or self._CAMEL.search(t):
+            return False
+        return t.isalpha()
+
+    def _grade_evidence(self, rule_type, items):
+        """
+        返回 (保留的命中, 证据强度, 说明)
+        证据强度：strong / weak
+        """
+        struct = re.compile("|".join(self.STRUCT_NOISE), re.IGNORECASE)
+        kept = [i for i in items if not struct.search(str(i))]
+        if not kept:
+            return [], "strong", ""
+
+        # SDK/权限/组件类规则本身就落在清单或类名前缀上，直接视为强证据
+        if rule_type in ("sdk", "permission", "permission_absence", "component"):
+            return kept, "strong", ""
+
+        weak = [i for i in kept if self._is_weak_string(str(i))]
+        strong = [i for i in kept if i not in weak]
+        # 弱证据不展示，但若全为弱证据则保留原样（规则整体降级）
+        kept = strong if strong else kept
+
+        lib_hits = [i for i in strong if self._is_lib(str(i))]
+        if strong and lib_hits and len(lib_hits) == len(strong):
+            return kept, "weak", "命中全部来自第三方库/框架，需人工确认是否属于 App 自身行为"
+        if not strong:
+            return kept, "weak", "命中为通用单词/日志文案，缺乏调用上下文，证据不足"
+        return kept, "strong", ""
 
     def summarize(self, results):
         """生成检测结果汇总统计"""

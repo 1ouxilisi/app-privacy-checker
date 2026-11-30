@@ -8,9 +8,12 @@ rules:
     legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》- 收集设备标识符
     suggestion: 应移除 IMEI 获取代码；使用 Android ID（Settings.Secure.ANDROID_ID）或 Firebase Instance ID 等替代方案；如必须使用需在隐私政策中明确说明并取得用户同意。
     patterns:
-      - "getDeviceId"
-      - "getImei"
-      - "getMeid"
+      # 只认 android.telephony.TelephonyManager 上的调用。
+      # 曾用裸 "getDeviceId"，结果把 Sentry 的 DeviceInfoUtil.getDeviceId、
+      # Mullvad 的 Devices.getDeviceId 全部判成读 IMEI，三个样本全部误报。
+      - "android/telephony/TelephonyManager;->getDeviceId"
+      - "android/telephony/TelephonyManager;->getImei"
+      - "android/telephony/TelephonyManager;->getMeid"
 
   - id: BEH-002
     name: 检测到获取 IMSI 信息

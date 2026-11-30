@@ -1,5 +1,30 @@
 # 更新日志
 
+## v18.3 (2026-11-30) — 真实 App 误报治理
+
+### 背景
+用 4 个真实 APK（Mullvad VPN、Termux、FitAI-Coach、F-Droid 客户端）实测，v18.0 的
+高风险结论误报率约 85%：把 Sentry 的 `getDeviceId` 判成读 IMEI、把 Android XML
+命名空间判成 HTTP 明文、把 Compose 的 `getChildren` 判成处理未成年人信息。
+
+### 改进
+- **证据分级**（`scanner/rule_engine.py`）：新增 `evidence` / `evidence_note` /
+  `dropped_items` 字段。命中全部来自第三方库（20 个框架前缀）或为通用单词时降为低风险。
+- **结构性噪声过滤**：XML 命名空间、intent 通配、类描述符、资源键不再作为命中。
+- **字符串规则只作线索**：`type: string` 的规则不参与高/中风险定级。
+- **规则精度修正**：BEH-001 只认 `TelephonyManager` 上的 `getDeviceId/getImei/getMeid`；
+  NET-003 去掉裸 `TrustManager`，只认 `checkServerTrusted` / `setHostnameVerifier`。
+
+### 效果
+- Mullvad VPN：18 项（高 7）→ 14 项（高 **0**）
+- FitAI-Coach：20 项（高 8）→ 17 项（高 **1**，为真实声明的录音权限）
+- 规则总数仍为 107 条（高 32 / 中 47 / 低 28），未删除任何规则。
+
+### 注意
+风险等级分布改变，历史报告与基准期望值需按新口径重新生成。
+
+---
+
 ## v5.0 (2026-08-23)
 
 ### 新增功能

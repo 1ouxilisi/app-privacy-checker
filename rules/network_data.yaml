@@ -28,11 +28,13 @@ rules:
     legal_basis: 《个人信息保护法》第五十一条；《网络安全法》
     suggestion: 应移除自定义的信任所有证书的 TrustManager；使用系统默认的 SSL 校验；如需要自签名证书，应将证书固定到应用中（SSL Pinning），而非信任所有证书。
     patterns:
-      - "TrustManager"
-      - "HostnameVerifier"
+      # 裸 "TrustManager" 会命中任何名字里带 TrustManager 的方法（例如
+      # io.grpc 的 OkHttpChannelBuilder.createTrustManager），属结构性误报。
+      # 只保留真正指向"自定义校验"的调用点。
       - "checkServerTrusted"
-      - "SSLContext.*getInstance.*TLS"
       - "setHostnameVerifier"
+      - "setDefaultHostnameVerifier"
+      - "X509TrustManager;->checkServerTrusted"
 
   - id: NET-004
     name: 检测到 OkHttp 客户端配置
