@@ -139,7 +139,7 @@ app-privacy-checker/
 │   ├── network_data.yaml     # 网络与数据 14条
 │   └── privacy_compliance.yaml # 隐私合规 15条
 ├── templates/ static/        # Web 页面模板与静态资源
-├── tests/                    # pytest 测试（Web e2e / 引擎模块 / AI 模块，共 46 项）
+├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径，共 49 项）
 └── docs/                     # 文档
     ├── USER_MANUAL.md        # 使用手册
     ├── PRODUCT_INFO.md       # 产品介绍
