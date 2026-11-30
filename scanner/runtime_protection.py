@@ -303,11 +303,51 @@ class BehaviorBaseline:
         }
 
 
+def load_rasp_rules(path: str = None) -> List["RASPRule"]:
+    """从 data/rasp_rules.json 载入规则；文件缺失或解析失败时回退内置 10 条。
+
+    为什么要有这个函数：data/rasp_rules.json 里本来就有 35 条规则，但引擎一直只用
+    代码里的 BUILTIN_RASP_RULES（10 条），对外宣称的"35 RASP 规则"因此站不住。
+    现在以文件为准，内置规则只作兜底。
+    """
+    if path is None:
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.path.join(here, "data", "rasp_rules.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as e:
+        logger.warning("RASP 规则文件不可用（%s），回退内置 %d 条", e, len(BUILTIN_RASP_RULES))
+        return list(BUILTIN_RASP_RULES)
+
+    rules = []
+    for r in (data.get("rules") or []):
+        try:
+            rules.append(RASPRule(
+                rule_id=r.get("rule_id") or "",
+                name=r.get("name") or "",
+                hook_point=r.get("hook_point") or "",
+                condition=r.get("condition") or "",
+                action=r.get("action") or "alert",
+                severity=r.get("severity") or "medium",
+                description=r.get("description") or "",
+                threshold=int(r.get("threshold") or 1),
+                time_window=int(r.get("time_window") or 60),
+            ))
+        except Exception as e:
+            logger.warning("跳过无效 RASP 规则 %s: %s", r.get("rule_id"), e)
+    if not rules:
+        logger.warning("RASP 规则文件为空，回退内置 %d 条", len(BUILTIN_RASP_RULES))
+        return list(BUILTIN_RASP_RULES)
+    return rules
+
+
 class RASPEngine:
     """RASP引擎"""
 
     def __init__(self, rules: List[RASPRule] = None):
-        self.rules = rules or BUILTIN_RASP_RULES
+        # 以 data/rasp_rules.json 为准（35 条），内置规则仅兜底
+        self.rules = rules if rules is not None else load_rasp_rules()
         self.baseline = BehaviorBaseline()
         self.event_log: List[Dict] = []
         self.alert_log: List[Dict] = []
