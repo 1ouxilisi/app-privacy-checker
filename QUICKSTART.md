@@ -60,7 +60,7 @@ docker-compose --profile with-nginx up -d
 - **119条检测规则**：权限/数据收集/第三方SDK/网络传输/存储安全/代码安全
 - **大包自动降级解析**：≥40MB 的包自动切快速索引模式，89.5MB 实测 120 秒、约 125MB 内存
 - **AI智能分析**：合规评分(0-100) + 风险优先级(P0-P3) + 整改计划 + 误报过滤
-- **6种报告格式**：Word / PDF / HTML / Excel / JSON / Markdown
+- **6种报告格式**：Word / PDF / HTML / Excel / JSON / CSV（另支持 Markdown）
 - **Web界面 + REST API**：支持私有化部署
 
 ## 目录结构

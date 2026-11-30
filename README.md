@@ -1,6 +1,6 @@
 # App 隐私合规检测工具 v18.0
 
-一款面向企业和开发者的 **App 隐私合规自动化检测工具**，支持 Android APK 和 iOS IPA 双平台静态扫描，119 条检测规则，6 种报告格式，AI智能分析，隐私政策智能分析，重打包检测，数据仪表盘。
+一款面向企业和开发者的 **App 隐私合规自动化检测工具**，支持 Android APK 和 iOS IPA 双平台静态扫描，119 条检测规则，6 种报告格式（另支持 Markdown），静态代码与配置分析，隐私政策智能分析，重打包检测，数据仪表盘。
 
 ## 界面预览
 
@@ -31,6 +31,7 @@
 - **JSON**：结构化数据，适合 CI/CD 集成
 - **CSV**：表格格式，适合 Excel 分析
 - **Excel**：3 个 Sheet（汇总/详细/整改清单），带颜色标注
+- **Markdown**（附加）：贴进工单 / 文档系统用，--format markdown
 
 ### 智能分析
 - **隐私政策分析**：URL 提取、内容抓取、10 项必备条款检测、高风险表述识别、百分制评分+A-F 等级
@@ -139,7 +140,7 @@ app-privacy-checker/
 │   ├── network_data.yaml     # 网络与数据 14条
 │   └── privacy_compliance.yaml # 隐私合规 15条
 ├── templates/ static/        # Web 页面模板与静态资源
-├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径，共 49 项）
+├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径 / 导出格式，共 52 项）
 └── docs/                     # 文档
     ├── USER_MANUAL.md        # 使用手册
     ├── PRODUCT_INFO.md       # 产品介绍

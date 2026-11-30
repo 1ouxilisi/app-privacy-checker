@@ -198,6 +198,139 @@ class ExportManager:
         wb.save(output_path)
         return output_path
 
+    @staticmethod
+    def to_markdown(scan_data, results, summary, output_path):
+        """导出为 Markdown 格式（便于贴进工单/文档系统）"""
+        basic = scan_data.get("basic_info", {})
+        lines = []
+        lines.append("# App 隐私合规检测报告")
+        lines.append("")
+        lines.append("| 项 | 值 |")
+        lines.append("|---|---|")
+        lines.append("| 应用名称 | %s |" % basic.get("app_name", ""))
+        lines.append("| 包名 / Bundle ID | %s |" % basic.get("package_name", basic.get("bundle_id", "")))
+        lines.append("| 版本 | %s |" % basic.get("version_name", basic.get("version", "")))
+        lines.append("| 检测时间 | %s |" % datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+        lines.append("| 工具版本 | v%s |" % TOOL_VERSION)
+        lines.append("| 规则条数 | %s |" % _rule_total())
+        lines.append("| 扫描模式 | %s |" % (scan_data.get("scan_mode") or "standard"))
+        lines.append("")
+        lines.append("## 一、风险汇总")
+        lines.append("")
+        lines.append("| 高风险 | 中风险 | 低风险 | 提示 | 合计 |")
+        lines.append("|---|---|---|---|---|")
+        lines.append("| %s | %s | %s | %s | %s |" % (
+            summary.get("high", 0), summary.get("medium", 0), summary.get("low", 0),
+            summary.get("info", 0), summary.get("total", 0)))
+        lines.append("")
+        lines.append("## 二、逐条结果")
+        lines.append("")
+        lines.append("| 编号 | 检测项 | 类型 | 风险 | 匹配数 | 法规依据 | 整改建议 |")
+        lines.append("|---|---|---|---|---|---|---|")
+        risk_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
+        for r in sorted(results, key=lambda x: risk_order.get(x.get("risk_level", "info"), 99)):
+            def cell(v):
+                return str(v or "").replace("|", "\\|").replace("\n", " ")
+            lines.append("| %s | %s | %s | %s | %s | %s | %s |" % (
+                cell(r.get("id")), cell(r.get("name")), cell(r.get("type")),
+                cell(r.get("risk_level_cn")), r.get("match_count", 0),
+                cell(r.get("legal_basis")), cell(r.get("suggestion"))))
+        lines.append("")
+        lines.append("> 本报告为静态代码扫描结论：命中表示代码中存在调用点或声明，不代表运行时实际发生。")
+        with open(output_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines))
+        return output_path
+
+    @staticmethod
+    def to_pdf(scan_data, results, summary, output_path):
+        """导出为 PDF 格式（reportlab + STSong-Light 中文字体，无需外部字体文件）"""
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import mm
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+        from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table,
+                                        TableStyle, PageBreak)
+
+        pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
+        font = "STSong-Light"
+
+        basic = scan_data.get("basic_info", {})
+        styles = getSampleStyleSheet()
+        h1 = ParagraphStyle("h1", parent=styles["Title"], fontName=font, fontSize=20, leading=28)
+        h2 = ParagraphStyle("h2", parent=styles["Heading2"], fontName=font, fontSize=13, leading=20,
+                            spaceBefore=10, spaceAfter=6)
+        body = ParagraphStyle("body", parent=styles["BodyText"], fontName=font, fontSize=9,
+                             leading=14)
+        small = ParagraphStyle("small", parent=body, fontSize=8, leading=11, textColor=colors.grey)
+
+        doc = SimpleDocTemplate(output_path, pagesize=A4,
+                                leftMargin=18 * mm, rightMargin=18 * mm,
+                                topMargin=18 * mm, bottomMargin=16 * mm,
+                                title="App 隐私合规检测报告")
+        story = []
+        story.append(Paragraph("App 隐私合规检测报告", h1))
+        story.append(Spacer(1, 6))
+        story.append(Paragraph("应用：%s　包名：%s　版本：%s" % (
+            basic.get("app_name", "-"),
+            basic.get("package_name", basic.get("bundle_id", "-")),
+            basic.get("version_name", basic.get("version", "-"))), body))
+        story.append(Paragraph("检测时间：%s　工具版本：v%s　规则条数：%s　扫描模式：%s" % (
+            datetime.now().strftime("%Y-%m-%d %H:%M"), TOOL_VERSION, _rule_total(),
+            scan_data.get("scan_mode") or "standard"), body))
+        story.append(Spacer(1, 10))
+
+        story.append(Paragraph("一、风险汇总", h2))
+        sum_rows = [["高风险", "中风险", "低风险", "提示", "合计"],
+                    [str(summary.get("high", 0)), str(summary.get("medium", 0)),
+                     str(summary.get("low", 0)), str(summary.get("info", 0)),
+                     str(summary.get("total", 0))]]
+        t = Table(sum_rows, colWidths=[32 * mm] * 5)
+        t.setStyle(TableStyle([
+            ("FONTNAME", (0, 0), (-1, -1), font),
+            ("FONTSIZE", (0, 0), (-1, -1), 10),
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4472C4")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#BFBFBF")),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ]))
+        story.append(t)
+        story.append(Paragraph("说明：命中表示静态代码中存在调用点或声明，不代表运行时实际发生。", small))
+        story.append(PageBreak())
+
+        story.append(Paragraph("二、逐条结果", h2))
+        header = ["编号", "检测项", "风险", "匹配", "法规依据 / 整改建议"]
+        rows = [[Paragraph("<b>%s</b>" % h, body) for h in header]]
+        risk_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
+        for r in sorted(results, key=lambda x: risk_order.get(x.get("risk_level", "info"), 99)):
+            detail = "<b>%s</b><br/>%s" % (
+                (r.get("legal_basis") or "-").replace("&", "&amp;").replace("<", "&lt;"),
+                (r.get("suggestion") or "").replace("&", "&amp;").replace("<", "&lt;"))
+            rows.append([
+                Paragraph(r.get("id", ""), body),
+                Paragraph((r.get("name") or "").replace("&", "&amp;").replace("<", "&lt;"), body),
+                Paragraph(r.get("risk_level_cn", ""), body),
+                Paragraph(str(r.get("match_count", 0)), body),
+                Paragraph(detail, body),
+            ])
+        t2 = Table(rows, colWidths=[22 * mm, 38 * mm, 13 * mm, 9 * mm, 92 * mm], repeatRows=1)
+        t2.setStyle(TableStyle([
+            ("FONTNAME", (0, 0), (-1, -1), font),
+            ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4472C4")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D9D9D9")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(t2)
+        doc.build(story)
+        return output_path
+
     @classmethod
     def auto_export(cls, scan_data, results, summary, output_dir, base_name):
         """自动导出所有格式"""

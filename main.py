@@ -3,7 +3,7 @@
 App 隐私合规检测平台 - 命令行入口
 支持 Android APK / iOS IPA，目录批量扫描，CI/CD 集成，全格式导出
 用法:
-    python main.py scan --file <apk/ipa> [--format word/html/json/csv/excel/all]
+    python main.py scan --file <apk/ipa> [--format word/pdf/html/json/csv/excel/markdown/all]
     python main.py scan --dir <目录> [--recursive]
     python main.py scan --file app.apk --quiet --fail-on-high
     python main.py info --file <apk/ipa>
@@ -140,6 +140,12 @@ def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False):
             elif fmt == "excel":
                 op = os.path.join(output_dir, f"{base_name}_{timestamp}.xlsx")
                 ExportManager.to_excel(scan_data, results, summary, op)
+            elif fmt == "pdf":
+                op = os.path.join(output_dir, f"{base_name}_报告_{timestamp}.pdf")
+                ExportManager.to_pdf(scan_data, results, summary, op)
+            elif fmt == "markdown":
+                op = os.path.join(output_dir, f"{base_name}_报告_{timestamp}.md")
+                ExportManager.to_markdown(scan_data, results, summary, op)
             if not quiet:
                 print(f"  导出: {fmt.upper()} -> {os.path.basename(op)}")
         except Exception as e:
@@ -153,9 +159,14 @@ def cmd_scan(args):
     """执行扫描命令"""
     rules_dir = args.rules or os.path.join(os.path.dirname(os.path.abspath(__file__)), "rules")
     output_dir = args.output or os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
-    formats = args.format.split(",") if args.format else ["word"]
+    formats = [f.strip().lower() for f in (args.format or "word").split(",") if f.strip()]
+    valid = {"word", "pdf", "html", "json", "csv", "excel", "markdown", "all"}
+    bad = [f for f in formats if f not in valid]
+    if bad:
+        print(f"[错误] 不支持的导出格式: {', '.join(bad)}（可选 word/pdf/html/json/csv/excel/markdown/all）")
+        sys.exit(1)
     if "all" in formats:
-        formats = ["word", "html", "json", "csv", "excel"]
+        formats = ["word", "pdf", "html", "json", "csv", "excel"]
 
     # 收集待扫描文件
     files = []
@@ -334,8 +345,9 @@ def main():
     sp.add_argument("--dir", "-d", help="扫描目录（自动查找APK/IPA）")
     sp.add_argument("--recursive", "-r", action="store_true", help="递归扫描子目录")
     sp.add_argument("--output", "-o", help="报告输出目录")
-    sp.add_argument("--format", choices=["word", "html", "json", "csv", "excel", "all"],
-                     default="word", help="导出格式（逗号分隔，默认word）")
+    sp.add_argument("--format",
+                    default="word",
+                    help="导出格式，可逗号分隔：word/pdf/html/json/csv/excel/markdown/all（默认 word）")
     sp.add_argument("--rules", help="自定义规则目录")
     sp.add_argument("--quiet", "-q", action="store_true", help="静默模式（仅输出结果）")
     sp.add_argument("--fail-on-high", action="store_true", help="CI/CD：有高风险返回非零退出码")
