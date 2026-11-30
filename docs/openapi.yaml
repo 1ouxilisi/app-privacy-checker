@@ -359,7 +359,7 @@ paths:
                     example: "App 隐私合规检测工具"
                   rules_count:
                     type: integer
-                    example: 107
+                    example: 119
                   supported_platforms:
                     type: array
                     items:

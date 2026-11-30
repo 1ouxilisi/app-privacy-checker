@@ -57,7 +57,8 @@ docker-compose --profile with-nginx up -d
 ## 核心功能
 
 - **双平台扫描**：Android APK + iOS IPA
-- **121条检测规则**：权限/数据收集/第三方SDK/网络传输/存储安全/代码安全
+- **119条检测规则**：权限/数据收集/第三方SDK/网络传输/存储安全/代码安全
+- **大包自动降级解析**：≥40MB 的包自动切快速索引模式，89.5MB 实测 120 秒、约 125MB 内存
 - **AI智能分析**：合规评分(0-100) + 风险优先级(P0-P3) + 整改计划 + 误报过滤
 - **6种报告格式**：Word / PDF / HTML / Excel / JSON / Markdown
 - **Web界面 + REST API**：支持私有化部署
@@ -72,7 +73,7 @@ AppPrivacyChecker-v18/
 ├── docker-compose.yml   # Docker Compose配置
 ├── nginx.conf           # Nginx反向代理配置
 ├── .env.example         # 环境变量示例
-├── scanner/             # 核心模块（52个Python文件）
+├── scanner/             # 核心模块（53个Python文件）
 ├── templates/           # Web模板（22个HTML）
 ├── rules/               # 检测规则（7套YAML）
 ├── data/                # 数据文件（漏洞库等）
@@ -105,7 +106,7 @@ ENABLE_AUTH=false
 A: 运行 `pip install -r requirements.txt` 安装依赖。
 
 **Q: 扫描大APK时内存不足**
-A: 增加系统内存到4GB以上，或在 `.env` 中设置 `MAX_CONTENT_LENGTH` 限制上传大小。
+A: v18.3 起 ≥40MB 的包会自动切大包模式（只索引三张 DEX 表，不建解析对象），实测 89.5MB 峰值内存约 125MB，一般 2GB 内存的机器够用。若仍不足，先确认扫的是本地磁盘副本而不是网盘同步目录；必要时用 `python main.py scan -f big.apk --quiet` 单独跑，避免与其他任务并发。
 
 **Q: PDF报告中文乱码**
 A: Docker镜像已内置中文字体。本地运行请安装中文字体（Windows默认有，Linux需安装 `fonts-wqy-zenhei`）。

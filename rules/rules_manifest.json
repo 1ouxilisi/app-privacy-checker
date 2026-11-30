@@ -1,10 +1,10 @@
 {
   "behavior.yaml": {
-    "count": 15,
+    "count": 14,
     "size": 8581
   },
   "component.yaml": {
-    "count": 12,
+    "count": 11,
     "size": 6621
   },
   "network_data.yaml": {
@@ -28,6 +28,6 @@
     "size": 20177
   },
   "_total": {
-    "count": 121
+    "count": 119
   }
 }

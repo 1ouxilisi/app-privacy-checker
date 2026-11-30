@@ -59,7 +59,7 @@ export default function HomeScreen({ navigation }) {
           <Title style={{ color: '#fff', fontSize: 16 }}>检测能力</Title>
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
-              <Text style={styles.statNumber}>107</Text>
+              <Text style={styles.statNumber}>119</Text>
               <Text style={styles.statLabel}>检测规则</Text>
             </View>
             <View style={styles.statItem}>

@@ -39,6 +39,8 @@ class ExportManager:
                 "platform": scan_data.get("platform", "android"),
             },
             "summary": summary,
+            "scan_mode": scan_data.get("scan_mode") or "standard",
+            "fast_index": scan_data.get("fast_index"),
             "parse_diagnostics": scan_data.get("parse_diagnostics") or {},
             "results": [],
         }

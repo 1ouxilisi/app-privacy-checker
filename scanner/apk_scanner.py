@@ -26,8 +26,11 @@ from androguard.core.dex import DEX
 class APKScanner:
     """APK 静态扫描器"""
 
-    def __init__(self, apk_path):
+    def __init__(self, apk_path, filters=None, large_mb=40):
         self.apk_path = apk_path
+        self.filters = filters          # (api_regex, string_regex)，由 RuleEngine.match_filters() 生成
+        self.large_mb = large_mb
+        self.scan_mode = "standard"
         self.apk = None
         self.dex_list = []
         self.all_strings = []
@@ -43,6 +46,25 @@ class APKScanner:
             raise FileNotFoundError(f"APK 文件不存在: {self.apk_path}")
 
         self.apk = APK(self.apk_path)
+
+        # 大包走快速索引：androguard 全量建对象在 89MB / 9 万类上会吃满内存并卡死
+        try:
+            from scanner.dex_fast import is_large_apk, build_index
+            if self.filters and is_large_apk(self.apk_path, size_mb=self.large_mb):
+                api_re, str_re = self.filters
+                idx = build_index(self.apk_path, string_filter=str_re, api_filter=api_re)
+                self.all_classes = idx["all_classes"]
+                self.all_methods = idx["all_methods"]
+                self.all_strings = idx["all_strings"]
+                self.scan_mode = "fast-large"
+                self.fast_stats = idx["stats"]
+                for _ in range(idx["stats"].get("dex_files", 0)):
+                    self.dex_list.append(None)   # 仅用于计数，快速模式不持有 DEX 对象
+                self.parse_notes.append(
+                    "大包模式：仅索引类/方法/字符串三张表，未解析字节码与注解")
+                return
+        except Exception as e:
+            self.parse_notes.append("大包快速索引失败，回退标准解析: %s" % e)
 
         # 解析所有 DEX 文件
         try:
@@ -226,6 +248,8 @@ class APKScanner:
             "all_methods": self.all_methods,
             "privacy_policy_files": self.check_privacy_policy(),
             "native_libs": self.check_native_libs(),
+            "scan_mode": self.scan_mode,
+            "fast_index": getattr(self, "fast_stats", None),
             "parse_diagnostics": {
                 "classes": len(self.all_classes),
                 "methods": len(self.all_methods),

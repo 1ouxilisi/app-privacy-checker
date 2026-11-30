@@ -139,6 +139,7 @@ rules:
     suggestion: 除非是应用商店类应用，否则应移除该权限；应用更新应通过官方应用商店进行。
     patterns:
       - "android\\.permission\\.REQUEST_INSTALL_PACKAGES"
+      - "REQUEST_INSTALL_PACKAGES"
 
   - id: PERM-015
     name: 申请系统弹窗权限

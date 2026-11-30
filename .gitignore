@@ -40,3 +40,6 @@ config/ai_config.json
 .vscode/
 Thumbs.db
 .DS_Store
+_backup_v3_dedup_20261130/
+_tmp_*.py
+_backup_v2_20261130/

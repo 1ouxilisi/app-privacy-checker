@@ -19,8 +19,15 @@
 ### 影响
 - Mullvad VPN：18 项（高 7）→ 14 项（高 **0**）
 - FitAI-Coach：20 项（高 8）→ 17 项（高 **1**，为真实声明的录音权限）
-- F-Droid 客户端（test_app.apk）：34 项（高 10 / 中 15 / 低 9）→ **25 项（高 2 / 中 6 / 低 17）**
-- 规则总数仍为 121 条（高 32 / 中 58 / 低 31），未删除任何规则。
+- F-Droid 客户端（test_app.apk）：34 项（高 10 / 中 15 / 低 9）→ **23 项（高 1 / 中 6 / 低 16）**
+  （首次落测为 25 项，随后规则去重把 BEH-015、COMP-012 并入 NET-001、PERM-014，再减 2 项）
+- 规则总数 **119 条**（高 31 / 中 57 / 低 31）：SDK 50、api 26、string 24、permission 15、component 4。
+
+### 二次降噪与规则去重（同日补充）
+- **重复规则合并**：COMP-012（安装权限）并入 PERM-014；BEH-015（HTTP 明文）并入 NET-001，宽匹配兜底保留，避免漏报。
+- **引擎逐条剔库**：混合命中时把第三方 SDK 内部条目逐条剔除，只保留业务自有代码证据；库前缀补 facebook/common、huawei/secure、unionpay、baidu/location、baidu/mshield。
+- **字符串噪声收紧**：Kotlin 合成成员（`$delegate`/`$default$`）、纯 Base64 长串判弱证据；minor/children/teen/DPA/acquisition/dissolve/AI 框架名等加词边界；copy/download/delete 收紧到业务语义；去掉裸 `getPhoneNumber` Bean getter 误报。
+- **双样本回归**：Jellyfin 开源包 15→14 项、安居客商业包 49→47 项；13 条国内/国际 SDK 召回无漏报，剪贴板读取、凭证存储、推荐 API 等真命中保留；46 项自测全过。
 
 ### 结果可复现性（同批修复）
 - **DEX 解析不再静默丢数据**（`scanner/apk_scanner.py`）：原先把整个 DEX 的类/方法遍历包在一个
@@ -36,10 +43,27 @@
   `v18.3`（此前分别是 v5.0 / v5.0 / 4.0）。
 - JSON 报告新增 `rule_count` 与 `parse_diagnostics`，报告自身即可自证"用了多少条规则、解析是否完整"。
 
+### 大包扫描（同日新增）
+- **大包模式**（`scanner/dex_fast.py`）：≥ 40 MB 的安装包自动走 `fast-large`，只索引 DEX 的
+  `string_ids` / `type_ids` / `method_ids` 三张表，不构建 androguard 对象、不解析字节码与注解；
+  `RuleEngine.match_filters()` 先把 api / string 规则合并成大正则做预筛（方法 668,280 → 5,166，
+  字符串 593,217 → 7,749），再走正常匹配。
+- **实测**：安居客 89.5 MB / 11 个 DEX / 91,744 个类 → **120 秒、峰值 RSS 约 125 MB、56 项检出
+  （高 6 / 中 19 / 低 31）、14 条 SDK 命中**。同类包此前用 androguard 全量解析必内存溢出。
+- **报告可自证**：JSON 新增 `scan_mode`（standard / fast-large）与 `fast_index`（三张表规模、
+  预筛后保留数），并计入 `rule_count`。
+- **小包不变**：test_app 12.9 MB 仍走标准模式，23 项、约 66 秒、`scan_mode=standard`。
+- **能力边界**：大包模式覆盖 api / string / sdk / permission 四类规则，不做控制流与数据流分析，
+  因此不出"某权限被实际调用"这类动态结论。
+
 ### 注意
-风险等级分布改变，历史报告与基准期望值需按新口径重新生成；基准已重切为 25 项
-（`benchmark/expected/test_app.json`，三次连跑一致，召回 100%、耗时约 67 秒）。
+风险等级分布改变，历史报告与基准期望值需按新口径重新生成；基准已重切为 **23 项**
+（`benchmark/expected/*.json`，三样本连跑一致：test_app 23 / fitai 15 / mullvad 13，
+召回 100%、零误报）。相对上一版 25 项少 2 项，是规则去重把 BEH-015、COMP-012 合并进
+PERM-014、NET-001 所致，不是引擎退化。
 扫描前请把 APK 复制到本地磁盘——直接扫网盘同步目录会阻塞在 I/O。
+对外数字以后统一用 `python tools/sync_numbers.py --write` 从规则库与代码实测重新对齐，
+不要手改文档里的条数与行数。
 
 ---
 

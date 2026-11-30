@@ -9,6 +9,7 @@ rules:
     suggestion: 应将所有 HTTP 请求升级为 HTTPS；在 networkSecurityConfig 中禁用明文流量；对确实需要 HTTP 的内部服务，应明确配置并确保不传输敏感数据。
     patterns:
       - "http://[a-zA-Z0-9]"
+      - "http://"
 
   - id: NET-002
     name: 检测到 WebSocket 非加密连接

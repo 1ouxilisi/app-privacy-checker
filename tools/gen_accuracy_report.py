@@ -135,7 +135,7 @@ def generate_report(results, output_path):
     lines.append("### 5.1 已验证检测能力")
     lines.append("")
     lines.append("- ✅ Android APK静态分析（权限、组件、API调用、字符串）")
-    lines.append("- ✅ 隐私合规规则检测（121条规则，覆盖个保法/数安法/网安法）")
+    lines.append("- ✅ 隐私合规规则检测（119条规则，覆盖个保法/数安法/网安法）")
     lines.append("- ✅ 风险等级分类（高危/中危/低危/提示）")
     lines.append("- ✅ 法律依据映射（每条问题对应具体法律条款）")
     lines.append("- ✅ 整改建议生成（每条问题附带修复建议）")

@@ -320,6 +320,37 @@ class RuleEngine:
             return kept, "weak", "命中为通用单词/日志文案，缺乏调用上下文，证据不足"
         return kept, "strong", ""
 
+    def match_filters(self):
+        """把规则里的匹配模式合并成两个大正则，供大包快速索引预筛。
+
+        api 侧：type=api / code 的 patterns，以及 permission_absence 的 pat["api"]；
+        string 侧：type=string 的 patterns。
+        只为"少扫无用数据"，不改变任何规则语义——命中的条目仍由 run() 逐条判定。
+        """
+        api_pats = []
+        str_pats = []
+        for r in self.rules:
+            rtype = r.get("type")
+            pats = r.get("patterns") or []
+            if rtype in ("api", "code"):
+                api_pats.extend([x for x in pats if isinstance(x, str) and x])
+            elif rtype == "permission_absence":
+                for x in pats:
+                    if isinstance(x, dict) and x.get("api"):
+                        api_pats.append(x["api"])
+            elif rtype == "string":
+                str_pats.extend([x for x in pats if isinstance(x, str) and x])
+
+        def _combine(pats):
+            if not pats:
+                return None
+            try:
+                return re.compile("|".join("(?:%s)" % x for x in pats), re.IGNORECASE)
+            except re.error:
+                return None
+
+        return _combine(api_pats), _combine(str_pats)
+
     def summarize(self, results):
         """生成检测结果汇总统计"""
         summary = {

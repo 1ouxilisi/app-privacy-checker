@@ -1,6 +1,6 @@
 # App 隐私合规检测工具 v18.0
 
-一款面向企业和开发者的 **App 隐私合规自动化检测工具**，支持 Android APK 和 iOS IPA 双平台静态扫描，121 条检测规则，6 种报告格式，AI智能分析，隐私政策智能分析，重打包检测，数据仪表盘。
+一款面向企业和开发者的 **App 隐私合规自动化检测工具**，支持 Android APK 和 iOS IPA 双平台静态扫描，119 条检测规则，6 种报告格式，AI智能分析，隐私政策智能分析，重打包检测，数据仪表盘。
 
 ## 界面预览
 
@@ -14,13 +14,13 @@
 - **Android APK**：DEX 解析、权限检测、SDK 识别、组件配置、网络与数据、签名加固、重打包检测
 - **iOS IPA**：Info.plist 解析、31 种权限检测、30 个 SDK 指纹、ATS 检测、URL Scheme 检测
 
-### 121 条检测规则
+### 119 条检测规则
 | 类别 | 数量 | 说明 |
 |---|---|---|
 | 权限检测 | 15 | 危险权限、敏感权限、过度授权 |
-| SDK 检测 | 36 | 主流第三方 SDK 指纹识别 |
-| 敏感行为 | 15 | 通讯录、位置、相机、麦克风等 |
-| 组件配置 | 12 | Activity/Service/Receiver 导出风险 |
+| SDK 检测 | 50 | 主流第三方 SDK 指纹识别 |
+| 敏感行为 | 14 | 通讯录、位置、相机、麦克风等 |
+| 组件配置 | 11 | Activity/Service/Receiver 导出风险 |
 | 网络与数据 | 14 | HTTP 明文、硬编码密钥、数据存储 |
 | 隐私合规 | 15 | 数据出境、AI算法、个性化推荐、用户画像等 |
 
@@ -91,6 +91,26 @@ python main.py rules --list --risk high
 python main.py dashboard --output dashboard.html
 ```
 
+### 大包模式（≥ 40 MB 自动启用）
+
+安装包超过 40 MB 时，扫描器自动切到 `fast-large` 模式：只用 `scanner/dex_fast.py` 索引 DEX 的
+字符串表 / 类型表 / 方法表三张表，不构建 androguard 对象、不解析字节码与注解，规则匹配走
+`RuleEngine.match_filters()` 合并大正则预筛。
+
+```bash
+# 不需要额外参数，按体积自动判断
+python main.py scan -f Anjuke.apk -o out --format json
+
+# 报告里可自证走的是哪种模式
+# "scan_mode": "fast-large", "fast_index": {...}, "rule_count": 119
+```
+
+实测（安居客 89.5 MB / 11 个 DEX / 91,744 个类）：**120 秒、峰值内存约 125 MB、56 项检出、14 条 SDK 命中**，
+改动前该包用 androguard 全量解析会内存溢出。≤ 40 MB 的包仍走标准模式，结果与之前一致。
+
+大包模式的边界要讲清楚：它能覆盖 api / string / sdk / permission 四类规则，不做控制流与数据流分析，
+因此报告里不会出现"某权限被实际调用"这类动态结论。
+
 ### 打包 EXE
 ```bash
 build.bat
@@ -107,15 +127,15 @@ app-privacy-checker/
 ├── app_web.py                # 旧版 Web（v8，已弃用，仅保留对照）
 ├── build.bat / *.spec        # PyInstaller 打包脚本
 ├── requirements.txt          # 依赖清单
-├── scanner/                  # 扫描引擎（52 个 Python 模块：APK/IPA 解析、规则引擎、代码审计、
+├── scanner/                  # 扫描引擎（53 个 Python 模块：APK/IPA 解析、规则引擎、代码审计、
 │                             #   漏洞扫描、AI 分析/误报过滤、报告生成、历史管理、任务队列等）
 ├── gui/                      # 图形界面（主窗口、扫描工作线程、规则编辑器、批量任务对话框）
-├── rules/                    # 检测规则（7 个 yaml，121 条）
+├── rules/                    # 检测规则（7 个 yaml，119 条）
 │   ├── permissions.yaml      # 权限检测 15条
 │   ├── sdk.yaml              # SDK 检测 12条
 │   ├── sdk_extended.yaml     # SDK 扩展 38条
-│   ├── behavior.yaml         # 敏感行为 15条
-│   ├── component.yaml        # 组件配置 12条
+│   ├── behavior.yaml         # 敏感行为 14条
+│   ├── component.yaml        # 组件配置 11条
 │   ├── network_data.yaml     # 网络与数据 14条
 │   └── privacy_compliance.yaml # 隐私合规 15条
 ├── templates/ static/        # Web 页面模板与静态资源

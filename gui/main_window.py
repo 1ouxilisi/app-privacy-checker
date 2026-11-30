@@ -643,7 +643,7 @@ class MainWindow(QMainWindow):
     def _show_about(self):
         QMessageBox.about(self,"关于","App 隐私合规检测工具 v7.0\n\n"
             "支持 Android APK / iOS IPA\n"
-            "121+ 检测规则 · Word/HTML/PDF/JSON/CSV/Excel\n"
+            "119+ 检测规则 · Word/HTML/PDF/JSON/CSV/Excel\n"
             "隐私政策分析 · 重打包检测 · 数据仪表盘\n"
             "iOS Mach-O深度分析 · 网络请求深度分析\n"
             "隐私政策-代码一致性检测 · 合规评分体系\n"

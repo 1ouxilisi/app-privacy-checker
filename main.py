@@ -30,12 +30,12 @@ from scanner.scan_cache import ScanCache
 from scanner.version import __version__
 
 
-def get_scanner(file_path):
-    """根据文件扩展名返回对应的扫描器"""
+def get_scanner(file_path, filters=None):
+    """根据文件扩展名返回对应的扫描器（filters 用于大包快速索引）"""
     ext = os.path.splitext(file_path)[1].lower()
     if ext == ".ipa":
         return IPAScanner(file_path)
-    return APKScanner(file_path)
+    return APKScanner(file_path, filters=filters)
 
 
 def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False):
@@ -48,6 +48,14 @@ def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False):
     ext = os.path.splitext(file_path)[1].lower()
     platform = "iOS" if ext == ".ipa" else "Android"
     filename = os.path.basename(file_path)
+
+    engine = None
+    engine_filters = None
+    try:
+        engine = RuleEngine(rules_dir)
+        engine_filters = engine.match_filters()
+    except Exception:
+        engine = None
 
     cache = ScanCache()
     cache_rules_sig = ScanCache.rules_signature(rules_dir)
@@ -72,9 +80,12 @@ def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False):
     else:
         if not quiet:
             print(f"[扫描] {filename} ({platform})")
+            _sz_mb = os.path.getsize(file_path) / 1024.0 / 1024.0
+            if platform == "Android" and _sz_mb >= 40:
+                print(f"  大包模式（{_sz_mb:.1f} MB）：快速索引类/方法/字符串，不解析字节码")
 
         try:
-            scanner = get_scanner(file_path)
+            scanner = get_scanner(file_path, engine_filters)
         except Exception as e:
             if not quiet:
                 print(f"[错误] 解析失败: {e}")
@@ -90,7 +101,8 @@ def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False):
                   f"结果可能不完整，请看报告 parse_diagnostics")
 
         try:
-            engine = RuleEngine(rules_dir)
+            if engine is None:
+                engine = RuleEngine(rules_dir)
             results = engine.run(scan_data)
             summary = engine.summarize(results)
         except Exception as e:

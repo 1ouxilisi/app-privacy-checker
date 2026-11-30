@@ -116,13 +116,3 @@ rules:
     suggestion: 自定义权限应设置适当的 protectionLevel（signature 或 signatureOrSystem），避免使用 normal 级别导致任意应用可申请。
     patterns:
       - "permission.*android:name"
-
-  - id: COMP-012
-    name: 检测到安装未知来源应用权限
-    type: permission
-    risk: high
-    description: 应用申请了安装未知来源应用的权限，可在用户不知情时安装其他应用，存在恶意软件传播风险。
-    legal_basis: 工信部《关于开展APP侵害用户权益专项整治工作的通知》
-    suggestion: 除非是应用商店类应用，否则应移除该权限；应用更新应通过官方应用商店进行。
-    patterns:
-      - "REQUEST_INSTALL_PACKAGES"
