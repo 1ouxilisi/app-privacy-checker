@@ -126,7 +126,7 @@ rules:
     patterns:
       - "delete.*account"
       - "delete.*user"
-      - "delete.*data"
+      - "delete(?:Personal|User|Account)Data"
       - "delete.*personal"
       - "注销账号"
       - "删除账号"
