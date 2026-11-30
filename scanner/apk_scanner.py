@@ -33,6 +33,8 @@ class APKScanner:
         self.all_strings = []
         self.all_classes = []
         self.all_methods = []
+        self.parse_errors = 0        # 解析过程中单条失败次数（不再静默丢数据）
+        self.parse_notes = []        # 中断原因，进报告供人工判断
         self._parse()
 
     def _parse(self):
@@ -53,26 +55,50 @@ class APKScanner:
             print(f"[警告] DEX 解析部分失败: {e}")
 
     def _extract_dex_info(self, dex):
-        """从 DEX 中提取类、方法、字符串"""
-        # 提取所有字符串
+        """从 DEX 中提取类、方法、字符串
+
+        关键点：异常必须收敛到"单条"，不能整段 try 包住循环。
+        早期版本用一个 try 包住整个 DEX，一旦中途某个类解码失败，
+        后面的类和方法会被整体跳过且无任何提示——同一份 APK 多次扫描
+        会得到 34 / 27 / 16 项不同的结果，报告数字不可复现。
+        """
+        # 字符串表
         try:
             for s in dex.get_strings():
-                self.all_strings.append(str(s))
-        except Exception:
-            pass
+                try:
+                    self.all_strings.append(str(s))
+                except Exception:
+                    self.parse_errors += 1
+        except Exception as e:
+            self.parse_errors += 1
+            self.parse_notes.append("字符串表读取中断: %s" % e)
 
-        # 提取所有类名
         try:
-            for cls in dex.get_classes():
+            classes = list(dex.get_classes())
+        except Exception as e:
+            self.parse_errors += 1
+            self.parse_notes.append("类列表读取中断: %s" % e)
+            classes = []
+
+        for cls in classes:
+            try:
                 class_name = cls.get_name()
-                self.all_classes.append(class_name)
-                # 提取方法
-                for method in cls.get_methods():
-                    method_name = method.get_name()
-                    class_desc = method.get_class_name()
-                    self.all_methods.append(f"{class_desc}->{method_name}")
-        except Exception:
-            pass
+            except Exception:
+                self.parse_errors += 1
+                continue
+            self.all_classes.append(class_name)
+
+            try:
+                methods = list(cls.get_methods())
+            except Exception:
+                self.parse_errors += 1
+                continue
+
+            for method in methods:
+                try:
+                    self.all_methods.append("%s->%s" % (method.get_class_name(), method.get_name()))
+                except Exception:
+                    self.parse_errors += 1
 
     def get_basic_info(self):
         """获取应用基本信息"""
@@ -200,4 +226,12 @@ class APKScanner:
             "all_methods": self.all_methods,
             "privacy_policy_files": self.check_privacy_policy(),
             "native_libs": self.check_native_libs(),
+            "parse_diagnostics": {
+                "classes": len(self.all_classes),
+                "methods": len(self.all_methods),
+                "strings": len(self.all_strings),
+                "dex_files": len(self.dex_list),
+                "parse_errors": self.parse_errors,
+                "notes": self.parse_notes[:10],
+            },
         }

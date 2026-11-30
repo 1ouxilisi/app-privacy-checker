@@ -21,7 +21,7 @@ rules:
     suggestion: 应在隐私政策中披露极光 SDK；确认是否在用户同意后初始化；提供关闭推送的选项。
     patterns:
       - name: 极光推送
-        class_pattern: "cn/jpush/|cn.jpush"
+        class_pattern: "cn/jpush/|cn.jpush|com/jiguang/|com.jiguang"
         risk_note: "收集设备标识、网络信息，后台保活"
 
   - id: SDK-003

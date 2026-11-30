@@ -82,7 +82,7 @@ rules:
     suggestion: 应在隐私政策中披露 OPPO 推送 SDK。
     patterns:
       - name: OPPO推送
-        class_pattern: "com/oppo/push/|com.oppo.push|com/heytap/push"
+        class_pattern: "com/oppo/push/|com.oppo.push|com/heytap/push|com/heytap/mcssdk"
         risk_note: "OPPO设备推送服务"
 
   - id: SDK-020
@@ -106,7 +106,7 @@ rules:
     suggestion: 应在隐私政策中披露魅族推送 SDK。
     patterns:
       - name: 魅族推送
-        class_pattern: "com/meizu/cloud/|com.meizu.cloud|com/meizu/push"
+        class_pattern: "com/meizu/cloud/|com.meizu.cloud|com/meizu/push|com/meizu/flyme/openidsdk"
         risk_note: "魅族设备推送服务"
 
   - id: SDK-022
@@ -288,3 +288,172 @@ rules:
       - name: Adjust
         class_pattern: "com/adjust/sdk/|com.adjust.sdk"
         risk_note: "移动归因，数据可能出境"
+
+
+  - id: SDK-037
+    name: 集成 Firebase Analytics SDK
+    type: sdk
+    risk: medium
+    description: 检测到 Firebase Analytics，用于应用使用数据分析，会收集设备标识、事件与使用行为数据。
+    legal_basis: 《个人信息保护法》- 委托处理个人信息需告知用户并取得同意
+    suggestion: 应在隐私政策中披露 Firebase Analytics 及其数据收集范围；确认在用户同意后初始化。
+    patterns:
+      - name: Firebase Analytics
+        class_pattern: "com/google/firebase/analytics/|com.google.firebase.analytics"
+        risk_note: "收集事件、设备标识与使用行为"
+
+  - id: SDK-038
+    name: 集成 Firebase Crashlytics SDK
+    type: sdk
+    risk: low
+    description: 检测到 Firebase Crashlytics，用于崩溃报告与性能追踪。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露 Crashlytics；确认崩溃日志中不包含用户敏感个人信息。
+    patterns:
+      - name: Crashlytics
+        class_pattern: "com/google/firebase/crashlytics/|com.google.firebase.crashlytics"
+        risk_note: "崩溃与性能追踪"
+
+  - id: SDK-039
+    name: 集成 Google Analytics SDK
+    type: sdk
+    risk: medium
+    description: 检测到 Google Analytics，用于网站与应用流量分析，数据可能传输至境外。
+    legal_basis: 《个人信息保护法》第三十八条 - 个人信息出境需满足法定条件
+    suggestion: 应在隐私政策中披露 Google Analytics 及数据出境情况；确认同意后初始化。
+    patterns:
+      - name: Google Analytics
+        class_pattern: "com/google/analytics/|com.google.analytics|google/analytics"
+        risk_note: "流量与行为分析，数据可能出境"
+
+  - id: SDK-040
+    name: 集成 Meta/Facebook SDK
+    type: sdk
+    risk: medium
+    description: 检测到 Meta/Facebook SDK，用于社交分享、登录与广告归因，会收集设备与行为数据，数据可能出境。
+    legal_basis: 《个人信息保护法》第三十八条；《App违法违规收集使用个人信息行为认定方法》
+    suggestion: 应在隐私政策中披露 Meta SDK 及数据出境情况；确认同意后初始化。
+    patterns:
+      - name: Facebook/Meta
+        class_pattern: "com/facebook/|com.facebook"
+        risk_note: "社交登录、分享与广告归因"
+
+  - id: SDK-041
+    name: 集成 Branch Metrics SDK
+    type: sdk
+    risk: medium
+    description: 检测到 Branch Metrics，用于深度链接与归因分析，收集安装来源与设备信息。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露 Branch SDK；确认同意后初始化。
+    patterns:
+      - name: Branch
+        class_pattern: "io/branch/|io.branch"
+        risk_note: "深度链接与归因分析"
+
+  - id: SDK-042
+    name: 集成 Amplitude SDK
+    type: sdk
+    risk: medium
+    description: 检测到 Amplitude，用于产品行为分析，采集用户事件与设备信息。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露 Amplitude 及数据收集范围；确认同意后初始化。
+    patterns:
+      - name: Amplitude
+        class_pattern: "com/amplitude/|com.amplitude"
+        risk_note: "产品行为与事件分析"
+
+  - id: SDK-043
+    name: 集成 Mixpanel SDK
+    type: sdk
+    risk: medium
+    description: 检测到 Mixpanel，用于产品行为分析与用户画像，采集事件和设备信息。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露 Mixpanel；确认同意后初始化并提供关闭采集选项。
+    patterns:
+      - name: Mixpanel
+        class_pattern: "com/mixpanel/|com.mixpanel"
+        risk_note: "行为分析与用户画像"
+
+  - id: SDK-044
+    name: 集成 OneSignal SDK
+    type: sdk
+    risk: low
+    description: 检测到 OneSignal，用于推送通知与消息触达。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露 OneSignal；确认推送权限与数据使用范围。
+    patterns:
+      - name: OneSignal
+        class_pattern: "com/onesignal/|com.onesignal"
+        risk_note: "推送通知与消息触达"
+
+  - id: SDK-045
+    name: 集成 Braze SDK
+    type: sdk
+    risk: medium
+    description: 检测到 Braze（原 Appboy），用于用户运营与营销自动化，采集用户行为与画像数据。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露 Braze SDK；确认同意后初始化并提供关闭选项。
+    patterns:
+      - name: Braze
+        class_pattern: "com/braze/|com.appboy/|com.braze"
+        risk_note: "用户运营与营销自动化"
+
+  - id: SDK-046
+    name: 集成 Mapbox SDK
+    type: sdk
+    risk: medium
+    description: 检测到 Mapbox，用于地图与位置服务，可能收集位置与设备信息。
+    legal_basis: 《个人信息保护法》第二十八条 - 位置信息属于敏感个人信息
+    suggestion: 应在隐私政策中披露 Mapbox 及位置数据收集；仅在用户同意后初始化。
+    patterns:
+      - name: Mapbox
+        class_pattern: "com/mapbox/|com.mapbox"
+        risk_note: "地图与位置服务"
+
+  - id: SDK-047
+    name: 集成 Kochava SDK
+    type: sdk
+    risk: medium
+    description: 检测到 Kochava，用于移动归因与营销分析，收集设备标识与行为数据。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露 Kochava SDK；确认同意后初始化。
+    patterns:
+      - name: Kochava
+        class_pattern: "com/kochava/|com.kochava"
+        risk_note: "归因与营销分析"
+
+  - id: SDK-048
+    name: 集成 Singular SDK
+    type: sdk
+    risk: medium
+    description: 检测到 Singular，用于营销归因与分析，数据可能传输至境外。
+    legal_basis: 《个人信息保护法》第三十八条
+    suggestion: 应在隐私政策中披露 Singular SDK 及数据出境情况。
+    patterns:
+      - name: Singular
+        class_pattern: "com/singular/|com.singular"
+        risk_note: "营销归因，数据可能出境"
+
+  - id: SDK-049
+    name: 集成 Iterable SDK
+    type: sdk
+    risk: medium
+    description: 检测到 Iterable，用于用户生命周期运营与消息触达，采集行为数据。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露 Iterable SDK；确认同意后初始化。
+    patterns:
+      - name: Iterable
+        class_pattern: "com/iterable/|com.iterable"
+        risk_note: "生命周期运营与触达"
+
+  - id: SDK-050
+    name: 集成 Airship SDK
+    type: sdk
+    risk: low
+    description: 检测到 Airship（原 Urban Airship），用于推送与用户参与度运营。
+    legal_basis: 《个人信息保护法》
+    suggestion: 应在隐私政策中披露 Airship；确认推送与数据使用范围。
+    patterns:
+      - name: Airship
+        class_pattern: "com/airship/|com.urbanairship"
+        risk_note: "推送与用户参与运营"

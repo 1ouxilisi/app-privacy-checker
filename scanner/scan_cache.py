@@ -72,8 +72,31 @@ class ScanCache:
             "mtime_str": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
         }
 
-    def is_cached(self, file_path: str) -> bool:
-        """检查文件是否有有效缓存"""
+    @staticmethod
+    def rules_signature(rules_dir: str) -> str:
+        """规则库指纹：规则文件增删改都会改变它。
+
+        缓存必须绑定规则库版本，否则改了规则后仍会命中旧结果，
+        对外报告里的"检出项 / 规则总数"就会出现与当前规则库不符的假数字。
+        """
+        if not rules_dir or not os.path.isdir(rules_dir):
+            return ""
+        h = hashlib.sha256()
+        try:
+            names = sorted(f for f in os.listdir(rules_dir) if f.lower().endswith((".yaml", ".yml")))
+        except Exception:
+            return ""
+        for n in names:
+            p = os.path.join(rules_dir, n)
+            try:
+                st = os.stat(p)
+            except Exception:
+                continue
+            h.update(("%s|%d|%d|" % (n, st.st_size, int(st.st_mtime))).encode("utf-8"))
+        return h.hexdigest()[:16]
+
+    def is_cached(self, file_path: str, rules_sig: str = "") -> bool:
+        """检查文件是否有有效缓存（传入 rules_sig 时同时校验规则库版本）"""
         if not os.path.exists(file_path):
             return False
         file_hash = self.calculate_file_hash(file_path)
@@ -83,15 +106,23 @@ class ScanCache:
             cached = self.cache[file_hash]
             # 验证文件路径和大小是否匹配
             if cached.get("file_path") == file_path and cached.get("file_size") == os.path.getsize(file_path):
+                if rules_sig and cached.get("rules_sig") != rules_sig:
+                    return False
                 return True
         return False
 
-    def get_cache(self, file_path: str) -> Optional[Dict]:
-        """获取缓存的扫描结果"""
-        if not self.is_cached(file_path):
+    def get_cache(self, file_path: str, rules_sig: str = "") -> Optional[Dict]:
+        """获取缓存的扫描结果（同时带回 summary，避免命中缓存时统计清零）"""
+        if not self.is_cached(file_path, rules_sig):
             return None
         file_hash = self.calculate_file_hash(file_path)
-        return self.cache.get(file_hash, {}).get("result")
+        entry = self.cache.get(file_hash, {})
+        result = entry.get("result")
+        if not isinstance(result, dict):
+            return None
+        result = dict(result)
+        result["summary"] = entry.get("result_summary") or {}
+        return result
 
     def get_cache_info(self, file_path: str) -> Optional[Dict]:
         """获取缓存信息（不含结果）"""
@@ -107,7 +138,7 @@ class ScanCache:
             "result_summary": cached.get("result_summary", {}),
         }
 
-    def set_cache(self, file_path: str, result: Dict, summary: Dict = None):
+    def set_cache(self, file_path: str, result: Dict, summary: Dict = None, rules_sig: str = ""):
         """设置缓存"""
         if not os.path.exists(file_path):
             return
@@ -120,6 +151,7 @@ class ScanCache:
             "file_path": file_path,
             "file_size": file_info.get("size", 0),
             "file_hash": file_hash,
+            "rules_sig": rules_sig,
             "scan_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "result": result,
             "result_summary": summary or {},

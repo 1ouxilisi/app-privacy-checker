@@ -43,7 +43,7 @@ rules:
       - "recommendation"
       - "personalize"
       - "personalization"
-      - "algorithm"
+      - '\balgorithm\b'
       - "feed.*recommend"
       - "个性化推荐"
       - "算法推荐"
@@ -60,7 +60,7 @@ rules:
       - "user.*tag"
       - "user.*label"
       - "persona"
-      - "portrait"
+      - '\bportrait\b'
       - "用户画像"
       - "用户标签"
       - "人群包"
@@ -107,8 +107,8 @@ rules:
     legal_basis: 《个人信息保护法》第三十一条 - 处理不满十四周岁未成年人个人信息应取得监护人同意
     suggestion: 应制定专门的未成年人个人信息处理规则；处理不满14周岁未成年人信息应取得监护人同意；不得诱导未成年人提供个人信息；提供未成年人个人信息删除渠道。
     patterns:
-      - "minor"
-      - "children"
+      - '\bminor\b'
+      - '\bchildren\b'
       - "teen"
       - "underage"
       - "parental.*consent"
@@ -208,7 +208,7 @@ rules:
     suggestion: 委托处理个人信息应与受托方签订数据处理协议；约定处理目的、期限、方式、个人信息种类、保护措施和双方权利义务；对受托方处理活动进行监督；未经同意不得转委托。
     patterns:
       - "outsource"
-      - "delegate"
+      - '\bdelegate\b'
       - "委托处理"
       - "受托方"
       - "数据处理协议"
@@ -222,7 +222,7 @@ rules:
     legal_basis: 《个人信息保护法》第二十二条 - 合并、分立、解散、被宣告破产等原因转移个人信息应告知接收方
     suggestion: 企业合并、分立、解散、破产时转移个人信息应告知接收方名称、联系方式和处理目的；接收方应继续履行个人信息处理者义务；变更处理目的应重新取得同意。
     patterns:
-      - "merge"
+      - '\bmerge\b'
       - "acquisition"
       - "bankrupt"
       - "dissolve"
@@ -240,7 +240,7 @@ rules:
     suggestion: 处理敏感个人信息、利用个人信息进行自动化决策、委托处理、对外提供、公开个人信息等情形应进行个人信息保护影响评估；评估报告和处理情况记录应至少保存三年。
     patterns:
       - "privacy.*impact"
-      - "PIA"
+      - '\bPIA\b'
       - "DPIA"
       - "影响评估"
       - "隐私评估"

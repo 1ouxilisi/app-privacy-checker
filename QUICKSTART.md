@@ -57,7 +57,7 @@ docker-compose --profile with-nginx up -d
 ## 核心功能
 
 - **双平台扫描**：Android APK + iOS IPA
-- **107条检测规则**：权限/数据收集/第三方SDK/网络传输/存储安全/代码安全
+- **121条检测规则**：权限/数据收集/第三方SDK/网络传输/存储安全/代码安全
 - **AI智能分析**：合规评分(0-100) + 风险优先级(P0-P3) + 整改计划 + 误报过滤
 - **6种报告格式**：Word / PDF / HTML / Excel / JSON / Markdown
 - **Web界面 + REST API**：支持私有化部署

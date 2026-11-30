@@ -19,6 +19,10 @@ web_results/
 web_uploads/
 reports/
 cache/
+scan_cache.json
+
+# ===== 临时备份（不入库）=====
+_backup_pre_fix_20261130/
 
 # ===== 数据库与本地配置 =====
 *.db

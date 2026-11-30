@@ -1,0 +1,33 @@
+{
+  "behavior.yaml": {
+    "count": 15,
+    "size": 8581
+  },
+  "component.yaml": {
+    "count": 12,
+    "size": 6621
+  },
+  "network_data.yaml": {
+    "count": 14,
+    "size": 8372
+  },
+  "permissions.yaml": {
+    "count": 15,
+    "size": 7858
+  },
+  "privacy_compliance.yaml": {
+    "count": 15,
+    "size": 12220
+  },
+  "sdk.yaml": {
+    "count": 12,
+    "size": 7297
+  },
+  "sdk_extended.yaml": {
+    "count": 38,
+    "size": 20177
+  },
+  "_total": {
+    "count": 121
+  }
+}

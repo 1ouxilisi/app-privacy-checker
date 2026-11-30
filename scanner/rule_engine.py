@@ -44,9 +44,14 @@ class RuleEngine:
         r"^http://schemas\.android\.com/",
         r"^https?://schemas\.",
         r"^https?://\*/\*$",
+        r"^https?://$",
         r"^L[A-Za-z0-9_/$]+;$",          # 类描述符
         r"^[A-Za-z0-9]+_[a-z][A-Za-z0-9_]*$",  # 资源键，如 AppCompatTheme_xxx
         r"^android[/.](?:app|content|os|view)\.",
+        # XML/XMP/RDF 等命名空间 URL，属于元数据结构，不是网络请求
+        r"^https?://ns\.adobe\.com/",
+        r"^https?://(?:www\.)?w3\.org/",
+        r"^https?://purl\.org/",
     )
 
     # 弱证据判定：去掉库来源、只剩裸英文单词时，不足以支撑高风险结论
@@ -60,20 +65,60 @@ class RuleEngine:
         self._load_rules()
 
     def _load_rules(self):
-        """加载所有 YAML 规则文件"""
+        """加载所有 YAML 规则文件（带完整性校验，防止规则文件被截断读取）"""
         rule_files = glob.glob(os.path.join(self.rules_dir, "*.yaml"))
         rule_files += glob.glob(os.path.join(self.rules_dir, "*.yml"))
 
+        manifest = self._load_manifest()
+        broken = []
+
         for rf in rule_files:
-            try:
-                with open(rf, "r", encoding="utf-8") as f:
-                    data = yaml.safe_load(f)
-                    if data and "rules" in data:
-                        self.rules.extend(data["rules"])
-            except Exception as e:
-                print(f"[警告] 规则文件加载失败 {rf}: {e}")
+            name = os.path.basename(rf)
+            data = self._read_yaml(rf)
+            expect = (manifest.get(name) or {}).get("count")
+            if data is None:
+                print(f"[警告] 规则文件加载失败 {rf}")
+                broken.append(name)
+                continue
+            got = len(data.get("rules") or [])
+            if expect is not None and got != expect:
+                # 读到的条数少于清单记录：极可能是文件未完整同步/被截断，重试一次
+                data = self._read_yaml(rf)
+                got = len(data.get("rules") or []) if data else 0
+                if got != expect:
+                    print(f"[警告] 规则文件条数异常 {name}: 期望 {expect} 实得 {got}"
+                          f"（可能文件未完整同步，请检查磁盘同步状态）")
+                    broken.append(name)
+            if data and "rules" in data:
+                self.rules.extend(data["rules"])
+
+        total_expect = (manifest.get("_total") or {}).get("count")
+        if total_expect and len(self.rules) != total_expect:
+            print(f"[警告] 规则库总数异常: 期望 {total_expect} 实得 {len(self.rules)}"
+                  f"{'（异常文件: ' + ', '.join(broken) + '）' if broken else ''}")
 
         print(f"[信息] 已加载 {len(self.rules)} 条检测规则")
+
+    def _load_manifest(self):
+        """读取规则清单 rules/rules_manifest.json（不存在时跳过校验）"""
+        path = os.path.join(self.rules_dir, "rules_manifest.json")
+        if not os.path.exists(path):
+            return {}
+        try:
+            import json
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+
+    @staticmethod
+    def _read_yaml(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return yaml.safe_load(f)
+        except Exception as e:
+            print(f"[警告] 规则文件解析失败 {path}: {e}")
+            return None
 
     def run(self, scan_data):
         """
@@ -215,10 +260,18 @@ class RuleEngine:
         以下情况视为弱证据：
           - 单个纯字母词（无路径/下划线/驼峰/分隔符），如 merge、CHILDREN、PORTRAIT
           - 含空格的句子，如日志与异常文案
+          - 长 SQL 语句 / 报错日志 / 多句文案，属于上下文噪声
         """
-        if not s or len(s) > 200:
+        if not s:
             return False
         t = str(s).strip()
+        # 长 SQL 语句、建表字段、报错日志等，缺乏直接行为上下文，不足为据
+        if len(t) > 100:
+            return True
+        sql_markers = ("CREATE TABLE", "PRIMARY KEY", "FOREIGN KEY",
+                       "AUTOINCREMENT", "INSERT INTO", "REFERENCES")
+        if any(m in t for m in sql_markers):
+            return True
         if " " in t:
             return True
         if self._IDENT.search(t) or self._CAMEL.search(t):
@@ -234,6 +287,11 @@ class RuleEngine:
         kept = [i for i in items if not struct.search(str(i))]
         if not kept:
             return [], "strong", ""
+
+        # 命中全部来自第三方库/框架接口时，不计为 App 自身行为，直接丢弃
+        lib_only = [i for i in kept if self._is_lib(str(i))]
+        if lib_only and len(lib_only) == len(kept):
+            return [], "weak", "命中全部来自第三方库/框架接口，不计为 App 自身行为"
 
         # SDK/权限/组件类规则本身就落在清单或类名前缀上，直接视为强证据
         if rule_type in ("sdk", "permission", "permission_absence", "component"):

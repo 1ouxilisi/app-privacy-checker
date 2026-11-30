@@ -1,11 +1,24 @@
 """
-多格式导出模块 v4.0
+多格式导出模块
 支持 JSON / CSV / Excel 格式导出检测结果
 """
 import os
 import json
 import csv
 from datetime import datetime
+
+from scanner.version import __version__ as TOOL_VERSION
+
+_RULES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rules")
+
+
+def _rule_total():
+    """当前规则库条数（读 rules_manifest.json，报告里随结果一起给出，保证数字可追溯）"""
+    try:
+        with open(os.path.join(_RULES_DIR, "rules_manifest.json"), "r", encoding="utf-8") as f:
+            return int((json.load(f).get("_total") or {}).get("count") or 0)
+    except Exception:
+        return 0
 
 
 class ExportManager:
@@ -17,7 +30,8 @@ class ExportManager:
         basic = scan_data.get("basic_info", {})
         export_data = {
             "export_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tool_version": "4.0",
+            "tool_version": "v" + TOOL_VERSION,
+            "rule_count": _rule_total(),
             "app_info": {
                 "app_name": basic.get("app_name", ""),
                 "package_name": basic.get("package_name", basic.get("bundle_id", "")),
@@ -25,6 +39,7 @@ class ExportManager:
                 "platform": scan_data.get("platform", "android"),
             },
             "summary": summary,
+            "parse_diagnostics": scan_data.get("parse_diagnostics") or {},
             "results": [],
         }
         for r in results:

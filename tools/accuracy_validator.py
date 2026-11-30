@@ -254,7 +254,7 @@ def main():
     """主函数：用现有测试APK跑验证"""
     validator = AccuracyValidator()
 
-    # 测试样本1：F-Droid客户端（已知34项问题）
+    # 测试样本1：F-Droid客户端（已知27项问题）
     apk_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_app.apk")
     if os.path.exists(apk_path):
         validator.validate_apk(apk_path, sample_name="F-Droid v1.19.2 (开源应用商店)")

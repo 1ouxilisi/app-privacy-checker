@@ -341,7 +341,7 @@ class DashboardGeneratorV2:
             data: {{
                 labels: trendDates,
                 datasets: [
-                    {{ label: '高风险', data: trendHigh, backgroundColor: 'rgba(255,107,107,0.6)' }},
+                    {{ label: '高风险', data: trendHigh, backgroundColor: 'rgba(255,121,121,0.6)' }},
                     {{ label: '中风险', data: trendMedium, backgroundColor: 'rgba(255,217,61,0.6)' }}
                 ]
             }},

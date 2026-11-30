@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-App 隐私合规检测工具 v5.0 - 命令行入口
+App 隐私合规检测平台 - 命令行入口
 支持 Android APK / iOS IPA，目录批量扫描，CI/CD 集成，全格式导出
 用法:
     python main.py scan --file <apk/ipa> [--format word/html/json/csv/excel/all]
@@ -26,6 +26,8 @@ from scanner.html_report import HTMLReportGenerator
 from scanner.export_manager import ExportManager
 from scanner.history_manager import HistoryManager
 from scanner.dashboard import DashboardGenerator
+from scanner.scan_cache import ScanCache
+from scanner.version import __version__
 
 
 def get_scanner(file_path):
@@ -47,27 +49,59 @@ def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False):
     platform = "iOS" if ext == ".ipa" else "Android"
     filename = os.path.basename(file_path)
 
-    if not quiet:
-        print(f"[扫描] {filename} ({platform})")
+    cache = ScanCache()
+    cache_rules_sig = ScanCache.rules_signature(rules_dir)
+    cached = cache.get_cache(file_path, cache_rules_sig)
 
-    try:
-        scanner = get_scanner(file_path)
-    except Exception as e:
+    if cached:
+        # 命中历史缓存：跳过解析与规则匹配，直接复用上次结果
+        scan_data = cached.get("scan_data")
+        results = cached.get("results")
+        summary = cached.get("summary") or {}
+        if not summary.get("total"):
+            # 兜底：缓存里没有统计时，按 results 现算，避免报告出现"共 0 项"
+            summary = {
+                "high": sum(1 for r in results if r.get("risk_level") == "high"),
+                "medium": sum(1 for r in results if r.get("risk_level") == "medium"),
+                "low": sum(1 for r in results if r.get("risk_level") == "low"),
+                "info": sum(1 for r in results if r.get("risk_level") in ("info", "提示")),
+            }
+            summary["total"] = len(results)
         if not quiet:
-            print(f"[错误] 解析失败: {e}")
-        return False, None, None, None
-
-    scan_data = scanner.get_full_report_data()
-    scan_data["file_path"] = file_path
-
-    try:
-        engine = RuleEngine(rules_dir)
-        results = engine.run(scan_data)
-        summary = engine.summarize(results)
-    except Exception as e:
+            print("  [缓存] 命中历史扫描结果，跳过解析与规则匹配")
+    else:
         if not quiet:
-            print(f"[错误] 规则检测失败: {e}")
-        return False, None, None, None
+            print(f"[扫描] {filename} ({platform})")
+
+        try:
+            scanner = get_scanner(file_path)
+        except Exception as e:
+            if not quiet:
+                print(f"[错误] 解析失败: {e}")
+            return False, None, None, None
+
+        scan_data = scanner.get_full_report_data()
+        scan_data["file_path"] = file_path
+
+        diag = scan_data.get("parse_diagnostics") or {}
+        if diag.get("parse_errors"):
+            print(f"  [警告] 解析过程中有 {diag['parse_errors']} 处异常，已逐条跳过"
+                  f"（类 {diag.get('classes', 0)} / 方法 {diag.get('methods', 0)}），"
+                  f"结果可能不完整，请看报告 parse_diagnostics")
+
+        try:
+            engine = RuleEngine(rules_dir)
+            results = engine.run(scan_data)
+            summary = engine.summarize(results)
+        except Exception as e:
+            if not quiet:
+                print(f"[错误] 规则检测失败: {e}")
+            return False, None, None, None
+
+        try:
+            cache.set_cache(file_path, {"scan_data": scan_data, "results": results}, summary, cache_rules_sig)
+        except Exception:
+            pass
 
     if not quiet:
         print(f"  结果: 高{summary['high']} 中{summary['medium']} 低{summary['low']} 提示{summary['info']} (共{summary['total']}项)")
@@ -131,7 +165,7 @@ def cmd_scan(args):
 
     if not args.quiet:
         print("=" * 60)
-        print(f"  App 隐私合规检测工具 v5.0")
+        print(f"  App 隐私合规检测平台 v{__version__}")
         print(f"  待扫描: {len(files)} 个文件")
         print(f"  导出格式: {', '.join(formats).upper()}")
         print("=" * 60)
@@ -254,7 +288,7 @@ def cmd_dashboard(args):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="App 隐私合规检测工具 v5.0 - 支持 Android APK / iOS IPA",
+        description="App 隐私合规检测平台 v%s - 支持 Android APK / iOS IPA" % __version__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 示例:
