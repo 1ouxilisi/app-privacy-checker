@@ -8,7 +8,7 @@
     python tools/sync_numbers.py            # 只报告差异
     python tools/sync_numbers.py --write    # 实际写入 docs/numbers.json 并替换文档数字
 
-为什么要这个工具：规则库改一次，对外材料里的"121 条 / 36 条 SDK / 34 项基准"
+为什么要这个工具：规则库改一次，对外材料里的"119 条 / 50 条 SDK / 23 项基准"
 就会全部失真，人工改容易漏、也容易把历史记录改坏。把口径收敛成一条命令。
 """
 import argparse
