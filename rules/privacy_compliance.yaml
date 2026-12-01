@@ -202,7 +202,7 @@ rules:
       - "第三方共享"
       # 裸 share/transfer/provide.*data 易命中本地数据结构（ShareData/TransferData/
       # SharedPreferences），要求与个人信息或对外提供场景共现。
-      - "share(?:d)?\\s*(?:personal|user|account|private|info|third|to|with)"
+      - "share(?:d)?\\s*(?:personal|user|account|private|info|third)"
       - "transfer(?:red)?\\s*(?:personal|user|account|private|data\\s*to|third)"
       - "provide(?:d)?\\s*(?:personal|user|account|private|info|third)"
       # third-party 后需接共享/提供/数据/广告/登录/服务等对外场景；

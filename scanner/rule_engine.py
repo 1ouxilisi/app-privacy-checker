@@ -65,6 +65,8 @@ class RuleEngine:
         r"^type\.googleapis\.com/",
         # WebView 安全浏览系统 API 方法名，非本应用隐私政策入口
         r"SafeBrowsingPrivacyPolicyUrl",
+        # 布局/尺寸参数（如 privacyPolicyIconSize=），非隐私政策入口
+        r"privacyPolicyIcon",
         # 资源键：大写单词_数字（如 COOKIE_7），非业务字符串
         r"^[A-Z]+_[0-9]+$",
     )
