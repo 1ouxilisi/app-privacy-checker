@@ -106,7 +106,7 @@ python main.py scan -f Anjuke.apk -o out --format json
 # "scan_mode": "fast-large", "fast_index": {...}, "rule_count": 119
 ```
 
-实测（安居客 89.5 MB / 11 个 DEX / 91,744 个类）：**92–141 秒、峰值内存约 240 MB、54 项检出、14 条 SDK 命中**；
+实测（安居客 89.5 MB / 11 个 DEX / 91,744 个类）：**92–141 秒、峰值内存约 240 MB、55 项检出、14 条 SDK 命中**；
 知乎 165.0 MB 118–183 秒、峰值约 341 MB、63 项检出。改动前该包用 androguard 全量解析会内存溢出。≤ 40 MB 的包仍走标准模式，结果与之前一致。
 
 大包模式的边界要讲清楚：它能覆盖 api / string / sdk / permission 四类规则，不做控制流与数据流分析，
@@ -138,10 +138,23 @@ python tools/verify_evidence.py --apk app.apk --report 报告.json --out verify.
 绕过规则引擎，直接用 AXMLPrinter 读 `AndroidManifest` 的 uses-permission 全集，再把 DEX 当字节流
 搜每条命中的类描述符、方法名、权限串、SDK 特征前缀（`Lcls;->method` 拆成两段分别搜，DEX 字符串表
 里本来就是两条字符串）。**退出码 0 = 每条命中都能在原始字节里再次找到**；非 0 表示有未通过项，
-需人工看。四个商业包（安居客/知乎/京东/支付宝）累计 **233/233** 条命中全部通过（安居客 54、知乎 63、京东 58、支付宝 58），见
+需人工看。四个商业包（安居客/知乎/京东/支付宝）累计 **234/234** 条命中全部通过（安居客 55、知乎 63、京东 58、支付宝 58），见
 `docs/证据复核_商业包.md`。
 
 报告侧也带证据：PDF / Excel / Markdown 每条命中附 1–3 条原始命中物，客户可以自己搜。
+
+### 规则冻结（数字对应哪版规则）
+
+```bash
+python tools/rule_lock.py status     # 规则是否变动，漂移则退出码 1
+python tools/rule_lock.py freeze --note "v18.3 终版"
+python tools/rule_lock.py unfreeze --reason "为什么要改"
+```
+
+`freeze` 把 `rules/*.yaml`、`rules/rules_manifest.json`、`scanner/rule_engine.py` 的 sha256 写进
+`rules/.rule_lock.json` 并置只读；`tests/test_rule_lock.py` 会在规则漂移时让 pytest 直接红。
+解冻会记进 `docs/规则冻结记录.md`。对外材料里的每个数字都能对应到一次冻结快照，不会再出现
+"报告刚发出去、规则已经变了"。
 
 ### 打包 EXE
 ```bash
@@ -199,4 +212,5 @@ app-privacy-checker/
 - **v3.0**：iOS IPA 支持、HTML 报告、批量对比、签名加固、历史管理
 - **v2.0**：GUI 界面、批量扫描、规则配置、打包脚本
 - **v1.0**：APK 扫描引擎、规则引擎、Word 报告
+
 

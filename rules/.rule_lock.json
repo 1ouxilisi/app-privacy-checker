@@ -1,0 +1,16 @@
+{
+  "frozen_at": "2026-12-01 21:46:21",
+  "note": "v18.3 终版：PRIV 降噪 + BEH 类域锚定 + 证据分级顺序修正（四家复核 233/233）",
+  "combined": "533737a5f1a849cf51aa6c4157b89060ffb00dcf2f6c915e94c686402c3198d6",
+  "files": {
+    "rules/behavior.yaml": "16f9f070fc50e2de6f213ea0f144ff9496300549f64eec735034029683524aa4",
+    "rules/component.yaml": "b077a4044515a111eee75e8f7ac6b767c3a03a051a89c7dd70944407f35d73e2",
+    "rules/network_data.yaml": "c363e2739f181b622694387c07f41e785c3ff8c83b21fdf17e916e028c6dc081",
+    "rules/permissions.yaml": "76f1c341375d87e04dbd10d04f85e719b03c64a608172d36ac87093beef7e885",
+    "rules/privacy_compliance.yaml": "8274d11149c5e3b8f996784869004a625427c1be9c064d1d2d17a4b270e961f0",
+    "rules/sdk.yaml": "829754e8baab9f9d6c5daae02dffc144df67b7b3cce991b92df4e6029df0bf6c",
+    "rules/sdk_extended.yaml": "02cd81eaeb6fb7efb832701b196aee94c5f89c05d1f12848e4dca88e431973b5",
+    "rules/rules_manifest.json": "341ce32e0211ac595d9ebb2755596185714d83690ce81d9b39ea7e7dcb01e9c0",
+    "scanner/rule_engine.py": "b85d5ef5a6b735c95fa735569afbaecba54496421e29f27a828373462eb64bba"
+  }
+}
