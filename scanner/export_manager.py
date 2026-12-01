@@ -318,16 +318,25 @@ class ExportManager:
 
         diag = scan_data.get("parse_diagnostics") or {}
         fx = (scan_data.get("fast_index") or {}).get("stats") or scan_data.get("fast_index") or {}
+        is_fast = scan_data.get("scan_mode") == "fast-large"
         scope = [
-            ["解析模式", "fast-large（快速索引，不解析字节码）" if scan_data.get("scan_mode") == "fast-large"
+            ["解析模式", "fast-large（快速索引，不解析字节码）" if is_fast
              else "standard（androguard 全量解析）"],
             ["规则条数", str(scan_data.get("rule_count") or _rule_total())],
             ["DEX 文件数", str(diag.get("dex_files", fx.get("dex_files", "-")))],
             ["解析类数", str(diag.get("classes", fx.get("classes", "-")))],
-            ["参与匹配的方法数", str(diag.get("methods", fx.get("methods_kept", "-")))],
-            ["参与匹配的字符串数", str(diag.get("strings", fx.get("strings_kept", "-")))],
-            ["解析异常条数", str(diag.get("parse_errors", 0))],
         ]
+        if is_fast and fx.get("method_table"):
+            scope.append(["方法表总条数（method_ids）", str(fx.get("method_table"))])
+            scope.append(["参与匹配的方法数（规则预筛后）", str(fx.get("methods_kept", "-"))])
+        else:
+            scope.append(["参与匹配的方法数", str(diag.get("methods", fx.get("methods_kept", "-")))])
+        if is_fast and fx.get("string_table"):
+            scope.append(["字符串表总条数（string_ids）", str(fx.get("string_table"))])
+            scope.append(["参与匹配的字符串数（规则预筛后）", str(fx.get("strings_kept", "-"))])
+        else:
+            scope.append(["参与匹配的字符串数", str(diag.get("strings", fx.get("strings_kept", "-")))])
+        scope.append(["解析异常条数", str(diag.get("parse_errors", 0))])
         story.append(Paragraph("二、检测范围（可复核）", h2))
         st = Table([[Paragraph("<b>%s</b>" % k, body), Paragraph(v, body)] for k, v in scope],
                    colWidths=[46 * mm, 128 * mm])
@@ -341,6 +350,14 @@ class ExportManager:
         ]))
         story.append(st)
         story.append(Spacer(1, 6))
+        if is_fast:
+            story.append(Paragraph(
+                "方法为何远少于方法表：fast-large 不解析字节码，先用全部 api / code 规则（含"
+                "“调用但未声明权限”的 api 模式）与全部 string 规则的字面量合成两个并集正则，"
+                "对 method_ids / string_ids 各筛一遍，命中的才进入规则匹配。“参与匹配”就是这个"
+                "预筛后的集合，因此天然小于方法表总数。<b>预筛是按规则全集生成的，不是抽样</b>："
+                "任何能被规则命中的条目都必然通过预筛，不存在“筛掉就漏报”。", small))
+            story.append(Spacer(1, 4))
         story.append(Paragraph(
             "复核方法：同一条命中的规则 ID 在 JSON 报告的 results[].rule_id 里逐条可查；"
             "parse_errors 为 0 表示解析过程没有静默丢类。", small))
