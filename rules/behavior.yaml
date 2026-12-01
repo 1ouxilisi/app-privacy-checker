@@ -23,6 +23,10 @@ rules:
     legal_basis: 《个人信息保护法》第二十八条
     suggestion: 应移除 IMSI 获取代码；普通应用无合理理由需要 IMSI。
     patterns:
+      # 系统框架类锚定（强证据）
+      - "Landroid/telephony/TelephonyManager;->getSubscriberId"
+      - "Landroid/telephony/TelephonyManager;->getSimSerialNumber"
+      # 裸方法名：仅作 app/封装类线索，命中会按类域分级压 low
       - "getSubscriberId"
       - "getSimSerialNumber"
 
@@ -34,9 +38,12 @@ rules:
     legal_basis: 《个人信息保护法》第二十八条
     suggestion: 如非核心功能必需，应移除；如确需获取应通过用户主动输入方式，而非自动读取，并取得用户单独同意。
     patterns:
-      - "getLine1Number"
+      # 系统框架类锚定（强证据）
+      - "Landroid/telephony/TelephonyManager;->getLine1Number"
+      - "Landroid/telecom/TelecomManager;->getLine1Number"
       # 不匹配裸 getPhoneNumber：业务 Bean / 房源号码 getter 是字段读取，
       # 不等于读取本机 SIM 号码；本机号码的系统 API 为 getLine1Number。
+      - "getLine1Number"
 
   - id: BEH-004
     name: 检测到位置信息获取
@@ -46,6 +53,11 @@ rules:
     legal_basis: 《个人信息保护法》第二十八条 - 行踪轨迹属于敏感个人信息
     suggestion: 应确认位置获取是否在用户同意后进行；提供关闭定位的选项；遵循最小必要原则，不使用时及时停止定位；避免后台持续定位。
     patterns:
+      # 系统框架类锚定（强证据）
+      - "Landroid/location/LocationManager;->requestLocationUpdates"
+      - "Landroid/location/LocationManager;->getLastKnownLocation"
+      - "Lcom/google/android/gms/location/FusedLocationProviderClient;->"
+      # 裸类名/方法名：仅作线索，命中按类域分级压 low
       - "requestLocationUpdates"
       - "getLastKnownLocation"
       - "LocationManager"
@@ -59,7 +71,8 @@ rules:
     legal_basis: 《个人信息保护法》第二十八条
     suggestion: 如非核心功能必需，应移除通讯录读取代码；如确需使用，必须在用户主动触发时请求权限，并在隐私政策中明确说明用途。
     patterns:
-      - "ContactsContract"
+      # 系统联系人提供器类前缀锚定（强证据）
+      - "Landroid/provider/ContactsContract"
       - "getContentResolver\\(\\).query.*contacts"
 
   - id: BEH-006
@@ -70,6 +83,9 @@ rules:
     legal_basis: 《个人信息保护法》第二十八条；《App违法违规收集使用个人信息行为认定方法》
     suggestion: 强烈建议移除短信读取代码；验证码功能应使用 SMS Retriever API 或短信广播接收器（仅读取含特定前缀的验证码短信）。
     patterns:
+      # 系统短信类锚定（强证据）
+      - "Landroid/telephony/SmsManager;"
+      - "Landroid/provider/Telephony\\$Sms;"
       - "content://sms"
       - "Telephony.Sms"
 
@@ -81,8 +97,12 @@ rules:
     legal_basis: 《个人信息保护法》第二十八条
     suggestion: 应确认录音仅在用户主动触发时进行；提供明显的录音状态指示；不得后台静默录音；在隐私政策中说明录音用途。
     patterns:
+      # 系统媒体类锚定（强证据）
+      - "Landroid/media/AudioRecord;->startRecording"
+      - "Landroid/media/MediaRecorder;->start"
       - "Landroid/media/MediaRecorder"
       - "Landroid/media/AudioRecord"
+      # 裸 startRecording：业务/ RN 模块同名录制方法，仅作 app 线索
       - "startRecording"
 
   - id: BEH-008
@@ -93,6 +113,9 @@ rules:
     legal_basis: 《个人信息保护法》
     suggestion: 应确认相机仅在用户主动触发时调用；提供预览界面让用户知晓；不得后台静默拍摄。
     patterns:
+      # 系统相机类锚定（强证据）
+      - "Landroid/hardware/camera2/CameraManager;->"
+      - "Landroid/hardware/Camera;->open"
       - "Camera\\.open"
       - "CameraManager"
       - "android\\.hardware\\.camera2"
@@ -124,6 +147,11 @@ rules:
     legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
     suggestion: Android 11+ 已限制查询已安装应用，需在 Manifest 中声明 queries；如非必需应移除；使用时应在隐私政策中说明用途。
     patterns:
+      # 系统 PackageManager 锚定（强证据）
+      - "Landroid/content/pm/PackageManager;->getInstalledPackages"
+      - "Landroid/content/pm/PackageManager;->getInstalledApplications"
+      - "Landroid/content/pm/PackageManager;->queryIntentActivities"
+      # 裸方法名：业务/SDK 封装同名方法，仅作 app 线索
       - "getInstalledPackages"
       - "getInstalledApplications"
       - "queryIntentActivities"
@@ -136,6 +164,10 @@ rules:
     legal_basis: 《个人信息保护法》
     suggestion: 如非网络状态监测等核心功能，应减少 Wi-Fi 信息读取；Android 10+ 获取 SSID 需要定位权限，应确保用户知情同意。
     patterns:
+      # 系统 WifiManager 锚定（强证据）
+      - "Landroid/net/wifi/WifiManager;->getConnectionInfo"
+      - "Landroid/net/wifi/WifiManager;->getScanResults"
+      # 裸类名/方法名：仅作 app 线索
       - "WifiManager"
       - "getConnectionInfo"
       - "getScanResults"
@@ -148,6 +180,10 @@ rules:
     legal_basis: 《个人信息保护法》
     suggestion: 如非蓝牙连接等核心功能，应移除；使用时应在隐私政策中说明。
     patterns:
+      # 系统蓝牙类锚定（强证据）
+      - "Landroid/bluetooth/BluetoothAdapter;->"
+      - "Landroid/bluetooth/BluetoothManager;->"
+      # 裸类名：fdroid 等自带 nearby 蓝牙管理类同名，仅作 app 线索
       - "BluetoothAdapter"
       - "BluetoothManager"
       # 锚定方法名边界 "->startDiscovery"：裸 "startDiscovery" 会把
@@ -163,6 +199,10 @@ rules:
     legal_basis: 《个人信息保护法》
     suggestion: 应确认网络监听的必要性；避免不必要的持续后台监听；Android 7+ 已限制静态注册 CONNECTIVITY_ACTION 广播。
     patterns:
+      # 系统 ConnectivityManager 锚定（强证据）
+      - "Landroid/net/ConnectivityManager;->registerDefaultNetworkCallback"
+      - "Landroid/net/ConnectivityManager;->"
+      # 裸类名/动作常量：业务网络工具类同名，仅作 app 线索
       - "CONNECTIVITY_ACTION"
       - "ConnectivityManager"
       - "registerDefaultNetworkCallback"
@@ -175,6 +215,10 @@ rules:
     legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
     suggestion: 应使用 SAF（Storage Access Framework）让用户主动选择文件，而非遍历整个存储目录；避免收集用户文件列表信息。
     patterns:
+      # 系统环境目录锚定（强证据）
+      - "Landroid/os/Environment;->getExternalStorageDirectory"
       - "Environment\\.getExternalStorageDirectory"
+      # File.listFiles / NIO.walkFileTree 是通用文件遍历，不区分外部存储，
+      # 命中按 app 域弱线索处理，不作为遍历用户存储的强结论。
       - "listFiles\\(\\)"
       - "walkFileTree"

@@ -106,8 +106,8 @@ python main.py scan -f Anjuke.apk -o out --format json
 # "scan_mode": "fast-large", "fast_index": {...}, "rule_count": 119
 ```
 
-实测（安居客 89.5 MB / 11 个 DEX / 91,744 个类）：**约 92 秒、峰值内存约 240 MB、56 项检出、14 条 SDK 命中**；
-知乎 165.0 MB 约 120 秒、峰值约 341 MB。改动前该包用 androguard 全量解析会内存溢出。≤ 40 MB 的包仍走标准模式，结果与之前一致。
+实测（安居客 89.5 MB / 11 个 DEX / 91,744 个类）：**92–141 秒、峰值内存约 240 MB、54 项检出、14 条 SDK 命中**；
+知乎 165.0 MB 118–183 秒、峰值约 341 MB、62 项检出。改动前该包用 androguard 全量解析会内存溢出。≤ 40 MB 的包仍走标准模式，结果与之前一致。
 
 大包模式的边界要讲清楚：它能覆盖 api / string / sdk / permission 四类规则，不做控制流与数据流分析，
 因此报告里不会出现"某权限被实际调用"这类动态结论。
@@ -124,8 +124,24 @@ python tools/stability_check.py path/to/app.apk --runs 2
 |---|---|---|---|---|---|
 | F-Droid 客户端 | 12.9 MB | standard | 48–59 s | 约 650 MB | 2 次 rule_id 完全一致 |
 | Mullvad VPN | 39.0 MB | standard | 21–23 s | 约 300 MB | 2 次一致 |
-| 安居客 | 89.5 MB | fast-large | 92–93 s | 约 240 MB | 2 次一致（另跑过 3 次） |
-| 知乎 | 165.0 MB | fast-large | 118–122 s | 约 341 MB | 2 次一致 |
+| 安居客 | 89.5 MB | fast-large | 92–141 s | 约 240 MB | 2 次一致（另跑过 3 次） |
+| 知乎 | 165.0 MB | fast-large | 118–183 s | 约 341 MB | 2 次一致 |
+
+耗时按区间看：同机多次实测可差 2 倍以上（云盘首读、后台杀毒/索引）。对外承诺按最坏值——200 MB 内 4 分钟出报告。
+
+### 证据独立复核
+
+```bash
+python tools/verify_evidence.py --apk app.apk --report 报告.json --out verify.json
+```
+
+绕过规则引擎，直接用 AXMLPrinter 读 `AndroidManifest` 的 uses-permission 全集，再把 DEX 当字节流
+搜每条命中的类描述符、方法名、权限串、SDK 特征前缀（`Lcls;->method` 拆成两段分别搜，DEX 字符串表
+里本来就是两条字符串）。**退出码 0 = 每条命中都能在原始字节里再次找到**；非 0 表示有未通过项，
+需人工看。四个商业包（安居客/知乎/京东/支付宝）累计 **234/234** 条命中全部通过（安居客 54、知乎 63、京东 59、支付宝 58），见
+`docs/证据复核_商业包.md`。
+
+报告侧也带证据：PDF / Excel / Markdown 每条命中附 1–3 条原始命中物，客户可以自己搜。
 
 ### 打包 EXE
 ```bash

@@ -26,9 +26,10 @@ rules:
       - "amazonaws\\.com"
       - "googleapis\\.com"
       - "firebaseio\\.com"
-      - "appsflyer\\.com"
-      - "adjust\\.com"
-      - "facebook\\.com"
+      - "appsflyer\\.com[/:]"
+      - "adjust\\.com[/:]"
+      # facebook 域名要求后接路径/端口边界，避免 com.facebook.* 类路径点号片段误命中
+      - "facebook\\.com[/:]"
       - "graph\\.facebook"
 
   - id: PRIV-003
@@ -39,14 +40,14 @@ rules:
     legal_basis: 《个人信息保护法》第二十四条 - 利用个人信息进行自动化决策应保证透明度和结果公平，提供拒绝选项
     suggestion: 应在隐私政策中说明个性化推荐的基本原理和目的；提供关闭个性化推荐的选项；不得对用户在交易价格等交易条件上实行不合理的差别待遇。
     patterns:
-      - "recommend"
-      - "recommendation"
-      - "personalize"
-      - "personalization"
-      - '\balgorithm\b'
-      - "feed.*recommend"
       - "个性化推荐"
       - "算法推荐"
+      - "feed.*recommend"
+      # 英文裸 recommend/personalize/algorithm 易命中超时推荐、路线/媒体推荐、
+      # 加密 personalization 串、密码学 Algorithm 等噪声，要求与业务词紧邻共现。
+      - "recommend(?:ation|ed)?(?:feed|list|engine|service|module|channel|push|tag|item|history|wall)"
+      - "personaliz(?:ed|ation)?(?:recommend|feed|profile|tag|advert|ads|push|interest|user)"
+      - "algorithm(?:ic)?(?:recommend|push|decision|sort|sorting|engine|feed|filter|channel)"
 
   - id: PRIV-004
     name: 检测到用户画像/标签相关代码
@@ -57,10 +58,10 @@ rules:
     suggestion: 应在隐私政策中说明用户画像的目的、方式和范围；提供拒绝用户画像的选项；不得基于用户画像进行歧视性对待。
     patterns:
       - "user.*profile"
-      - "user.*tag"
-      - "user.*label"
-      - "persona"
-      - '\bportrait\b'
+      - "\\bpersona\\b"
+      # 剔除裸 user.*tag / user.*label：命中图片标签 UserPrimaryImageTag、价格标签
+      # UserPriceLabel、UI LabelText 等通用术语，与用户画像无关。
+      # 剔除裸 portrait：命中图片竖屏方向（portrait/PORTRAIT），与用户画像无关。
       - "用户画像"
       - "用户标签"
       - "人群包"
@@ -73,7 +74,9 @@ rules:
     legal_basis: 《个人信息保护法》第十三条 - 处理个人信息应取得个人同意；《App违法违规收集使用个人信息行为认定方法》- 未经同意收集个人信息
     suggestion: 所有收集个人信息的SDK应在用户同意隐私政策之后再初始化；在用户同意前不应调用任何收集个人信息的API；可先初始化不收集信息的基础功能模块。
     patterns:
-      - "Application.*onCreate"
+      # 要求 Application 与 onCreate 之间是类名分隔符（:: / . / # / $），
+      # 避免跨任意字符命中系统方法 callApplicationOnCreate、日志文案等噪声。
+      - "Application[.:#$][^\\n]{0,20}onCreate"
       - "init.*sdk"
       - "initialize.*sdk"
       - "MobclickAgent.*init"
@@ -89,10 +92,12 @@ rules:
     suggestion: 处理敏感个人信息应取得用户单独同意；在隐私政策中单独说明处理目的、方式和必要性；仅在具有特定目的和充分必要性时处理敏感个人信息。
     patterns:
       - "biometric"
-      - "fingerprint"
+      # 剔除裸 fingerprint：命中签名/证书指纹、ANR fingerprinting，非生物识别；
+      # 设备指纹由 PRIV-010 独立规则覆盖。
       - "face.*recogni"
-      - "health"
-      - "medical"
+      # 剔除裸 health：命中 gRPC/应用健康检查（isHealthy/healthCheck/doExtensiveHealthChecks），非医疗健康信息。
+      # 裸 medical 易命中医保/医疗支付渠道名，收窄为医疗业务组合。
+      - "medical(?:insurance|record|health|history|diagnos|patient|report|expense|channel|card|pay)"
       - "bank.*card"
       - "credit.*card"
       - "金融账户"
@@ -107,8 +112,7 @@ rules:
     legal_basis: 《个人信息保护法》第三十一条 - 处理不满十四周岁未成年人个人信息应取得监护人同意
     suggestion: 应制定专门的未成年人个人信息处理规则；处理不满14周岁未成年人信息应取得监护人同意；不得诱导未成年人提供个人信息；提供未成年人个人信息删除渠道。
     patterns:
-      - '\bminor\b'
-      - '\bchildren\b'
+      # 剔除裸 minor（命中版本号次版本 conscrypt.version.minor）与 children（命中 ViewGroup 子视图布局术语），均与未成年人处理无关。
       - '\bteen(?:ager)?\b'
       - '\bunderage\b'
       - "parental.*consent"
@@ -156,8 +160,10 @@ rules:
     legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
     suggestion: 应在隐私政策中说明Cookie等技术的使用目的；提供关闭Cookie的选项；不得使用Cookie收集与功能无关的个人信息。
     patterns:
-      - "cookie"
       - "CookieManager"
+      - "\\b[Ss]et[-_ ]?cookie"
+      # 裸 cookie 易命中资源键、assetCookie/getBroadcastCookie 等通用术语，收窄为 Cookie 容器/策略形态。
+      - "cookie(?:manager|jar|store|handler|policy|header|2|enabled)"
       - "webstorage"
       - "localStorage"
       - "sessionStorage"
@@ -191,13 +197,17 @@ rules:
     legal_basis: 《个人信息保护法》第二十三条 - 向第三方提供个人信息应告知接收方信息并取得单独同意
     suggestion: 向第三方提供个人信息应告知接收方名称、联系方式、处理目的、处理方式和个人信息种类；取得用户单独同意；与接收方约定处理目的、期限、方式和安全措施；对接收方处理活动进行监督。
     patterns:
-      - "share.*data"
-      - "transfer.*data"
-      - "provide.*data"
-      - "third.*party"
       - "数据共享"
       - "数据转让"
       - "第三方共享"
+      # 裸 share/transfer/provide.*data 易命中本地数据结构（ShareData/TransferData/
+      # SharedPreferences），要求与个人信息或对外提供场景共现。
+      - "share(?:d)?\\s*(?:personal|user|account|private|info|third|to|with)"
+      - "transfer(?:red)?\\s*(?:personal|user|account|private|data\\s*to|third)"
+      - "provide(?:d)?\\s*(?:personal|user|account|private|info|third)"
+      # third-party 后需接共享/提供/数据/广告/登录/服务等对外场景；
+      # 排除 licenses 开源许可、Cookies WebView、证书签名、协程文档文案等噪声。
+      - "third[ _-]?party(?:share|provide|transfer|data|sdk|service|advert|ads|login|info|channel|user)"
 
   - id: PRIV-013
     name: 检测到委托处理相关代码
@@ -208,7 +218,7 @@ rules:
     suggestion: 委托处理个人信息应与受托方签订数据处理协议；约定处理目的、期限、方式、个人信息种类、保护措施和双方权利义务；对受托方处理活动进行监督；未经同意不得转委托。
     patterns:
       - "\boutsource[sd]?\b"
-      - '\bdelegate\b'
+      # 剔除裸 delegate：命中 Kotlin 委托属性 / Room Delegate / Compose delegate 节点，与委托处理个人信息无关。
       - "委托处理"
       - "受托方"
       - "数据处理协议"
@@ -222,11 +232,12 @@ rules:
     legal_basis: 《个人信息保护法》第二十二条 - 合并、分立、解散、被宣告破产等原因转移个人信息应告知接收方
     suggestion: 企业合并、分立、解散、破产时转移个人信息应告知接收方名称、联系方式和处理目的；接收方应继续履行个人信息处理者义务；变更处理目的应重新取得同意。
     patterns:
-      - '\bmerge\b'
+      # 剔除裸 merge：命中集合/描述符合并、Kotlin merge 扩展、JS merge 函数，与企业合并分立无关。
       - '\bacquisition\b'
       - '\bbankrupt(?:cy)?\b'
       - '\bdissolve[sd]?\b'
-      - "合并"
+      # 裸“合并”命中聊天合并转发、参数/数据合并等日常用法，收窄为企业变更场景。
+      - "合并(?:分立|解散|收购|重组|破产|主体|业务|公司|实体|个人信息|数据)"
       - "分立"
       - "破产"
       - "解散"

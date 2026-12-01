@@ -56,6 +56,9 @@ class ExportManager:
                 "suggestion": r.get("suggestion", ""),
                 "match_count": r.get("match_count", 0),
                 "matched_items": r.get("matched_items", []),
+                "evidence": r.get("evidence"),
+                "evidence_note": r.get("evidence_note", ""),
+                "evidence_source": r.get("evidence_source"),
             })
         with open(output_path, "w", encoding="utf-8") as f:
             json.dump(export_data, f, ensure_ascii=False, indent=2)
@@ -131,7 +134,8 @@ class ExportManager:
 
         # Sheet2: 详细结果
         ws2 = wb.create_sheet("详细结果")
-        headers = ["编号", "检测项", "类型", "风险等级", "匹配数", "问题描述", "法规依据", "整改建议"]
+        headers = ["编号", "检测项", "类型", "风险等级", "匹配数", "证据（前 3 条）",
+                   "问题描述", "法规依据", "整改建议"]
         for col, h in enumerate(headers, start=1):
             cell = ws2.cell(row=1, column=col, value=h)
             cell.font = header_font
@@ -146,6 +150,7 @@ class ExportManager:
             values = [
                 r.get("id", ""), r.get("name", ""), r.get("type", ""),
                 r.get("risk_level_cn", ""), r.get("match_count", 0),
+                "；".join(str(x) for x in (r.get("matched_items") or [])[:3]),
                 r.get("description", ""), r.get("legal_basis", ""), r.get("suggestion", ""),
             ]
             fill = None
@@ -164,7 +169,7 @@ class ExportManager:
                 if fill and col == 4:
                     cell.fill = fill
 
-        col_widths = [12, 25, 12, 10, 8, 40, 30, 40]
+        col_widths = [12, 25, 12, 10, 8, 45, 40, 30, 40]
         for i, w in enumerate(col_widths, start=1):
             ws2.column_dimensions[chr(64 + i)].width = w
 
@@ -225,15 +230,16 @@ class ExportManager:
         lines.append("")
         lines.append("## 二、逐条结果")
         lines.append("")
-        lines.append("| 编号 | 检测项 | 类型 | 风险 | 匹配数 | 法规依据 | 整改建议 |")
-        lines.append("|---|---|---|---|---|---|---|")
+        lines.append("| 编号 | 检测项 | 类型 | 风险 | 匹配数 | 证据（前 3 条） | 法规依据 | 整改建议 |")
+        lines.append("|---|---|---|---|---|---|---|---|")
         risk_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
         for r in sorted(results, key=lambda x: risk_order.get(x.get("risk_level", "info"), 99)):
             def cell(v):
                 return str(v or "").replace("|", "\\|").replace("\n", " ")
-            lines.append("| %s | %s | %s | %s | %s | %s | %s |" % (
+            ev = "；".join(str(x).replace("`", "") for x in (r.get("matched_items") or [])[:3])
+            lines.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
                 cell(r.get("id")), cell(r.get("name")), cell(r.get("type")),
-                cell(r.get("risk_level_cn")), r.get("match_count", 0),
+                cell(r.get("risk_level_cn")), r.get("match_count", 0), cell(ev),
                 cell(r.get("legal_basis")), cell(r.get("suggestion"))))
         lines.append("")
         lines.append("> 本报告为静态代码扫描结论：命中表示代码中存在调用点或声明，不代表运行时实际发生。")
@@ -341,7 +347,7 @@ class ExportManager:
         story.append(PageBreak())
 
         story.append(Paragraph("三、逐条结果", h2))
-        header = ["编号 / 命中", "检测项", "风险", "法规依据 / 整改建议"]
+        header = ["编号 / 命中", "检测项与证据", "风险", "法规依据 / 整改建议"]
         risk_color = {"high": colors.HexColor("#C00000"), "medium": colors.HexColor("#C55A11"),
                       "low": colors.HexColor("#7F7F7F"), "info": colors.HexColor("#7F7F7F")}
         rows = [[Paragraph("<b>%s</b>" % h, body) for h in header]]
@@ -353,14 +359,31 @@ class ExportManager:
             rl = r.get("risk_level", "info")
             risk_style = ParagraphStyle("risk_%s" % rl, parent=body,
                                         textColor=risk_color.get(rl, colors.grey))
+
+            # 证据：附原始命中物（类描述符 -> 方法名 / 权限串 / SDK 特征前缀），最多 3 条
+            ev_items = [str(x) for x in (r.get("matched_items") or [])][:3]
+            ev_html = ""
+            if ev_items:
+                shown = []
+                for x in ev_items:
+                    x = x.replace("&", "&amp;").replace("<", "&lt;")
+                    if len(x) > 58:
+                        x = x[:56] + "…"
+                    shown.append(x)
+                more = r.get("match_count", 0) - len(ev_items)
+                tail = "（另 %d 处）" % more if more and more > 0 else ""
+                ev_html = "<br/><font size=6.8 color='#6B6B6B'>证据：%s%s</font>" % (
+                    "；".join(shown), tail)
+
             rows.append([
                 Paragraph("%s<br/><font size=7 color='#7F7F7F'>命中 %s 处</font>" % (
                     r.get("id", ""), r.get("match_count", 0)), body),
-                Paragraph((r.get("name") or "").replace("&", "&amp;").replace("<", "&lt;"), body),
+                Paragraph((r.get("name") or "").replace("&", "&amp;").replace("<", "&lt;") + ev_html,
+                          body),
                 Paragraph("<b>%s</b>" % (r.get("risk_level_cn") or ""), risk_style),
                 Paragraph(detail, body),
             ])
-        t2 = Table(rows, colWidths=[24 * mm, 40 * mm, 16 * mm, 94 * mm], repeatRows=1)
+        t2 = Table(rows, colWidths=[24 * mm, 46 * mm, 15 * mm, 89 * mm], repeatRows=1)
         t2.setStyle(TableStyle([
             ("FONTNAME", (0, 0), (-1, -1), font),
             ("FONTSIZE", (0, 0), (-1, -1), 8.5),

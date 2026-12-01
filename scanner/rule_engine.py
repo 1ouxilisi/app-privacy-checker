@@ -29,8 +29,7 @@ class RuleEngine:
     # ------------------------------------------------------------------
 
     # 第三方库/框架类名前缀：命中这些路径说明是依赖库在调用，不是 App 自己在收集
-    LIB_PREFIXES = (
-        "io/sentry/", "androidx/", "android/support/", "kotlin/", "kotlinx/",
+    LIB_PREFIXES = (        "io/sentry/", "androidx/", "android/support/", "kotlin/", "kotlinx/",
         "com/google/android/", "com/google/common/", "com/google/protobuf/",
         "org/apache/", "org/json/", "org/jetbrains/", "org/chromium/",
         "com/bumptech/", "okhttp3/", "okio/", "org/bouncycastle/",
@@ -42,6 +41,9 @@ class RuleEngine:
         "com/facebook/common/", "com/huawei/secure/", "com/unionpay/",
         "com/baidu/location/", "com/baidu/mshield/",
     )
+
+    # Android 框架系统类前缀（androidx / support 属兼容库，归入第三方库侧，不在此列）
+    SYSTEM_PREFIXES = ("Landroid/", "Lcom/android/")
 
     # 结构性字符串：不可能是合规证据，直接丢弃
     STRUCT_NOISE = (
@@ -59,6 +61,12 @@ class RuleEngine:
         # Kotlin 编译器合成成员：$delegate、$default$xxx 等，不是业务代码
         r"\$delegate$",
         r"\$default\$",
+        # protobuf 类型描述符（type.googleapis.com/...tink.AesEaxKey 等），非境外服务器地址
+        r"^type\.googleapis\.com/",
+        # WebView 安全浏览系统 API 方法名，非本应用隐私政策入口
+        r"SafeBrowsingPrivacyPolicyUrl",
+        # 资源键：大写单词_数字（如 COOKIE_7），非业务字符串
+        r"^[A-Z]+_[0-9]+$",
     )
 
     # 弱证据判定：去掉库来源、只剩裸英文单词时，不足以支撑高风险结论
@@ -225,10 +233,22 @@ class RuleEngine:
                         matched_items.append(comp)
 
         if matched_items:
-            matched_items = list(set(matched_items))
+            # 排序后再去重：set 的迭代顺序受 PYTHONHASHSEED 影响，
+            # 不排序会导致同一 APK + 同一规则集两次扫描的 matched_items 顺序不同，
+            # 报告“证据（前 3 条）”随之漂移，无法复现。排序保证证据可复现。
+            matched_items = sorted(set(matched_items))
             kept, evidence, note = self._grade_evidence(rule_type, matched_items)
             if not kept:
                 return None
+            # api 规则类域分级：命中若全部来自业务/封装类（无系统框架类锚定），
+            # 同名方法不能等同于调用了系统敏感 API，降为弱线索。规则仍命中，不影响召回。
+            api_domain = None
+            if rule_type == "api":
+                api_domain = "system" if any(self._api_domain(i) == "system" for i in kept) else "app"
+                if api_domain == "app":
+                    evidence = "weak"
+                    if not note:
+                        note = "命中来自业务/封装类同名方法，未锚定系统框架 API，需人工复核"
             if evidence == "weak" and risk_level in ("high", "medium"):
                 risk_level = "low"
             # 字符串规则只能是线索：代码里出现过某个词，不等于发生了该行为。
@@ -251,6 +271,7 @@ class RuleEngine:
                 "match_count": len(kept),
                 "evidence": evidence,
                 "evidence_note": note,
+                "evidence_source": api_domain,
                 "dropped_items": len(matched_items) - len(kept),
             }
         return None
@@ -262,6 +283,26 @@ class RuleEngine:
             return False
         head = item[1:] if item.startswith("L") else item
         return head.startswith(self.LIB_PREFIXES)
+
+    def _api_domain(self, item):
+        """api 命中条目的类域来源：system / lib / app。
+
+        条目形态为 ``Lcls/Name;->method``，取 ``->`` 前的类描述符判定：
+          - system：Android 框架系统类（Landroid/、Lcom/android/）
+          - lib：   命中第三方库/框架前缀（见 LIB_PREFIXES）
+          - app：   其余业务类、混淆类或未列入白名单的第三方封装类
+
+        method_ids 表只带"被引用方法签名"，不含调用者；因此 app 域同名方法
+        不能等同于 App 直接调用了系统敏感 API，只能作为线索。
+        """
+        if not item:
+            return "app"
+        if self._is_lib(item):
+            return "lib"
+        cls = item.split("->", 1)[0]
+        if cls.startswith(self.SYSTEM_PREFIXES):
+            return "system"
+        return "app"
 
     def _is_weak_string(self, s):
         """
