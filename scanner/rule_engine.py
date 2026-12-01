@@ -203,8 +203,11 @@ class RuleEngine:
             all_methods = scan_data.get("all_methods", [])
             for pat in patterns:
                 matches = [m for m in all_methods if re.search(pat, m, re.IGNORECASE)]
+                # 不在此阶段截断：方法表遍历顺序随解析路径不同而变，
+                # 若第三方库方法占满前 5，唯一的应用自有证据会被挤掉。
+                # 全量收集后由 _grade_evidence 先剔库/弱证据，再对展示条目截前 5。
                 if matches:
-                    matched_items.extend(matches[:5])
+                    matched_items.extend(matches)
 
         elif rule_type == "string":
             # 字符串检测
@@ -212,7 +215,7 @@ class RuleEngine:
             for pat in patterns:
                 matches = [s for s in all_strings if re.search(pat, s, re.IGNORECASE)]
                 if matches:
-                    matched_items.extend(matches[:5])
+                    matched_items.extend(matches)
 
         elif rule_type == "file":
             # 文件存在性检测
@@ -221,7 +224,7 @@ class RuleEngine:
             for pat in patterns:
                 matches = [s for s in all_strings if re.search(pat, s, re.IGNORECASE)]
                 if matches:
-                    matched_items.extend(matches[:5])
+                    matched_items.extend(matches)
 
         elif rule_type == "component":
             # 组件检测
@@ -269,7 +272,7 @@ class RuleEngine:
                 "description": description,
                 "legal_basis": legal_basis,
                 "suggestion": suggestion,
-                "matched_items": kept,
+                "matched_items": kept[:5],
                 "match_count": len(kept),
                 "evidence": evidence,
                 "evidence_note": note,
