@@ -75,3 +75,42 @@ def test_matching_scale_passes(tmp_path):
     out = cn.check(p, {"py_files": 95, "tests": 108, "code_lines": 26354})
     assert out == []
 
+
+def test_merge_bench_fallback_keeps_old():
+    """取不到基准快照时，不能把已有基准口径写成空。"""
+    import tools.sync_numbers as sn
+
+    nums, kept = sn.merge_bench_fallback(
+        {"py_files": 98, "tests": 189},
+        {"bench_samples": 18, "bench_recall": 100.0, "bench_findings": 396},
+    )
+    assert kept == list(sn.BENCH_KEYS)
+    assert nums["bench_samples"] == 18
+    assert nums["bench_recall"] == 100.0
+    assert nums["bench_findings"] == 396
+
+
+def test_merge_bench_fallback_prefers_fresh_values():
+    """实测值优先，旧值只在缺字段时兜底。"""
+    import tools.sync_numbers as sn
+
+    nums, kept = sn.merge_bench_fallback(
+        {"bench_samples": 19, "bench_recall": 99.5, "bench_findings": 410},
+        {"bench_samples": 18, "bench_recall": 100.0, "bench_findings": 396},
+    )
+    assert kept == []
+    assert nums["bench_samples"] == 19
+
+
+def test_numbers_json_has_bench_keys():
+    """docs/numbers.json 必须始终带着基准口径，否则对外证据会静默消失。"""
+    import tools.sync_numbers as sn
+
+    p = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                     "docs", "numbers.json")
+    d = json.load(open(p, encoding="utf-8"))
+    for k in sn.BENCH_KEYS:
+        assert d.get(k) is not None, "docs/numbers.json 缺少基准字段 %s" % k
+    assert d["bench_samples"] == 18
+    assert d["bench_findings"] == 396
+

@@ -48,6 +48,7 @@ RULES = [
     (re.compile(r"(\d+)\s*Python files"), "py_files", "Python 文件数"),
     (re.compile(r"(\d+)\s*个代码文件"), "py_files", "Python 文件数"),
     (re.compile(r"(\d+)\s*tests?\s+passing"), "tests", "测试数"),
+    (re.compile(r"(\d+)\s*test\s+cases?\s+pass"), "tests", "测试数"),
     (re.compile(r"(\d+)\s*项测试"), "tests", "测试数"),
 ]
 

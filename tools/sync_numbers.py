@@ -118,6 +118,24 @@ def benchmark_stats():
         return {}
 
 
+BENCH_KEYS = ("bench_samples", "bench_recall", "bench_findings")
+
+
+def merge_bench_fallback(nums, old):
+    """基准快照取不到时沿用旧值。
+
+    基准数只在设置了 SYNC_CASE_DIRS 且快照存在时才能实测。若直接拿空值覆盖
+    docs/numbers.json，对外材料里的"18 个样本 / 召回 100% / 396 项"会凭空消失，
+    而 check_numbers 又只校验拿得到的字段，等于把最重要的证据悄悄丢掉。
+    """
+    kept = []
+    for k in BENCH_KEYS:
+        if nums.get(k) is None and old.get(k) is not None:
+            nums[k] = old[k]
+            kept.append(k)
+    return nums, kept
+
+
 def collect():
     nums = {}
     nums.update(rule_stats())
@@ -145,6 +163,8 @@ def replace_numbers(files, old, new):
         pairs.append(("%d 个代码文件" % old["py_files"], "%d 个代码文件" % new["py_files"]))
     if old.get("tests") and new.get("tests"):
         pairs.append(("%d tests passing" % old["tests"], "%d tests passing" % new["tests"]))
+        pairs.append(("%d test cases pass" % old["tests"], "%d test cases pass" % new["tests"]))
+        pairs.append(("共 %d 项" % old["tests"], "共 %d 项" % new["tests"]))
 
     changed = []
     for p in files:
@@ -168,7 +188,6 @@ def main():
 
     nums = collect()
     nums.update(benchmark_stats())
-    print(json.dumps(nums, ensure_ascii=False, indent=2))
 
     out = os.path.join(ROOT, "docs", "numbers.json")
     old = {}
@@ -177,6 +196,15 @@ def main():
             old = json.load(io.open(out, encoding="utf-8"))
         except Exception:
             old = {}
+
+    nums, kept = merge_bench_fallback(nums, old)
+    print(json.dumps(nums, ensure_ascii=False, indent=2))
+    if kept:
+        print("\n[警告] 未取到基准快照（SYNC_CASE_DIRS 未设置或快照不存在），"
+              "以下字段沿用 numbers.json 中的旧值：%s" % ", ".join(kept))
+    lost = [k for k in BENCH_KEYS if nums.get(k) is None]
+    if lost:
+        print("[警告] 基准字段仍为空，对外引用前务必补齐：%s" % ", ".join(lost))
 
     if not args.write:
         diff = {k: (old.get(k), v) for k, v in nums.items() if old.get(k) != v}
