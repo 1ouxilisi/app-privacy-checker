@@ -88,7 +88,22 @@ def test_count():
 
 
 def benchmark_stats():
-    """读基准报告里的样本数与平均召回（没有就返回空）"""
+    """读基准样本数与平均召回。
+
+    优先读 benchmark_snapshot.json（固定的整体快照）：benchmark.py 每次运行都会整体覆盖
+    benchmark_metrics.json，连 `--sample openhab` 这种单样本复跑也会把它写成 1 行，
+    直接拿实时文件取数会把对外口径瞬间写成"1 个样本"。快照不存在时才退回实时报告。
+    """
+    snap = os.path.join(CASE_DIRS[1], "benchmark", "benchmark_snapshot.json")
+    try:
+        d = json.load(io.open(snap, encoding="utf-8"))
+        rows = d.get("rows") or []
+        return {"bench_samples": d.get("samples") or len(rows),
+                "bench_recall": d.get("avg_recall"),
+                "bench_findings": d.get("findings_total")}
+    except Exception:
+        pass
+
     p = os.path.join(CASE_DIRS[1], "benchmark", "benchmark_metrics.json")
     try:
         d = json.load(io.open(p, encoding="utf-8"))
