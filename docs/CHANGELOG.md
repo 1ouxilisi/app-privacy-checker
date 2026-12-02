@@ -65,6 +65,19 @@ PERM-014、NET-001 所致，不是引擎退化。
 对外数字以后统一用 `python tools/sync_numbers.py --write` 从规则库与代码实测重新对齐，
 不要手改文档里的条数与行数。
 
+### 规范命名空间 URI 排除（2026-12-02 补充）
+- **NET-001 降噪试点**：引擎结构噪声表（`STRUCT_NOISE`）追加 XML/SAX/EXIF/XMP/C2PA/IPTC 等
+  规范命名空间与库文档 URI 域排除（`apache.org/xml`、`xml.org/sax`、`dashif.org`、`iptc.org`、
+  `cipa.jp`、`c2pa.org`、`xmlpull.org`、`javax.xml.`）；附带修复 `purl.org` 锚点缺陷
+  （去 `^` 锚点、改子串域匹配，兼容前导引号包裹的字符串）。
+- **守卫测试**：新增 `tests/test_engine_noise.py`，锁定规范 URI 剔除、业务明文 URL 保留、
+  混合场景不误压三类边界。
+- **复评**：17 样本全量重扫，平均召回 **100.0%**、漏检 **0**、权限误报 **0/169**、
+  SDK 误报 **0/647**，与基线一致；四个商业包业务 URL / 内网地址 / 占位模板全部保留，未被误压。
+  检出条目 **381 → 379**，减少的 2 条均为规范 URI 噪声（keepassdx 1、markor 1）。
+- **真值标注纠错**：keepassdx 的 NET-001 命中仅为 `javax.xml.XMLConstants` 规范 URI，依据不足，
+  已从 `must_find` 移入 `optional`。
+
 ---
 
 ## v5.0 (2026-08-23)

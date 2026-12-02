@@ -57,7 +57,18 @@ class RuleEngine:
         # XML/XMP/RDF 等命名空间 URL，属于元数据结构，不是网络请求
         r"^https?://ns\.adobe\.com/",
         r"^https?://(?:www\.)?w3\.org/",
-        r"^https?://purl\.org/",
+        r"https?://purl\.org",
+        # XML/SAX/EXIF/XMP/C2PA/IPTC 等规范命名空间与库文档 URI：
+        # 是标准定义或开源库文档链接，不代表 App 发起明文网络请求。
+        # 用域前缀子串匹配（不带 ^ 锚点），兼容前导引号/括号包裹的字符串。
+        r"https?://apache\.org/xml/",
+        r"https?://xml\.org/sax/",
+        r"https?://dashif\.org/",
+        r"https?://(?:cv\.)?iptc\.org/",
+        r"https?://cipa\.jp/",
+        r"https?://c2pa\.org/",
+        r"https?://xmlpull\.org/",
+        r"javax\.xml\.",
         # Kotlin 编译器合成成员：$delegate、$default$xxx 等，不是业务代码
         r"\$delegate$",
         r"\$default\$",
