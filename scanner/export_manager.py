@@ -84,6 +84,8 @@ class ExportManager:
                 "evidence": r.get("evidence"),
                 "evidence_note": r.get("evidence_note", ""),
                 "evidence_source": r.get("evidence_source"),
+                "call_sites": r.get("call_sites") or [],
+                "library_call_sites": r.get("library_call_sites") or [],
             })
         with open(output_path, "w", encoding="utf-8") as f:
             json.dump(export_data, f, ensure_ascii=False, indent=2)
@@ -273,17 +275,22 @@ class ExportManager:
         lines.append("")
         lines.append("## 二、逐条结果")
         lines.append("")
-        lines.append("| 编号 | 检测项 | 类型 | 风险 | 匹配数 | 证据（前 3 条） | 法规依据 | 整改建议 |")
-        lines.append("|---|---|---|---|---|---|---|---|")
+        lines.append("| 编号 | 检测项 | 类型 | 风险 | 匹配数 | 证据（前 3 条） | 调用点（应用自有代码） | 法规依据 | 整改建议 |")
+        lines.append("|---|---|---|---|---|---|---|---|---|")
         risk_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
         for r in sorted(results, key=lambda x: risk_order.get(x.get("risk_level", "info"), 99)):
             def cell(v):
                 return str(v or "").replace("|", "\\|").replace("\n", " ")
             ev = "；".join(str(x).replace("`", "") for x in (r.get("matched_items") or [])[:3])
-            lines.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
+            # 调用点：给出"应用自有代码里的调用方类"，这是复核结论的唯一抓手；
+            # 只有依赖库调用时如实写"仅依赖库"，不冒充应用行为。
+            sites = [str(c).strip("L;").replace("/", ".") for c in (r.get("call_sites") or [])[:2]]
+            if not sites and r.get("library_call_sites"):
+                sites = ["仅依赖库：" + str(r["library_call_sites"][0]).strip("L;").replace("/", ".")]
+            lines.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
                 cell(r.get("id")), cell(r.get("name")), cell(r.get("type")),
                 cell(r.get("risk_level_cn")), r.get("match_count", 0), cell(ev),
-                cell(r.get("legal_basis")), cell(r.get("suggestion"))))
+                cell("；".join(sites)), cell(r.get("legal_basis")), cell(r.get("suggestion"))))
         lines.append("")
         lines.append("> 本报告为静态代码扫描结论：命中表示代码中存在调用点或声明，不代表运行时实际发生。")
         with open(output_path, "w", encoding="utf-8") as f:

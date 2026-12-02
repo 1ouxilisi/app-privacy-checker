@@ -2,13 +2,34 @@
 
 A local-first static analysis tool that scans Android APK and iOS IPA packages for privacy-compliance issues: permissions, third-party SDK fingerprints, sensitive behaviors, exported components, network/data exposure, and privacy-policy compliance. It ships a Flask web UI, a PySide6 desktop GUI, and a command-line interface with CI/CD exit codes.
 
-> Verified locally: 398 test cases pass (pytest 9.2, Python 3.13). Snapshot numbers come from `docs/numbers.json`; run `tools/check_numbers.py` before quoting any figure externally.
+> Verified locally: 517 test cases pass (pytest 9.2, Python 3.13). Snapshot numbers come from `docs/numbers.json`; run `tools/check_numbers.py` before quoting any figure externally.
 
 ## Features
 
 ### Dual-platform static scan
 - **Android APK:** DEX parsing, permission detection, SDK identification, component config, network/data review, packer/hardening detection, repackaging check.
 - **iOS IPA:** Info.plist parsing, permission detection, SDK fingerprints, ATS check, URL Scheme detection.
+
+### Call-site evidence (why high-risk findings hold up)
+
+Every high-risk finding points to the app's own class that actually calls the API:
+
+| Caller | Verdict |
+|---|---|
+| App-owned class (e.g. `ContactsBackupWork`) | keeps its risk level, caller listed in the report |
+| Framework/library only (OkHttp, AndroidX, Ktor, ...) | downgraded to a hint, with the library named |
+| Bundled collection SDK (ACRA, Bugly, Crashlytics) | high becomes medium, flagged "confirm it is enabled" |
+| Obfuscated caller (`K6.h`, `a.b`) | cannot be attributed: high becomes medium, flagged for manual review |
+| No call site found | downgraded to a hint, marked "no call site" |
+
+Call sites cover both method invocations and class references, so
+`query(ContactsContract.Contacts.CONTENT_URI)` counts even though `ContactsContract` is never invoked.
+
+This removes the classic false positive "uses OkHttp -> SSL verification bypass": `checkServerTrusted`
+is the verification entry point implemented by nearly every TLS library. Call sites are read from DEX
+`invoke-*` instructions (`scanner/call_sites.py`), so small and large APKs use the same rule. Cost is
+roughly +25-30 s on a 100 MB app; set `PRIVACY_CHECKER_NO_CALLSITE=1` to disable (old behaviour, false
+positives return).
 
 ### 119 detection rules (frozen snapshot)
 
@@ -120,8 +141,8 @@ Across four commercial packages (Anjuke, Zhihu, JD, Alipay), **234/234** finding
 From `docs/numbers.json` (frozen rule snapshot):
 
 - 119 rules — high 31 / medium 57 / low 31
-- 54 scanner modules, 111 Python files, 28,875 lines
-- 398 tests passing; 18 benchmark samples; 100% recall; 396 findings
+- 55 scanner modules, 130 Python files, 31,347 lines
+- 517 tests passing; 18 benchmark samples; 100% recall; 396 findings
 
 ## Rule freeze and number consistency
 

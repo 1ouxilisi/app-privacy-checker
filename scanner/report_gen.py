@@ -251,6 +251,14 @@ class ReportGenerator:
                 for item in r.get("matched_items", [])[:10]:
                     self.add_paragraph(f"  - {item}")
 
+            if r.get("call_sites"):
+                self.add_paragraph("调用点（应用自有代码）：", bold=True)
+                for item in r.get("call_sites", [])[:5]:
+                    self.add_paragraph(f"  - {item.strip('L;')}")
+
+            if r.get("library_call_sites"):
+                self.add_paragraph(f"另有依赖库调用：{', '.join(c.strip('L;') for c in r.get('library_call_sites', [])[:3])}")
+
             if r.get("suggestion"):
                 self.add_paragraph(f"整改建议：{r.get('suggestion','')}", color=RGBColor(0x27, 0xAE, 0x60))
 

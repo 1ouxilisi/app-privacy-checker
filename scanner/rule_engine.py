@@ -40,6 +40,19 @@ class RuleEngine:
         # 属于依赖库代码，不代表 App 自身行为（SDK 召回规则不受此前缀影响）。
         "com/facebook/common/", "com/huawei/secure/", "com/unionpay/",
         "com/baidu/location/", "com/baidu/mshield/",
+        # 图片/媒体/文件选择等基础库：其中大量 io、数据库、权限调用并非 App 自身行为
+        "coil3/", "coil/", "io/coil-kt/", "com/nononsenseapps/", "us/shandian/",
+        "com/google/android/exoplayer2/", "org/schabi/newpipe/giga/", "org/rustls/",
+        "org/maplibre/", "com/owncloud/android/lib/",
+        # Ktor：网络栈自带的 TLS 握手/证书链校验实现，命中其内部方法不代表 App 行为
+        "io/ktor/",
+    )
+
+    # 应用打包的"采集型" SDK：它们自己就会读设备信息/崩溃现场，
+    # 既不是 App 自有代码，也不能当基础设施库放过 —— 一律降为中风险待确认。
+    COLLECTOR_PREFIXES = (
+        "org/acra/", "com/tencent/bugly/", "com/umeng/", "com/google/firebase/crashlytics/",
+        "com/bytedance/applog/", "com/appsflyer/", "com/adjust/sdk/",
     )
 
     # Android 框架系统类前缀（androidx / support 属兼容库，归入第三方库侧，不在此列）
@@ -177,6 +190,7 @@ class RuleEngine:
         patterns = rule.get("patterns", [])
 
         matched_items = []
+        api_callers = {}   # 被调用 API -> 调用方类（来自字节码 invoke 索引）
 
         if rule_type == "permission":
             # 权限检测：检查是否声明了某些权限
@@ -212,13 +226,36 @@ class RuleEngine:
         elif rule_type == "api":
             # 敏感 API 调用检测
             all_methods = scan_data.get("all_methods", [])
-            for pat in patterns:
-                matches = [m for m in all_methods if re.search(pat, m, re.IGNORECASE)]
-                # 不在此阶段截断：方法表遍历顺序随解析路径不同而变，
-                # 若第三方库方法占满前 5，唯一的应用自有证据会被挤掉。
-                # 全量收集后由 _grade_evidence 先剔库/弱证据，再对展示条目截前 5。
-                if matches:
-                    matched_items.extend(matches)
+            call_sites = scan_data.get("call_sites") or {}
+            ref_sites = scan_data.get("ref_sites") or {}
+            if call_sites or ref_sites:
+                # 有字节码调用点索引时以它为准：只有"确实被 invoke 了"才算命中，
+                # 并记下调用方类，供后面判定是应用自有代码还是依赖库。
+                for pat in patterns:
+                    for target, callers in call_sites.items():
+                        if not callers:
+                            continue
+                        if re.search(pat, target, re.IGNORECASE):
+                            matched_items.append(target)
+                            api_callers.setdefault(target, set()).update(callers)
+                    # 类前缀型规则（如 Landroid/provider/ContactsContract）：
+                    # 读通讯录的代码多半只把这个类当常量用（CONTENT_URI），
+                    # 没有 invoke，必须查类型/字段引用点，否则真命中会被漏掉。
+                    if "->" not in pat and pat.startswith("L"):
+                        for owner, callers in ref_sites.items():
+                            if not callers:
+                                continue
+                            if re.search(pat, owner, re.IGNORECASE):
+                                matched_items.append(owner)
+                                api_callers.setdefault(owner, set()).update(callers)
+            else:
+                for pat in patterns:
+                    matches = [m for m in all_methods if re.search(pat, m, re.IGNORECASE)]
+                    # 不在此阶段截断：方法表遍历顺序随解析路径不同而变，
+                    # 若第三方库方法占满前 5，唯一的应用自有证据会被挤掉。
+                    # 全量收集后由 _grade_evidence 先剔库/弱证据，再对展示条目截前 5。
+                    if matches:
+                        matched_items.extend(matches)
 
         elif rule_type == "string":
             # 字符串检测
@@ -253,9 +290,48 @@ class RuleEngine:
             # 不排序会导致同一 APK + 同一规则集两次扫描的 matched_items 顺序不同，
             # 报告“证据（前 3 条）”随之漂移，无法复现。排序保证证据可复现。
             matched_items = sorted(set(matched_items))
-            kept, evidence, note = self._grade_evidence(rule_type, matched_items)
+            kept, evidence, note = self._grade_evidence(
+                rule_type, matched_items,
+                allow_descriptor=(rule_type == "api" and bool(call_sites or ref_sites)))
             if not kept:
                 return None
+
+            # 有调用点索引时，证据强度按"谁在调"重新定级：
+            #   应用自有类调用 -> strong，保持原风险等级
+            #   只有框架/依赖库调用 -> weak，高/中风险统一降为线索（下方统一降级）
+            app_callers, lib_callers, unknown_callers = [], [], []
+            if rule_type == "api" and api_callers:
+                for callers in api_callers.values():
+                    for c in callers:
+                        kind = self._caller_kind(c)
+                        if kind == "app":
+                            app_callers.append(c)
+                        elif kind in ("unknown", "sdk"):
+                            unknown_callers.append(c)
+                        else:
+                            lib_callers.append(c)
+                app_callers = sorted(set(app_callers))
+                lib_callers = sorted(set(lib_callers))
+                unknown_callers = sorted(set(unknown_callers))
+                if app_callers:
+                    evidence = "strong"
+                    note = ""
+                elif unknown_callers:
+                    # 混淆后的类名（LK6/h;）无法判断归属：不冒充"应用自有"，
+                    # 也不当作依赖库，一律按"待人工复核"处理，高风险降到中风险。
+                    evidence = "partial"
+                    top = ", ".join(c.strip("L;").replace("/", ".") for c in unknown_callers[:3])
+                    if all(self._caller_kind(c) == "sdk" for c in unknown_callers):
+                        note = ("调用方为应用打包的第三方采集 SDK（%s），需确认是否启用及采集范围"
+                                % top)
+                    else:
+                        note = ("调用方为混淆后的类名（%s），无法确认是应用自有代码，"
+                                "建议结合反混淆或运行时验证" % top)
+                else:
+                    evidence = "weak"
+                    top = ", ".join(c.strip("L;") for c in lib_callers[:3]) or "框架/依赖库"
+                    note = "未找到应用自有代码的调用点，命中仅来自依赖库：%s" % top
+
             # api 规则类域分级：命中若全部来自业务/封装类（无系统框架类锚定），
             # 同名方法不能等同于调用了系统敏感 API，降为弱线索。规则仍命中，不影响召回。
             api_domain = None
@@ -267,6 +343,8 @@ class RuleEngine:
                         note = "命中来自业务/封装类同名方法，未锚定系统框架 API，需人工复核"
             if evidence == "weak" and risk_level in ("high", "medium"):
                 risk_level = "low"
+            elif evidence == "partial" and risk_level == "high":
+                risk_level = "medium"
             # 字符串规则只能是线索：代码里出现过某个词，不等于发生了该行为。
             # 实测在真实 App 上文本命中误报率约 85%，因此字符串命中
             # 不参与高/中风险定级，统一压到低风险并在报告里注明"线索"。
@@ -288,6 +366,8 @@ class RuleEngine:
                 "evidence": evidence,
                 "evidence_note": note,
                 "evidence_source": api_domain,
+                "call_sites": app_callers[:5],
+                "library_call_sites": lib_callers[:5],
                 "dropped_items": len(matched_items) - len(kept),
             }
         return None
@@ -299,6 +379,53 @@ class RuleEngine:
             return False
         head = item[1:] if item.startswith("L") else item
         return head.startswith(self.LIB_PREFIXES)
+
+    # 混淆形态：R8/ProGuard 重打包后的短名，如 LK6/h;、La/b;、Lf3a;、Lem;。
+    # 判据必须看**整条路径**都很短：只看首段会把 io.ktor / de.westnordost
+    # 这类两字母国家与通用顶级域全部误判成混淆包（实测 io.* 与 de.* 最高频）。
+    def _is_obfuscated(self, caller):
+        """类名是否为混淆产物：首段 ≤2 字符，且整条路径每一段都很短。
+
+        单段短名（Lf3a;、Lem;）按无包名类处理，同样视为混淆。
+        只看首段会把 io.ktor / de.westnordost 这类两字母顶级域误判成混淆包。
+        """
+        c = str(caller or "")
+        if not c.startswith("L"):
+            return False
+        body = c[1:].split("->", 1)[0]
+        if not body.endswith(";"):
+            return False
+        parts = [p for p in body[:-1].split("/") if p]
+        if not parts:
+            return False
+        if len(parts) == 1:
+            return len(parts[0]) <= 4
+        if len(parts[0]) > 2:
+            return False
+        # 包路径段 ≤3 字符、类名 ≤4 字符，才认定为混淆；
+        # io/ktor/network/tls/TLSClientHandshake 这类真实包名会被排除。
+        return all(len(p) <= 3 for p in parts[:-1]) and len(parts[-1]) <= 4
+
+    def _is_app_caller(self, caller):
+        """调用方类是否属于"应用自有代码"：排除框架系统类、已知依赖库、混淆类名。"""
+        return self._caller_kind(caller) == "app"
+
+    def _caller_kind(self, caller):
+        """调用方归属：app / lib / unknown（混淆后无法判断）。"""
+        if not caller:
+            return "lib"
+        c = str(caller)
+        if self._is_lib(c) or c.startswith(self.SYSTEM_PREFIXES):
+            return "lib"
+        if c[1:].startswith(self.COLLECTOR_PREFIXES) if c.startswith("L") else False:
+            return "sdk"
+        if c.startswith(self.COLLECTOR_PREFIXES):
+            return "sdk"
+        # R8/ProGuard 把代码/依赖压缩成 La/a;、LK6/h; 这类短名：
+        # 整条路径都很短时无法判定归属，单独归为 unknown（降为中风险待复核）。
+        if self._is_obfuscated(c):
+            return "unknown"
+        return "app"
 
     def _api_domain(self, item):
         """api 命中条目的类域来源：system / lib / app。
@@ -347,13 +474,19 @@ class RuleEngine:
             return False
         return t.isalpha()
 
-    def _grade_evidence(self, rule_type, items):
+    def _grade_evidence(self, rule_type, items, allow_descriptor=False):
         """
         返回 (保留的命中, 证据强度, 说明)
         证据强度：strong / weak
         """
         struct = re.compile("|".join(self.STRUCT_NOISE), re.IGNORECASE)
-        kept = [i for i in items if not struct.search(str(i))]
+        desc_re = re.compile(r"^L[A-Za-z0-9_/$]+;$")
+        if allow_descriptor:
+            # 调用点/引用点证据本身就是类描述符，不能按“类描述符是噪声”处理
+            kept = [i for i in items
+                    if desc_re.match(str(i)) or not struct.search(str(i))]
+        else:
+            kept = [i for i in items if not struct.search(str(i))]
         if not kept:
             return [], "strong", ""
 
@@ -406,7 +539,14 @@ class RuleEngine:
             except re.error:
                 return None
 
-        return _combine(api_pats), _combine(str_pats)
+        prefixes = set()
+        for pat in api_pats:
+            if pat.startswith("L") and "->" not in pat and re.fullmatch(r"[A-Za-z0-9_/$]+", pat):
+                prefixes.add(pat)
+        # 第四项给调用点索引做"字面量 gate"，避免把 100 多条模式合成一个
+        # 大正则去扫几十万条方法名（实测回溯把 103 MB 包拖到 300 秒以上）。
+        return (_combine(api_pats), _combine(str_pats),
+                tuple(sorted(prefixes)), tuple(api_pats))
 
     def summarize(self, results):
         """生成检测结果汇总统计"""

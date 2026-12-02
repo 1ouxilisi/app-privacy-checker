@@ -38,6 +38,9 @@ class APKScanner:
         self.all_methods = []
         self.parse_errors = 0        # 解析过程中单条失败次数（不再静默丢数据）
         self.parse_notes = []        # 中断原因，进报告供人工判断
+        self.call_sites = None       # 被调用系统 API -> 调用方类（见 call_sites.py）
+        self.ref_sites = None        # 被引用的类型/字段所属类 -> 调用方类
+        self.call_site_stats = None
         self._parse()
 
     def _parse(self):
@@ -51,7 +54,7 @@ class APKScanner:
         try:
             from scanner.dex_fast import is_large_apk, build_index
             if self.filters and is_large_apk(self.apk_path, size_mb=self.large_mb):
-                api_re, str_re = self.filters
+                api_re, str_re = self.filters[0], self.filters[1]
                 idx = build_index(self.apk_path, string_filter=str_re, api_filter=api_re)
                 self.all_classes = idx["all_classes"]
                 self.all_methods = idx["all_methods"]
@@ -62,6 +65,7 @@ class APKScanner:
                     self.dex_list.append(None)   # 仅用于计数，快速模式不持有 DEX 对象
                 self.parse_notes.append(
                     "大包模式：仅索引类/方法/字符串三张表，未解析字节码与注解")
+                self._build_call_sites()
                 return
         except Exception as e:
             self.parse_notes.append("大包快速索引失败，回退标准解析: %s" % e)
@@ -75,6 +79,33 @@ class APKScanner:
                 self._extract_dex_info(dex)
         except Exception as e:
             print(f"[警告] DEX 解析部分失败: {e}")
+
+        self._build_call_sites()
+
+    def _build_call_sites(self):
+        """扫 invoke 指令，建立"被调用系统 API -> 调用方类"索引。
+
+        这是"高风险必须有调用点"的数据来源：method_ids 只能证明"引用过"，
+        区分不了应用自有代码与依赖库。失败不影响主流程，规则引擎会退回旧口径。
+        可用环境变量 PRIVACY_CHECKER_NO_CALLSITE=1 关闭（仅用于压测/排障）。
+        """
+        if not self.filters:
+            return
+        if os.environ.get("PRIVACY_CHECKER_NO_CALLSITE"):
+            self.parse_notes.append("调用点索引已按环境变量关闭")
+            return
+        try:
+            from scanner.call_sites import build_call_site_index
+            class_filter = self.filters[2] if len(self.filters) > 2 else None
+            api_patterns = self.filters[3] if len(self.filters) > 3 else None
+            res = build_call_site_index(self.apk_path, api_filter=self.filters[0],
+                                        class_filter=class_filter,
+                                        api_patterns=api_patterns)
+            self.call_sites = res.get("call_sites") or {}
+            self.ref_sites = res.get("ref_sites") or {}
+            self.call_site_stats = res.get("stats") or {}
+        except Exception as e:
+            self.parse_notes.append("调用点索引失败，按旧口径判定: %s" % e)
 
     def _extract_dex_info(self, dex):
         """从 DEX 中提取类、方法、字符串
@@ -274,6 +305,9 @@ class APKScanner:
             "all_strings": self.all_strings,
             "all_classes": self.all_classes,
             "all_methods": self.all_methods,
+            "call_sites": self.call_sites or {},
+            "ref_sites": self.ref_sites or {},
+            "call_site_stats": self.call_site_stats or {},
             "privacy_policy_files": self.check_privacy_policy(),
             "native_libs": self.check_native_libs(),
             "packer": self.get_packer_info(),
