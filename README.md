@@ -156,6 +156,21 @@ python tools/rule_lock.py unfreeze --reason "为什么要改"
 解冻会记进 `docs/规则冻结记录.md`。对外材料里的每个数字都能对应到一次冻结快照，不会再出现
 "报告刚发出去、规则已经变了"。
 
+### 对外数字一致性（发材料前跑一次）
+
+```bash
+python tools/check_numbers.py        # 退出码非 0 = 有文档还在写旧数字
+```
+
+以 `docs/numbers.json` 为唯一口径（由 `tools/sync_numbers.py` 生成，基准数字读
+`case/benchmark/benchmark_snapshot.json`），扫 README / 产品信息 / 定价 / 案例包 / 产品页里的
+样本数、合计发现数、误报分母、模块数与代码行数，对不上就列出来。历史章节
+（`04_口径修订记录.md`、`检测能力对照表.md`、`性能基线报告.md`）按设计跳过。
+
+`benchmark.py` 现在也是安全的：整体跑会先把上一版报告备份到 `history/`，`--sample <name>`
+只写 `benchmark_report__<name>.md`、不碰整体口径文件，且带 `.run.lock` 互斥——两个会话同时跑
+不会再互相覆盖成"样本数 1"。
+
 ### 打包 EXE
 ```bash
 build.bat
