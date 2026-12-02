@@ -47,10 +47,19 @@ _backup_v2_20261130/
 # ===== Secrets / certificates (never publish) =====
 ssl/
 
-# ===== Commercial doc (already tracked, see note) =====
-# docs/PRODUCT_INFO.md is referenced by tools/check_numbers.py and the README tree,
-# so it must stay in the repo. Ignoring it would do nothing; hiding it from a public
-# mirror requires history rewrite, not .gitignore.
+# ===== Private / commercial docs (do not publish) =====
+docs/PRODUCT_INFO.md
+docs/定价策略与商业模式.md
+docs/法律文件包.md
+docs/USER_MANUAL.md
+
+# ===== Internal benchmark audit scripts (local-only; depend on private sample dir) =====
+tools/audit_expected.py
+tools/audit_coverage.py
+tools/cut_baseline.py
+
+# ===== History-rewrite scratch directory (do not publish) =====
+.git-rewrite/
 
 # ===== Root private/payment screenshots =====
 csdn_current.png
