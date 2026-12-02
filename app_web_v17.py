@@ -19,6 +19,28 @@ from scanner.version import __version__
 
 TOOL_VERSION = "v" + __version__
 
+
+def _ensure_streams():
+    """打包成无控制台程序后 sys.stdout/stderr 为 None：改写到 logs/app_web.log。
+
+    只在冻结（PyInstaller windowed）时生效；命令行运行时两个流都正常，直接返回。
+    """
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    try:
+        log_dir = os.path.join(PROJECT_ROOT, "logs")
+        os.makedirs(log_dir, exist_ok=True)
+        stream = open(os.path.join(log_dir, "app_web.log"), "a", encoding="utf-8", buffering=1)
+    except Exception:
+        stream = open(os.devnull, "w", encoding="utf-8")
+    if sys.stdout is None:
+        sys.stdout = stream
+    if sys.stderr is None:
+        sys.stderr = stream
+
+
+_ensure_streams()
+
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 # 抑制 androguard 内部 DEBUG/INFO 噪音
 for _ag_logger in ("androguard", "androguard.core", "androguard.core.axml", "androguard.core.resources"):

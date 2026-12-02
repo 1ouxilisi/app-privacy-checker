@@ -236,6 +236,11 @@ build.bat
 ```
 生成 `dist\App隐私合规检测.exe`（GUI）和 `dist\App隐私合规检测-CLI.exe`（命令行）
 
+Web 版用 `App隐私合规检测-v18.spec` 打包，`console=False`：双击不会弹 DOS 窗口，
+标准输出/错误写到程序目录下的 `logs\app_web.log`。客户报"点了没反应"时先看这个文件；
+命令行调试直接 `python app_web_v17.py`，日志照常打在终端。
+
+
 ## 项目结构
 
 ```
