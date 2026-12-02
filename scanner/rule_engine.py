@@ -80,8 +80,9 @@ class RuleEngine:
         "com/bytedance/applog/", "com/appsflyer/", "com/adjust/sdk/",
     )
 
-    # Android 框架系统类前缀（androidx / support 属兼容库，归入第三方库侧，不在此列）
-    SYSTEM_PREFIXES = ("Landroid/", "Lcom/android/")
+    # Android/JDK 框架系统类前缀（androidx / support 属兼容库，归入第三方库侧，不在此列）
+    # javax/net/ssl/ 是平台自带的 TLS 证书校验接口，命中它同样是"调用系统 API"
+    SYSTEM_PREFIXES = ("Landroid/", "Lcom/android/", "Ljavax/net/ssl/")
 
     # 结构性字符串：不可能是合规证据，直接丢弃
     STRUCT_NOISE = (
@@ -135,6 +136,8 @@ class RuleEngine:
         self._app_roots = set()
         self._app_pkg = ""
         self._scope_key = None
+        self._supers = {}
+        self._empty_tms = []
         self._load_rules()
 
     def _load_rules(self):
@@ -199,6 +202,9 @@ class RuleEngine:
         返回: list of detection results
         """
         self._app_pkg, self._app_roots = self._derive_app_scope(scan_data)
+        self._supers = (scan_data or {}).get("class_supers") or {}
+        self._empty_tms = (scan_data or {}).get("empty_trust_managers") or []
+        self._scope_key = id(scan_data)
         results = []
         for rule in self.rules:
             try:
@@ -216,6 +222,8 @@ class RuleEngine:
         if id(scan_data) != self._scope_key:
             self._scope_key = id(scan_data)
             self._app_pkg, self._app_roots = self._derive_app_scope(scan_data)
+            self._supers = (scan_data or {}).get("class_supers") or {}
+            self._empty_tms = (scan_data or {}).get("empty_trust_managers") or []
         rule_id = rule.get("id", "UNKNOWN")
         rule_name = rule.get("name", "未命名规则")
         rule_type = rule.get("type", "")
@@ -352,7 +360,19 @@ class RuleEngine:
                 lib_callers = sorted(set(lib_callers))
                 unknown_callers = sorted(set(unknown_callers))
                 foreign_callers = sorted(set(foreign_callers))
-                if app_callers:
+                tls_related = (rule_id == "NET-003"
+                               or any("javax/net/ssl" in str(i) for i in kept))
+                if tls_related and self._empty_tms:
+                    # 空实现的 TrustManager 是"绕过的实锤"：不管调用方是否混淆，
+                    # 都能指向那个类，并按原风险等级定级。
+                    evidence = "identified"
+                    app_callers = sorted(set(self._empty_tms))
+                    note = ("发现空实现的证书校验（%s）：checkServerTrusted / "
+                            "checkClientTrusted 方法体没有任何校验逻辑（无 invoke、仅返回），"
+                            "属真实的证书校验绕过"
+                            % "、".join(c.strip("L;").replace("/", ".")
+                                       for c in sorted(self._empty_tms)[:2]))
+                elif app_callers:
                     evidence = "strong"
                     note = ""
                     bundles = sorted({b for b in (self._bundled_lib(c) for c in app_callers) if b})
@@ -362,10 +382,17 @@ class RuleEngine:
                                 % "、".join(bundles[:2]))
                 elif unknown_callers:
                     # 混淆后的类名（LK6/h;）无法判断归属：不冒充"应用自有"，
-                    # 也不当作依赖库，一律按"待人工复核"处理，高风险降到中风险。
+                    # 也不当作依赖库。但若继承关系能定性（实现 X509TrustManager、
+                    # WebViewClient 等），就不再是"无法确认"——保留风险等级并写明依据。
                     evidence = "partial"
                     top = ", ".join(c.strip("L;").replace("/", ".") for c in unknown_callers[:3])
-                    if all(self._caller_kind(c) == "sdk" for c in unknown_callers):
+                    identified = self._identified_callers(unknown_callers, rule_id)
+                    if identified and len(identified[0]) == len(unknown_callers):
+                        evidence = "identified"
+                        note = ("调用方为混淆后的类名（%s），但继承关系可判定：%s。"
+                                "类名被压缩不影响行为定性，保留原风险等级"
+                                % (top, identified[1]))
+                    elif all(self._caller_kind(c) == "sdk" for c in unknown_callers):
                         note = ("调用方为应用打包的第三方采集 SDK（%s），需确认是否启用及采集范围"
                                 % top)
                     else:
@@ -542,6 +569,37 @@ class RuleEngine:
             if body.startswith(p) and len(p.rstrip("/")) > len(root):
                 return p.rstrip("/")
         return ""
+
+    # 敏感基类 -> (可判定的性质, 适用规则)：类名被混淆也不影响行为定性
+    ROLE_BASES = (
+        ("Ljavax/net/ssl/", "自定义 TLS 证书校验实现（TrustManager）", ("NET-003",)),
+        ("Landroid/webkit/", "WebView 客户端实现", ("COMP-002",)),
+    )
+
+    def _identified_callers(self, callers, rule_id):
+        """用继承关系给混淆类名定性，返回 (可定性的调用方, 性质描述)。
+
+        R8 把类名压成 K6.h，但继承关系保留：实现 X509TrustManager 的类
+        就是自定义证书校验，不该因为名字被压缩就退成"无法确认"。
+        """
+        if not self._supers:
+            return [], ""
+        hits, roles = [], []
+        for c in callers:
+            parents = self._supers.get(c) or []
+            label = ""
+            for p in parents:
+                for prefix, name, rules in self.ROLE_BASES:
+                    if p.startswith(prefix) and (not rules or rule_id in rules):
+                        label = name
+                        break
+                if label:
+                    break
+            if label:
+                hits.append(c)
+                if label not in roles:
+                    roles.append(label)
+        return hits, "、".join(roles)
 
     def _caller_kind(self, caller):
         """调用方归属：app / lib / sdk / unknown（混淆）/ foreign（第三方命名空间）。"""

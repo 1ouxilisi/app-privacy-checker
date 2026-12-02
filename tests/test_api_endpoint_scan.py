@@ -185,6 +185,14 @@ def test_scan_endpoint_runs_all_checks_and_records():
     assert tester.test_results[ep.url] is result
 
 
+def test_add_endpoint_registers_in_memory():
+    tester = APISecurityTester()
+    ep = _endpoint("https://api.example.com/v1/items")
+    tester.add_endpoint(ep)
+    assert len(tester.endpoints) == 1
+    assert tester.endpoints[0] is ep
+
+
 def test_scan_from_openapi_counts_endpoints_and_fields():
     spec = {
         "servers": [{"url": "https://api.example.com"}],

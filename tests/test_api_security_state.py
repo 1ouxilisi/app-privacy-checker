@@ -72,6 +72,23 @@ def test_ip_default_mode_allows_non_blacklisted():
     assert ipf.is_allowed("8.8.8.8") is True
 
 
+def test_ipfilter_remove_whitelist():
+    ipf = IPFilter()
+    ipf.add_whitelist("1.1.1.1")
+    ipf.remove_whitelist("1.1.1.1")
+    assert "1.1.1.1" not in ipf.get_lists()["whitelist"]
+
+
+def test_ipfilter_get_lists_structure():
+    ipf = IPFilter()
+    ipf.add_whitelist("1.1.1.1")
+    ipf.add_blacklist("2.2.2.2")
+    lists = ipf.get_lists()
+    assert lists["whitelist"] == ["1.1.1.1"]
+    assert lists["blacklist"] == ["2.2.2.2"]
+    assert lists["use_whitelist"] is False
+
+
 # ---------------------------------------------------------------------------
 # APISecurityManager Key 校验与综合判定
 # ---------------------------------------------------------------------------

@@ -134,3 +134,32 @@ def test_baseline_learning_phase_not_anomalous():
     assert summary["learning_phase"] is True
     assert summary["events_recorded"] == 1
     assert summary["behavior_patterns_count"] >= 1
+
+
+def test_add_rule_registers_in_memory():
+    engine = RASPEngine(rules=[])
+    rule = RASPRule(rule_id="ADD-1", name="新规则", hook_point="http_request",
+                    condition="", action="alert", severity="medium",
+                    threshold=2, time_window=30)
+    engine.add_rule(rule)
+    assert len(engine.rules) == 1
+    assert engine.rules[0] is rule
+
+
+def test_remove_rule_filters_by_id():
+    r1 = RASPRule(rule_id="R-1", name="一", hook_point="a", condition="",
+                  action="alert", severity="medium", threshold=1, time_window=10)
+    r2 = RASPRule(rule_id="R-2", name="二", hook_point="b", condition="",
+                  action="alert", severity="medium", threshold=1, time_window=10)
+    engine = RASPEngine(rules=[r1, r2])
+    engine.remove_rule("R-1")
+    assert [r.rule_id for r in engine.rules] == ["R-2"]
+
+
+def test_on_event_callback_invoked_with_result():
+    engine = RASPEngine(rules=[])
+    captured = []
+    engine.on_event(lambda result: captured.append(result))
+    result = engine.process_event("http_request", {"url": "https://x"})
+    assert len(captured) == 1
+    assert captured[0] is result

@@ -52,6 +52,11 @@ _TYPE_REF_OPS = frozenset((0x1c, 0x1f, 0x20, 0x22, 0x23, 0x24, 0x25))
 # 带 field_idx 的指令：iget/iput(0x52-0x5f) 与 sget/sput(0x60-0x6d)
 _FIELD_REF_OPS = frozenset(list(range(0x52, 0x5e)) + list(range(0x60, 0x6e)))
 
+# 敏感基类：继承/实现它们，类名被混淆也能判定性质。
+#   javax/net/ssl/*  -> 自定义证书校验（TrustManager）
+#   android/webkit/* -> WebView 客户端实现（JS 桥、URL 拦截）
+_SENSITIVE_BASES = ("Ljavax/net/ssl/", "Landroid/webkit/")
+
 # Dalvik 指令长度表（单位：16 位 code unit）。
 # 必须按长度跳，不能"不是 invoke 就跳 1 个单元"——否则会把操作数当成 opcode，
 # 读出一批随机 method_idx，凭空造出不存在的调用方。
@@ -231,6 +236,49 @@ class _Dex(object):
             except Exception:
                 continue
 
+    def iter_hierarchy(self):
+        """yield (class_desc, [super_desc, iface_desc...])
+
+        只读 class_def 头部，不碰指令，成本可以忽略。用途是给"混淆类名"
+        补一条可判定的性质：类名被压成 K6.h，但它实现 X509TrustManager，
+        仍然可以确认这是自定义证书校验实现。
+        """
+        buf = self.buf
+        for i in range(self._cls_n):
+            try:
+                (class_idx, _flags, super_idx, ifaces_off, _src,
+                 _anno, _data, _static) = _CLASS_DEF.unpack_from(
+                    buf, self._cls_off + i * 32)
+                cls = self.type_desc(class_idx)
+                parents = []
+                if super_idx:
+                    parents.append(self.type_desc(super_idx))
+                if ifaces_off:
+                    n = struct.unpack_from("<I", buf, ifaces_off)[0]
+                    for j in range(n):
+                        t = struct.unpack_from("<H", buf, ifaces_off + 4 + j * 2)[0]
+                        parents.append(self.type_desc(t))
+            except Exception:
+                continue
+            if parents:
+                yield cls, parents
+
+    def is_trivial_body(self, code_off):
+        """方法体是否"什么都不做"：指令数很少且没有任何 invoke。
+
+        典型形态是 `public void checkServerTrusted(...) { }`——TLS 校验被放空，
+        这是真正的证书校验绕过，而不是"调用了证书校验 API"。
+        有 invoke 的方法即使很短（例如直接抛异常）也不按空实现算。
+        """
+        buf = self.buf
+        insns_size = struct.unpack_from("<I", buf, code_off + 12)[0]
+        if insns_size > 8:
+            return False
+        for kind, _val in self.instructions(code_off):
+            if kind == "i":
+                return False
+        return True
+
     def instructions(self, code_off, match_ids=None, type_hits=None, field_hits=None):
         """遍历一个 code_item 的指令，产出 ("i"|"t"|"f", 下标)。
 
@@ -373,22 +421,61 @@ def build_call_site_index(apk_path, api_filter=None, class_filter=None,
     api_filter  : 已编译正则；只有命中它的被调用方法才保留（控内存）
     class_filter: 类描述符前缀序列，如 ("Landroid/provider/ContactsContract",)；
                   命中前缀的类型/字段引用会记入 ref_sites
-    返回 dict：{"call_sites": {...}, "ref_sites": {...}, "stats": {...}}
+    返回 dict：{"call_sites": {...}, "ref_sites": {...}, "class_supers": {...},
+                "stats": {...}}
+    class_supers 只收"父类/接口是敏感基类"的类（TLS 证书校验、WebView 客户端），
+    用于给混淆类名补一条可判定的性质，条数很少，不占内存。
     """
     call_sites = {}
     ref_sites = {}
+    class_supers = {}
+    empty_trust_managers = []
     class_filter = tuple(class_filter or ())
     if api_patterns:
         api_filter = _ApiMatcher(api_patterns)
     stats = {"dex_files": 0, "classes": 0, "methods": 0, "invokes": 0,
-             "refs": 0, "kept_targets": 0, "kept_ref_classes": 0, "truncated": False}
+             "refs": 0, "kept_targets": 0, "kept_ref_classes": 0,
+             "kept_supers": 0, "empty_trust_managers": 0, "truncated": False}
     for _name, blob in _iter_dex(apk_path):
         try:
             dex = _Dex(blob)
         except Exception:
             continue
         stats["dex_files"] += 1
+        trust_classes = set()
+        try:
+            for cls, parents in dex.iter_hierarchy():
+                stats["classes"] += 1
+                if not any(p.startswith(_SENSITIVE_BASES) for p in parents):
+                    continue
+                if cls not in class_supers and len(class_supers) < max_targets:
+                    class_supers[cls] = parents
+                if any(p.startswith("Ljavax/net/ssl/X509") for p in parents):
+                    trust_classes.add(cls)
+        except Exception:
+            pass
         method_list = list(dex.iter_methods())
+        # 空实现的证书校验：实现了 X509TrustManager，但方法体里没有任何 invoke、
+        # 只有一两条指令——这就是真的"绕过校验"，不是"用了校验"。
+        # 注意 R8 会连方法名一起改（checkServerTrusted -> k），所以不能按名字挑：
+        # 只要这个类除构造器外的方法全是空实现，就认定为"校验被放空"。
+        tm_methods = {}
+        for cls, method_idx, code_off in method_list:
+            if cls not in trust_classes or not code_off:
+                continue
+            ref = dex.method_ref(method_idx) or ""
+            name = ref.split("->", 1)[-1]
+            if name == "<init>":
+                continue
+            tm_methods.setdefault(cls, []).append(code_off)
+        for cls, bodies in tm_methods.items():
+            if cls in empty_trust_managers:
+                continue
+            try:
+                if bodies and all(dex.is_trivial_body(o) for o in bodies):
+                    empty_trust_managers.append(cls)
+            except Exception:
+                continue
         # 每个 DEX 一个"目标是否命中规则"的缓存：同一目标只跑一次匹配
         verdict = {}
 
@@ -441,4 +528,9 @@ def build_call_site_index(apk_path, api_filter=None, class_filter=None,
                         bucket.append(cls)
     stats["kept_targets"] = len(call_sites)
     stats["kept_ref_classes"] = len(ref_sites)
-    return {"call_sites": call_sites, "ref_sites": ref_sites, "stats": stats}
+    stats["kept_supers"] = len(class_supers)
+    stats["empty_trust_managers"] = len(empty_trust_managers)
+    return {"call_sites": call_sites, "ref_sites": ref_sites,
+            "class_supers": class_supers,
+            "empty_trust_managers": empty_trust_managers[:20],
+            "stats": stats}

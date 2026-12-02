@@ -111,3 +111,50 @@ def test_analyze_text_low_score_grade_f():
     analyzer = PrivacyPolicyAnalyzer()
     result = analyzer.analyze_text("简短内容")
     assert result["grade"] == "F"
+
+
+# ---------------------------------------------------------------------------
+# HTMLTextExtractor 跳过区与块级换行分支
+# ---------------------------------------------------------------------------
+
+def test_extractor_skips_nav_header_footer():
+    ext = HTMLTextExtractor()
+    ext.feed("<nav>nav secret</nav><header>header x</header>"
+             "<footer>footer y</footer><p>main content</p>")
+    text = ext.get_text()
+    assert "nav secret" not in text
+    assert "header x" not in text
+    assert "footer y" not in text
+    assert "main content" in text
+
+
+def test_extractor_block_tag_inserts_newline():
+    ext = HTMLTextExtractor()
+    ext.feed("<p>line one</p><p>line two</p>")
+    text = ext.get_text()
+    assert "\n" in text
+    assert "line one" in text
+    assert "line two" in text
+
+
+# ---------------------------------------------------------------------------
+# analyze_text 中等等级档与高风险扣分
+# ---------------------------------------------------------------------------
+
+def test_analyze_text_mid_grade():
+    analyzer = PrivacyPolicyAnalyzer()
+    keywords = "收集 使用 存储 共享 权利 未成年 更新 联系 "
+    text = keywords * 200
+    result = analyzer.analyze_text(text)
+    assert result["grade"] in ("C", "D")
+    assert 60 <= result["score"] < 80
+
+
+def test_high_risk_phrase_penalizes_score():
+    analyzer = PrivacyPolicyAnalyzer()
+    base = "收集 使用 存储 共享 权利 未成年 更新 联系 " * 100
+    clean = analyzer.analyze_text(base)
+    risky = analyzer.analyze_text(base + "视为同意 无需通知")
+    # 两条高风险表述各扣 3 分
+    assert risky["score"] == clean["score"] - 6
+    assert len(risky["high_risk_phrases"]) == 2

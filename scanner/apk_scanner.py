@@ -40,6 +40,8 @@ class APKScanner:
         self.parse_notes = []        # 中断原因，进报告供人工判断
         self.call_sites = None       # 被调用系统 API -> 调用方类（见 call_sites.py）
         self.ref_sites = None        # 被引用的类型/字段所属类 -> 调用方类
+        self.class_supers = None     # 混淆类 -> 敏感基类（TLS/WebView），用于判性质
+        self.empty_trust_managers = None  # 空实现的证书校验（checkServerTrusted 全空）
         self.call_site_stats = None
         self._parse()
 
@@ -103,6 +105,8 @@ class APKScanner:
                                         api_patterns=api_patterns)
             self.call_sites = res.get("call_sites") or {}
             self.ref_sites = res.get("ref_sites") or {}
+            self.class_supers = res.get("class_supers") or {}
+            self.empty_trust_managers = res.get("empty_trust_managers") or []
             self.call_site_stats = res.get("stats") or {}
         except Exception as e:
             self.parse_notes.append("调用点索引失败，按旧口径判定: %s" % e)
@@ -307,6 +311,8 @@ class APKScanner:
             "all_methods": self.all_methods,
             "call_sites": self.call_sites or {},
             "ref_sites": self.ref_sites or {},
+            "class_supers": self.class_supers or {},
+            "empty_trust_managers": self.empty_trust_managers or [],
             "call_site_stats": self.call_site_stats or {},
             "privacy_policy_files": self.check_privacy_policy(),
             "native_libs": self.check_native_libs(),

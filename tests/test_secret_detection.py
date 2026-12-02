@@ -160,3 +160,27 @@ def test_secret_recommendations_empty_fallback():
     recs = detector._generate_recommendations()
     assert len(recs) == 1
     assert "未检测到硬编码敏感信息" in recs[0]
+
+
+# ---------------------------------------------------------------------------
+# HardcodedSecretDetector.scan_code 代码字符串扫描（纯内存）
+# ---------------------------------------------------------------------------
+
+def test_scan_code_detects_hardcoded_key():
+    detector = HardcodedSecretDetector()
+    code = 'api_key = "sk-abcdef1234567890abcdef"'
+    findings = detector.scan_code(code, "demo.py")
+    assert findings
+    top = findings[0]
+    for key in ("type", "name", "severity", "file", "line", "code",
+                "matched_value", "value_length", "entropy"):
+        assert key in top
+    assert top["file"] == "demo.py"
+    assert top["line"] == 1
+
+
+def test_scan_code_clean_code_returns_no_findings():
+    detector = HardcodedSecretDetector()
+    code = "def hello(name):\n    return f\"hi {name}\""
+    findings = detector.scan_code(code, "clean.py")
+    assert findings == []

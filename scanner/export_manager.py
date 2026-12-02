@@ -287,6 +287,12 @@ class ExportManager:
             sites = [str(c).strip("L;").replace("/", ".") for c in (r.get("call_sites") or [])[:2]]
             if not sites and r.get("library_call_sites"):
                 sites = ["仅依赖库：" + str(r["library_call_sites"][0]).strip("L;").replace("/", ".")]
+            note = str(r.get("evidence_note") or "")
+            if note and not sites:
+                # 没有自有调用点时，把"为什么这么定级"直接写进这一格，避免客户只看到结论
+                sites = [note]
+            elif note and r.get("evidence") == "identified":
+                sites = sites + [note]
             lines.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
                 cell(r.get("id")), cell(r.get("name")), cell(r.get("type")),
                 cell(r.get("risk_level_cn")), r.get("match_count", 0), cell(ev),

@@ -180,6 +180,25 @@ def test_risk_summary_counts():
     assert summary["中风险_过度声明"] == 0
 
 
+def test_consistency_report_text_renders_sections_and_evidence():
+    checker = ConsistencyChecker()
+    checker.set_policy_text("我们收集您的位置信息。")
+    checker.set_code_data(permissions=["ACCESS_FINE_LOCATION"], classes=["LocationManager"])
+    results = checker.check_consistency()
+    text = checker.generate_report_text(results)
+    assert "一致性检测报告" in text
+    assert "一致性评分" in text
+    assert "位置信息" in text
+
+    # 存在未声明收集项时，文本列出高风险段与证据行
+    checker2 = ConsistencyChecker()
+    checker2.set_policy_text("本应用尊重用户隐私。")
+    checker2.set_code_data(permissions=["READ_SMS"])
+    results2 = checker2.check_consistency()
+    text2 = checker2.generate_report_text(results2)
+    assert "高风险" in text2
+
+
 # ---------------------------------------------------------------------------
 # ResultComparator 版本差异对比
 # ---------------------------------------------------------------------------

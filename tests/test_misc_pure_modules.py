@@ -191,6 +191,26 @@ def test_check_batch_split(tmp_path):
     assert hit in results and results[hit]["summary"] == {"total": 1}
 
 
+def test_cache_info_miss_returns_none(tmp_path):
+    cache = ScanCache(str(tmp_path / "cache.json"))
+    fp = _make_sample(tmp_path, "info-miss.bin")
+    assert cache.get_cache_info(fp) is None
+
+
+def test_cache_info_hit_returns_metadata_without_result(tmp_path):
+    cache = ScanCache(str(tmp_path / "cache.json"))
+    fp = _make_sample(tmp_path, "info-hit.bin")
+    cache.set_cache(fp, {"issues": [1, 2]}, summary={"total": 2}, rules_sig="s")
+    info = cache.get_cache_info(fp)
+    assert info is not None
+    assert info["file_hash"] == ScanCache.calculate_file_hash(fp)
+    assert info["file_path"] == fp
+    assert info["file_size"] == len(b"hello privacy")
+    assert info["result_summary"] == {"total": 2}
+    # 元数据不含扫描结果本体
+    assert "issues" not in info
+
+
 # ---------------------------------------------------------------------------
 # CompareReportGenerator 矩阵渲染（产物写到 tmp_path）
 # ---------------------------------------------------------------------------

@@ -246,3 +246,77 @@ def test_bundled_lib_inside_app_namespace_is_flagged(engine):
     assert res["risk_level"] == "high"
     assert res["call_sites"] == ["Lcom/owncloud/android/lib/common/network/AdvancedX509TrustManager;"]
     assert "打包的库" in (res.get("evidence_note") or "")
+
+
+# ---- 混淆类按继承关系定性 ----------------------------------------------
+
+NET_RULE = {
+    "id": "NET-003",
+    "name": "检测到 SSL 校验绕过",
+    "type": "api",
+    "risk": "high",
+    "description": "test",
+    "legal_basis": "test",
+    "suggestion": "test",
+    "patterns": ["Ljavax/net/ssl/X509TrustManager;->checkServerTrusted"],
+}
+
+NET_API = "Ljavax/net/ssl/X509TrustManager;->checkServerTrusted"
+
+
+def _scan_obf(callers, supers=None):
+    data = _scan_pkg("com.acme.shop", {NET_API: set(callers)})
+    data["class_supers"] = supers or {}
+    return data
+
+
+@pytest.mark.unit
+def test_obfuscated_trust_manager_keeps_high(engine):
+    """R8 把类名压成 K6.h，但它实现 X509TrustManager——性质可判定，不该退回"无法确认"。"""
+    data = _scan_obf({"LK6/h;"}, {"LK6/h;": ["Ljava/lang/Object;", "Ljavax/net/ssl/X509TrustManager;"]})
+    res = engine._match_rule(NET_RULE, data)
+    assert res["risk_level"] == "high"
+    assert res["evidence"] == "identified"
+    assert "TrustManager" in (res.get("evidence_note") or "")
+
+
+@pytest.mark.unit
+def test_obfuscated_without_hierarchy_stays_partial(engine):
+    """没有继承关系可依据时，仍然按待确认处理（高风险降到中风险）。"""
+    data = _scan_obf({"LK6/h;"})
+    res = engine._match_rule(NET_RULE, data)
+    assert res["risk_level"] == "medium"
+    assert res["evidence"] == "partial"
+
+
+@pytest.mark.unit
+def test_hierarchy_only_applies_to_matching_rule(engine):
+    """继承关系只用来支撑对应规则，不能拿 WebView 的继承去给证书校验定级。"""
+    data = _scan_obf({"Lz/a;"}, {"Lz/a;": ["Landroid/webkit/WebViewClient;"]})
+    res = engine._match_rule(NET_RULE, data)
+    assert res["evidence"] == "partial"
+    assert res["risk_level"] == "medium"
+
+
+@pytest.mark.unit
+def test_empty_trust_manager_is_hard_evidence(engine):
+    """空实现的 TrustManager（feeder 的 trustAllCerts）是绕过的实锤：
+    即便调用方是混淆类，也要判高风险并指向那个类。"""
+    data = _scan_obf({"Lda;"}, {})
+    data["empty_trust_managers"] = ["Lcom/acme/trustAll$trustManager$1;"]
+    res = engine._match_rule(NET_RULE, data)
+    assert res["risk_level"] == "high"
+    assert res["evidence"] == "identified"
+    assert res["call_sites"] == ["Lcom/acme/trustAll$trustManager$1;"]
+    assert "空实现" in (res.get("evidence_note") or "")
+
+
+@pytest.mark.unit
+def test_empty_trust_manager_only_affects_tls_rules(engine):
+    """有空的 TrustManager 不等于其他规则也能判高：剪贴板规则不受影响。"""
+    other = dict(RULE)  # BEH-TEST，telephony
+    data = _scan_pkg("com.acme.shop", {API: {"Lda;"}})
+    data["empty_trust_managers"] = ["Lcom/acme/trustAll$trustManager$1;"]
+    res = engine._match_rule(other, data)
+    assert res["risk_level"] == "medium"
+    assert res["evidence"] == "partial"

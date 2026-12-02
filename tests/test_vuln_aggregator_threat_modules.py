@@ -12,6 +12,7 @@
 这些方法只对传入的内存结构做映射、加权与分档，可在无样本、无 DB、无网络环境下
 直接隔离断言；简化桩方法（恒真/恒 unknown）不纳入本批，避免为桩逻辑背书。
 """
+import json
 import uuid as uuid_lib
 
 import pytest
@@ -188,6 +189,25 @@ def test_sbom_build_dependencies_links_root_to_components():
     }]
 
 
+def test_sbom_generate_from_packages_structure_and_dedup():
+    gen = SBOMGenerator()
+    packages = [
+        "com.alibaba.fastjson.JSON",
+        "com.alibaba.fastjson.JSON",  # 重复组件去重
+        "com.umeng.analytics.MobclickAgent",
+        "com.example.myapp.Main",     # 未知组件不计入
+    ]
+    sbom = gen.generate_from_packages(packages, platform="android")
+    assert sbom["bomFormat"] == "CycloneDX"
+    assert sbom["specVersion"] == "1.4"
+    assert sbom["version"] == 1
+    assert sbom["metadata"]["platform"] == "android"
+    names = [c["name"] for c in sbom["components"]]
+    assert len(names) == len(set(names))  # 无重复组件
+    assert "Fastjson" in names
+    assert any(d["ref"] == "root" for d in sbom["dependencies"])
+
+
 # ---------------------------------------------------------------------------
 # security_aggregator
 # ---------------------------------------------------------------------------
@@ -220,6 +240,54 @@ def test_aggregator_count_by_severity_default_info():
     ]
     counts = SecurityAggregator._count_by_severity(findings)
     assert counts == {"critical": 1, "high": 2, "info": 1}
+
+
+def test_aggregator_dimension_config_lists_all_dimensions():
+    agg = SecurityAggregator()
+    cfg = agg.get_dimension_config()
+    assert len(cfg) == len(agg.dimensions)
+    for info in cfg.values():
+        assert set(info) == {"name", "weight", "enabled"}
+
+
+def test_aggregator_configure_dimension_updates_flags_and_ignores_unknown():
+    agg = SecurityAggregator()
+    key = next(iter(agg.dimensions))
+    agg.configure_dimension(key, enabled=False, weight=5)
+    assert agg.dimensions[key]["enabled"] is False
+    assert agg.dimensions[key]["weight"] == 5
+    # 未知维度键静默忽略，不抛异常
+    agg.configure_dimension("no_such_dim", enabled=True)
+
+
+def test_aggregator_trend_insufficient_data():
+    agg = SecurityAggregator()
+    out = agg.get_trend_analysis()
+    assert out["trend"] == "insufficient_data"
+    assert "至少2次" in out["message"]
+
+
+def test_aggregator_trend_improving():
+    agg = SecurityAggregator()
+    agg.scan_history = [{"score": 70}, {"score": 90}]
+    out = agg.get_trend_analysis()
+    assert out["trend"] == "improving"
+    assert out["score_change"] == 20.0
+
+
+def test_aggregator_trend_declining():
+    agg = SecurityAggregator()
+    agg.scan_history = [{"score": 90}, {"score": 60}]
+    out = agg.get_trend_analysis()
+    assert out["trend"] == "declining"
+    assert out["score_change"] == -30.0
+
+
+def test_aggregator_trend_stable():
+    agg = SecurityAggregator()
+    agg.scan_history = [{"score": 75}, {"score": 77}]
+    out = agg.get_trend_analysis()
+    assert out["trend"] == "stable"
 
 
 # ---------------------------------------------------------------------------
@@ -260,3 +328,52 @@ def test_threat_recommendations_unknown_level_fallback_safe():
     recs = ThreatIntelAnalyzer._generate_recommendations({})
     assert len(recs) == 1
     assert "安全" in recs[0]
+
+
+# ---------------------------------------------------------------------------
+# VulnerabilityDatabase（临时 sqlite 库隔离真实 data/vulnerabilities.db）
+# ---------------------------------------------------------------------------
+
+def test_db_search_by_component_returns_fields(tmp_path):
+    db = VulnerabilityDatabase(str(tmp_path / "vuln.db"))
+    rows = db.search_by_component("okhttp")
+    assert rows
+    row = rows[0]
+    for key in ("cve_id", "title", "description", "severity", "cvss_score",
+                "affected_component", "affected_versions", "fixed_version",
+                "published_date"):
+        assert key in row
+    assert all("okhttp" in r["affected_component"].lower() for r in rows)
+
+
+def test_db_search_by_cve_hit_and_miss(tmp_path):
+    db = VulnerabilityDatabase(str(tmp_path / "vuln.db"))
+    hit = db.search_by_cve("CVE-2021-44228")
+    assert hit is not None
+    assert hit["cve_id"] == "CVE-2021-44228"
+    assert hit["source"] == "builtin"
+    assert "references" in hit
+    assert db.search_by_cve("CVE-9999-0000") is None
+
+
+def test_db_get_stats_totals_by_severity(tmp_path):
+    db = VulnerabilityDatabase(str(tmp_path / "vuln.db"))
+    stats = db.get_stats()
+    assert stats["total"] > 0
+    assert isinstance(stats["by_severity"], dict)
+    assert sum(stats["by_severity"].values()) == stats["total"]
+
+
+def test_export_spdx_writes_document_with_packages(tmp_path):
+    gen = SBOMGenerator()
+    sbom = gen.generate_from_packages(["com.squareup.okhttp"])
+    out = tmp_path / "sbom.spdx.json"
+    returned = gen.export_spdx(sbom, str(out))
+    assert returned == str(out)
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["spdxVersion"] == "SPDX-2.3"
+    assert data["dataLicense"] == "CC0-1.0"
+    assert len(data["packages"]) == len(sbom["components"])
+    pkg = data["packages"][0]
+    assert pkg["name"] == "OkHttp"
+    assert "SPDXID" in pkg and "versionInfo" in pkg

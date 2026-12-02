@@ -254,3 +254,16 @@ def test_strategy_configs_return_sub_dicts(tmp_path):
     fp = cfg.get_fp_config()
     assert isinstance(analysis, dict) and "max_issues_for_llm" in analysis
     assert isinstance(fp, dict) and "auto_filter" in fp
+
+
+def test_llm_config_dict_reflects_state(tmp_path):
+    cfg = _cfg(tmp_path)
+    llm = cfg.get_llm_config()
+    for key in ("enabled", "provider", "api_key", "model", "api_base",
+                "max_tokens", "temperature", "timeout"):
+        assert key in llm
+    assert llm["enabled"] is False
+    assert llm["provider"] == "doubao"
+    cfg.set("llm_enabled", True)
+    cfg.set("llm_api_key", "sk-abcdef123456")
+    assert cfg.get_llm_config()["enabled"] is True

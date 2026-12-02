@@ -259,6 +259,10 @@ class ReportGenerator:
             if r.get("library_call_sites"):
                 self.add_paragraph(f"另有依赖库调用：{', '.join(c.strip('L;') for c in r.get('library_call_sites', [])[:3])}")
 
+            if r.get("evidence_note"):
+                # 定级依据必须随结论一起给客户，否则"为什么降级/为什么仍判高风险"无从复核
+                self.add_paragraph(f"证据说明：{r.get('evidence_note')}")
+
             if r.get("suggestion"):
                 self.add_paragraph(f"整改建议：{r.get('suggestion','')}", color=RGBColor(0x27, 0xAE, 0x60))
 
