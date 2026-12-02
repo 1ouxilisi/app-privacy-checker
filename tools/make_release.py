@@ -164,17 +164,18 @@ def read_version() -> str:
 
 def tracked_files() -> list[str] | None:
     """用 git 的已跟踪清单作为底稿：包里只会有版本库里真有的文件。"""
-    try:
-        import subprocess
+    import subprocess
 
-        out = subprocess.run(
-            ["git", "ls-files", "-z"], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
-        )
-        if out.returncode != 0:
-            return None
-        return [x for x in out.stdout.decode("utf-8").split("\0") if x]
-    except Exception:
-        return None
+    for exe in ("git", r"C:\Program Files\Git\cmd\git.exe", "git.exe"):
+        try:
+            out = subprocess.run(
+                [exe, "ls-files", "-z"], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+            )
+        except Exception:
+            continue
+        if out.returncode == 0 and out.stdout:
+            return [x for x in out.stdout.decode("utf-8").split("\0") if x]
+    return None
 
 
 def collect() -> list[Path]:
