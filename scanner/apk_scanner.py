@@ -234,6 +234,34 @@ class APKScanner:
             pass
         return native_libs
 
+    def get_packer_info(self):
+        """加固（壳）识别：决定这次静态结论是否完整
+
+        加固包的真实 DEX 是加密的，规则扫到的只有壳。这里不做脱壳，
+        只把"结论不完整"这件事变成报告里的一等公民，避免出一个假干净的结论。
+        """
+        cached = getattr(self, "_packer_info", None)
+        if cached is not None:
+            return cached
+
+        app_class = None
+        try:
+            app_class = self.apk.get_attribute_value("application", "name")
+        except Exception:
+            app_class = None
+
+        try:
+            from scanner.packer_detector import analyze
+            info = analyze(self.apk_path, classes=self.all_classes, app_class=app_class)
+        except Exception as e:
+            info = {
+                "detected": False, "packer": "", "confidence": "unknown", "score": 0,
+                "evidence": [], "static_complete": None,
+                "note": "加固识别失败（%s），本次未评估代码完整度" % e, "metrics": {},
+            }
+        self._packer_info = info
+        return info
+
     def get_full_report_data(self):
         """获取完整的扫描数据，供规则引擎使用"""
         return {
@@ -248,6 +276,7 @@ class APKScanner:
             "all_methods": self.all_methods,
             "privacy_policy_files": self.check_privacy_policy(),
             "native_libs": self.check_native_libs(),
+            "packer": self.get_packer_info(),
             "scan_mode": self.scan_mode,
             "fast_index": getattr(self, "fast_stats", None),
             "parse_diagnostics": {

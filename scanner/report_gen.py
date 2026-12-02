@@ -179,6 +179,12 @@ class ReportGenerator:
             ["Receiver 数", str(len(scan_data.get("receivers", [])))],
             ["Provider 数", str(len(scan_data.get("providers", [])))],
         ]
+        _pk = scan_data.get("packer") or {}
+        if _pk:
+            info_rows.append(["代码完整度",
+                              "完整（未发现加固特征）" if _pk.get("static_complete")
+                              else ("未评估" if _pk.get("static_complete") is None
+                                    else "受限 —— 检测到%s" % (_pk.get("packer") or "未知壳/动态加载"))])
         self.add_table(["项目", "内容"], info_rows)
         self.doc.add_paragraph()
 
@@ -195,6 +201,8 @@ class ReportGenerator:
         self.doc.add_paragraph()
 
         # 总体评价
+        _pk = scan_data.get("packer") or {}
+        _limited = _pk.get("static_complete") is False
         high_count = summary.get("high", 0)
         medium_count = summary.get("medium", 0)
         if high_count > 0:
@@ -203,10 +211,18 @@ class ReportGenerator:
         elif medium_count > 0:
             verdict = "本次检测发现中风险问题，应用存在一定的隐私合规风险，建议限期整改。"
             verdict_color = self.RISK_COLORS["medium"]
+        elif _limited:
+            verdict = ("本次检测未发现高风险和中风险问题，但该包已加固，静态扫描只覆盖壳层，"
+                       "不能据此判定合规状况良好。需要完整结论请配合脱壳或运行时抓包。")
+            verdict_color = self.RISK_COLORS["medium"]
         else:
             verdict = "本次检测未发现高风险和中风险问题，应用隐私合规状况良好。"
             verdict_color = RGBColor(0x27, 0xAE, 0x60)
         self.add_paragraph(f"总体评价：{verdict}", bold=True, color=verdict_color)
+        if _limited:
+            self.add_paragraph(
+                "加固依据：" + "；".join(str(x) for x in (_pk.get("evidence") or [])[:4]),
+                color=RGBColor(0x7A, 0x2E, 0x0E))
         self.doc.add_paragraph()
 
         # 三、详细检测结果

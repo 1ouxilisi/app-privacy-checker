@@ -43,6 +43,28 @@ class HTMLReportGenerator:
             verdict = "未发现高风险和中风险问题，合规状况良好"
             verdict_class = "verdict-good"
 
+        # 加固包：静态结论不完整时，先降级结论，再展示命中
+        _pk = scan_data.get("packer") or {}
+        _limited = _pk.get("static_complete") is False
+        if _limited and high == 0 and medium == 0:
+            verdict = "未发现高风险和中风险问题，但该包已加固，静态结论不完整，不能据此判定合规状况良好"
+            verdict_class = "verdict-medium"
+        packer_banner = ""
+        if _limited:
+            _ev = "；".join(str(x) for x in (_pk.get("evidence") or [])[:3])
+            packer_banner = (
+                '<div class="card" style="border-left:4px solid #d9731a;background:#fff8f2">'
+                '<h2 style="border-bottom-color:#d9731a">结论受限：检测到加固</h2>'
+                '<p style="color:#7a2e0e;font-size:14px;line-height:1.7">'
+                '该安装包已加固（<b>%s</b>，置信度 %s）。业务代码可能在运行时才解密，'
+                '本次静态扫描覆盖的是壳层与未被加密的部分，<b>不能依据“未命中”判断应用未收集某类信息</b>。'
+                '需要完整结论请配合脱壳或运行时抓包。</p>'
+                '%s</div>' % (
+                    _pk.get("packer") or "未知壳/动态加载",
+                    {"high": "高", "medium": "中", "low": "低"}.get(_pk.get("confidence"), "-"),
+                    ('<p style="color:#8a6a55;font-size:13px;margin-top:8px">依据：%s</p>' % _ev) if _ev else "")
+            )
+
         html = f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -262,6 +284,9 @@ body {{
         <div class="meta-item">检测时间：<span>{datetime.now().strftime('%Y-%m-%d %H:%M')}</span></div>
     </div>
 </div>
+
+<!-- 加固提示 -->
+{packer_banner}
 
 <!-- 检测结果汇总 -->
 <div class="card">

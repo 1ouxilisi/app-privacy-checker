@@ -8,6 +8,20 @@ import csv
 from datetime import datetime
 
 from scanner.version import __version__ as TOOL_VERSION
+from scanner.packer_detector import report_rows as _packer_rows
+
+_CONF_CN = {"high": "高", "medium": "中", "low": "低", "unknown": "未评估"}
+
+
+def _packer(scan_data):
+    """加固识别结果（老缓存里没有这个键时返回空 dict，报告按"未评估"处理）"""
+    return (scan_data or {}).get("packer") or {}
+
+
+def _packer_limited(scan_data):
+    """静态结论是否受限：True / False / None（未评估）"""
+    pk = _packer(scan_data)
+    return pk.get("static_complete") if pk else None
 
 _RULES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rules")
 
@@ -42,6 +56,17 @@ class ExportManager:
             "scan_mode": scan_data.get("scan_mode") or "standard",
             "fast_index": scan_data.get("fast_index"),
             "parse_diagnostics": scan_data.get("parse_diagnostics") or {},
+            "packer": {
+                "detected": bool(_packer(scan_data).get("detected")),
+                "name": _packer(scan_data).get("packer", ""),
+                "vendor": _packer(scan_data).get("vendor", ""),
+                "confidence": _packer(scan_data).get("confidence", ""),
+                "score": _packer(scan_data).get("score", 0),
+                "evidence": _packer(scan_data).get("evidence", []),
+                "static_complete": _packer_limited(scan_data),
+                "note": _packer(scan_data).get("note", ""),
+                "metrics": _packer(scan_data).get("metrics", {}),
+            },
             "results": [],
         }
         for r in results:
@@ -118,6 +143,12 @@ class ExportManager:
             ["包名/Bundle ID", basic.get("package_name", basic.get("bundle_id", ""))],
             ["版本", basic.get("version_name", basic.get("version", ""))],
             ["检测时间", datetime.now().strftime("%Y-%m-%d %H:%M:%S")],
+        ]
+        # 加固识别：静态结论是否完整，必须在汇总页第一屏就能看到
+        info_rows.extend([list(r) for r in _packer_rows(_packer(scan_data))])
+        if _packer(scan_data).get("detected"):
+            info_rows.append(["加固特征", "；".join(_packer(scan_data).get("evidence", [])[:3])])
+        info_rows.extend([
             ["", ""],
             ["风险等级", "数量"],
             ["高风险", summary.get("high", 0)],
@@ -125,7 +156,7 @@ class ExportManager:
             ["低风险", summary.get("low", 0)],
             ["提示", summary.get("info", 0)],
             ["合计", summary.get("total", 0)],
-        ]
+        ])
         for i, row in enumerate(info_rows, start=3):
             ws1.cell(row=i, column=1, value=row[0])
             ws1.cell(row=i, column=2, value=row[1])
@@ -219,7 +250,19 @@ class ExportManager:
         lines.append("| 工具版本 | v%s |" % TOOL_VERSION)
         lines.append("| 规则条数 | %s |" % _rule_total())
         lines.append("| 扫描模式 | %s |" % (scan_data.get("scan_mode") or "standard"))
+        for k, v in _packer_rows(_packer(scan_data)):
+            lines.append("| %s | %s |" % (k, v))
         lines.append("")
+        if _packer_limited(scan_data) is False:
+            lines.append("> **结论受限**：%s" % (_packer(scan_data).get("note") or ""))
+            for e in _packer(scan_data).get("evidence", [])[:4]:
+                lines.append(">")
+                lines.append("> - %s" % e)
+            lines.append("")
+        elif _packer(scan_data).get("coverage_gaps"):
+            lines.append("> 未纳入扫描的代码容器：%s" % "；".join(
+                str(x) for x in _packer(scan_data)["coverage_gaps"][:3]))
+            lines.append("")
         lines.append("## 一、风险汇总")
         lines.append("")
         lines.append("| 高风险 | 中风险 | 低风险 | 提示 | 合计 |")
@@ -296,6 +339,31 @@ class ExportManager:
             scan_data.get("scan_mode") or "standard"), body))
         story.append(Spacer(1, 10))
 
+        # 加固包：结论必须先降级，再谈命中。放在第一屏，不与汇总数字并列。
+        if _packer_limited(scan_data) is False:
+            pk = _packer(scan_data)
+            warn_style = ParagraphStyle("warn", parent=body, fontSize=8.6, leading=13.5,
+                                        textColor=colors.HexColor("#7A2E0E"))
+            head = ("<b>结论受限：该安装包已加固（%s，置信度 %s）</b>"
+                    "——业务代码可能在运行时才解密，本次静态扫描覆盖的是壳层与未被加密的部分。"
+                    % (pk.get("packer") or "未知壳/动态加载",
+                       _CONF_CN.get(pk.get("confidence"), "-")))
+            ev = "；".join([str(x) for x in (pk.get("evidence") or [])[:3]])
+            body_txt = head + ("<br/>依据：%s" % ev if ev else "")
+            body_txt += ("<br/>含义：不能依据本报告的“未命中”判断该应用未收集某类信息；"
+                         "需要完整结论请配合脱壳或运行时抓包。")
+            box = Table([[Paragraph(body_txt, warn_style)]], colWidths=[174 * mm])
+            box.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FFF3E9")),
+                ("BOX", (0, 0), (-1, -1), 0.8, colors.HexColor("#D9731A")),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, -1), 7),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+            ]))
+            story.append(box)
+            story.append(Spacer(1, 10))
+
         story.append(Paragraph("一、风险汇总", h2))
         sum_rows = [["高风险", "中风险", "低风险", "提示", "合计"],
                     [str(summary.get("high", 0)), str(summary.get("medium", 0)),
@@ -323,9 +391,12 @@ class ExportManager:
             ["解析模式", "fast-large（快速索引，不解析字节码）" if is_fast
              else "standard（androguard 全量解析）"],
             ["规则条数", str(scan_data.get("rule_count") or _rule_total())],
+        ]
+        scope.extend([[k, v] for k, v in _packer_rows(_packer(scan_data))])
+        scope.extend([
             ["DEX 文件数", str(diag.get("dex_files", fx.get("dex_files", "-")))],
             ["解析类数", str(diag.get("classes", fx.get("classes", "-")))],
-        ]
+        ])
         if is_fast and fx.get("method_table"):
             scope.append(["方法表总条数（method_ids）", str(fx.get("method_table"))])
             scope.append(["参与匹配的方法数（规则预筛后）", str(fx.get("methods_kept", "-"))])
@@ -350,6 +421,14 @@ class ExportManager:
         ]))
         story.append(st)
         story.append(Spacer(1, 6))
+        _gaps = _packer(scan_data).get("coverage_gaps") or []
+        if _gaps:
+            story.append(Paragraph(
+                "未纳入扫描的代码容器：%s。这些容器由应用在运行时自行加载，"
+                "DEX 静态扫描覆盖不到；如需结论完整，可单独提交该容器或做运行时采集。"
+                % "；".join(str(x) for x in _gaps[:3]).replace("&", "&amp;").replace("<", "&lt;"),
+                small))
+            story.append(Spacer(1, 4))
         if is_fast:
             story.append(Paragraph(
                 "方法为何远少于方法表：fast-large 不解析字节码，先用全部 api / code 规则（含"
