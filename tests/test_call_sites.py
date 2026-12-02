@@ -155,3 +155,94 @@ def test_json_export_contains_call_sites(tmp_path):
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["results"][0]["call_sites"] == ["Lcom/example/app/DeviceInfo;"]
     assert data["results"][0]["library_call_sites"] == []
+
+
+# ---- 归属判定：命名空间锚定（不再只靠前缀白名单） -------------------------
+
+def _scan_pkg(package, call_sites, activities=None, services=None):
+    return {
+        "basic_info": {"package_name": package},
+        "activities": activities or [],
+        "services": services or [],
+        "permissions": [], "all_methods": [], "all_strings": [], "all_classes": [],
+        "call_sites": call_sites,
+    }
+
+
+@pytest.mark.unit
+def test_app_namespace_anchor_wins_over_lib_ledger(engine):
+    """自己包名下的代码一定是自有代码，优先于库白名单。
+
+    Feeder 的包名 com.nononsenseapps.feeder 本身就在 LIB_PREFIXES 里，
+    若白名单优先，自己写的代码会被判成"仅依赖库"。
+    """
+    data = _scan_pkg("com.nononsenseapps.feeder",
+                     {API: {"Lcom/nononsenseapps/feeder/DeviceIdCollector;"}})
+    res = engine._match_rule(RULE, data)
+    assert res["evidence"] == "strong"
+    assert res["risk_level"] == "high"
+    assert res["call_sites"] == ["Lcom/nononsenseapps/feeder/DeviceIdCollector;"]
+
+
+@pytest.mark.unit
+def test_domestic_sdk_namespace_is_lib(engine):
+    """国内 App 常见的第三方 SDK：不能当成应用自有代码判高风险。"""
+    data = _scan_pkg("com.acme.shop", {API: {"Lcom/tencent/imsdk/utils/DeviceUtil;"}})
+    res = engine._match_rule(RULE, data)
+    assert res["evidence"] == "weak"
+    assert res["risk_level"] == "low"
+    assert "依赖库" in (res.get("evidence_note") or "")
+
+
+@pytest.mark.unit
+def test_unlisted_foreign_namespace_is_partial(engine):
+    """不在应用命名空间、也不在台账里的调用方：按待确认处理，不冒充自有代码。"""
+    data = _scan_pkg("com.acme.shop", {API: {"Lcom/somevendar/track/SdkCore;"}})
+    res = engine._match_rule(RULE, data)
+    assert res["evidence"] == "partial"
+    assert res["risk_level"] == "medium"
+    assert "第三方 SDK" in (res.get("evidence_note") or "")
+
+
+@pytest.mark.unit
+def test_component_namespace_extends_app_scope(engine):
+    """改了 applicationId 的工程（k9mail：包名 com.fsck.k9、代码 app/k9mail/*），
+    靠组件类名把真实命名空间补回来，否则自有代码会被判成第三方。"""
+    data = _scan_pkg("com.fsck.k9", {API: {"Lapp/k9mail/core/android/common/DeviceInfo;"}},
+                     activities=["app.k9mail.ui.MainActivity"])
+    res = engine._match_rule(RULE, data)
+    assert res["evidence"] == "strong"
+    assert res["call_sites"] == ["Lapp/k9mail/core/android/common/DeviceInfo;"]
+
+
+@pytest.mark.unit
+def test_mega_root_takes_three_segments(engine):
+    """大厂根域取三段：com.google.android.apps.x 用到的 material 组件仍是库。"""
+    data = _scan_pkg("com.google.android.apps.foo",
+                     {API: {"Lcom/google/android/material/internal/DeviceInfo;"}})
+    res = engine._match_rule(RULE, data)
+    assert res["evidence"] == "weak"
+    assert res["risk_level"] == "low"
+
+
+@pytest.mark.unit
+def test_sdk_component_does_not_promote_namespace(engine):
+    """SDK 在清单里注册组件（极光 service），不能把 SDK 命名空间升成应用自有。"""
+    data = _scan_pkg("com.acme.shop", {API: {"Lcn/jpush/android/service/DeviceUtil;"}},
+                     services=["cn.jpush.android.service.PushService"])
+    res = engine._match_rule(RULE, data)
+    assert res["evidence"] == "weak"
+    assert res["risk_level"] == "low"
+
+
+@pytest.mark.unit
+def test_bundled_lib_inside_app_namespace_is_flagged(engine):
+    """随包发布的库（Nextcloud 的 com.owncloud.android.lib）算应用行为，
+    但报告要写明"这是打包的库、不是主包代码"。"""
+    data = _scan_pkg("com.nextcloud.client", {
+        API: {"Lcom/owncloud/android/lib/common/network/AdvancedX509TrustManager;"}},
+        activities=["com.owncloud.android.ui.activity.FileDisplayActivity"])
+    res = engine._match_rule(RULE, data)
+    assert res["risk_level"] == "high"
+    assert res["call_sites"] == ["Lcom/owncloud/android/lib/common/network/AdvancedX509TrustManager;"]
+    assert "打包的库" in (res.get("evidence_note") or "")

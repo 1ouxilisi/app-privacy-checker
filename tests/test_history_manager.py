@@ -97,3 +97,21 @@ def test_compare_versions_structure_with_two_records(tmp_path):
         assert field in result
     # 趋势文案只取三种既定结论之一
     assert result["trend"] in ("改善", "恶化", "持平")
+
+
+def test_compare_versions_trend_flat_when_total_unchanged(tmp_path):
+    manager = HistoryManager(db_path=str(tmp_path / "flat.db"))
+    manager.add_record(_scan_data(), [], {"high": 1, "medium": 0, "low": 0, "info": 0, "total": 2})
+    manager.add_record(_scan_data(), [], {"high": 1, "medium": 0, "low": 0, "info": 0, "total": 2})
+
+    result = manager.compare_versions("com.a")
+    assert result["trend"] == "持平"
+    assert result["total_change"] == 0
+
+
+def test_get_all_records_respects_limit(tmp_path):
+    manager = HistoryManager(db_path=str(tmp_path / "limit.db"))
+    for _ in range(3):
+        manager.add_record(_scan_data(), [], {"high": 1, "medium": 0, "low": 0, "info": 0, "total": 1})
+    assert len(manager.get_all_records()) == 3
+    assert len(manager.get_all_records(limit=2)) == 2

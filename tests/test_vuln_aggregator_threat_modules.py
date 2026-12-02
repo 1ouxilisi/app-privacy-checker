@@ -143,6 +143,52 @@ def test_vuln_recommendations_empty_fallback():
 
 
 # ---------------------------------------------------------------------------
+# SBOMGenerator 组件识别与依赖链（纯内存，不读盘）
+# ---------------------------------------------------------------------------
+
+def test_sbom_identify_known_vulnerable_component():
+    gen = SBOMGenerator()
+    comp = gen._identify_component("com.alibaba.fastjson.JSON")
+    assert comp is not None
+    assert comp["type"] == "library"
+    assert comp["name"] == "Fastjson"
+    assert comp["version"] == "unknown"
+    assert comp["package_prefix"] == "com.alibaba.fastjson"
+    assert comp["purl"].startswith("pkg:maven/com.alibaba.fastjson@")
+
+
+def test_sbom_identify_sdk_component():
+    gen = SBOMGenerator()
+    comp = gen._identify_component("com.umeng.analytics.MobclickAgent")
+    assert comp is not None
+    assert comp["type"] == "library"
+    assert comp["version"] == "unknown"
+    assert comp["package_prefix"] == "com.umeng"
+    assert comp["name"]  # 末段转标题，非空
+
+
+def test_sbom_identify_unknown_component_returns_none():
+    gen = SBOMGenerator()
+    assert gen._identify_component("com.example.myapp.Main") is None
+
+
+def test_sbom_build_dependencies_links_root_to_components():
+    gen = SBOMGenerator()
+    gen.components = [
+        {"bom-ref": "pkg:maven/com.alibaba.fastjson@unknown"},
+        {"bom-ref": "pkg:maven/org.apache.logging.log4j@unknown"},
+    ]
+    deps = gen._build_dependencies()
+    assert deps == [{
+        "ref": "root",
+        "dependsOn": [
+            "pkg:maven/com.alibaba.fastjson@unknown",
+            "pkg:maven/org.apache.logging.log4j@unknown",
+        ],
+    }]
+
+
+# ---------------------------------------------------------------------------
 # security_aggregator
 # ---------------------------------------------------------------------------
 

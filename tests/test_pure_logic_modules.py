@@ -92,6 +92,39 @@ def test_match_count_deduction_capped_at_three():
     assert scorer.dimension_scores["behavior"] == 94
 
 
+def test_score_text_renders_report_dimensions_and_fix():
+    scorer = ComplianceScorer()
+    scorer.set_data([
+        {"id": "PERM-001", "name": "申请定位权限", "risk_level": "high",
+         "match_count": 1, "suggestion": "确认定位为必要功能"},
+        {"id": "NET-001", "name": "HTTP 明文 URL", "risk_level": "low",
+         "match_count": 3, "suggestion": "升级为 HTTPS"},
+    ])
+    text = scorer.generate_score_text()
+    assert "合规评分报告" in text
+    assert "综合评分" in text
+    assert "权限合规" in text  # 维度名进入文本
+    assert "申请定位权限" in text  # 整改项进入 TOP 清单
+    assert "HTTP 明文 URL" in text
+
+
+@pytest.mark.parametrize(
+    "grade,keyword",
+    [
+        ("A", "持续保持"),
+        ("B", "优先整改中风险"),
+        ("C", "尽快整改"),
+        ("D", "立即整改"),
+        ("F", "必须立即停止"),
+    ],
+)
+def test_grade_advice_by_level(grade, keyword):
+    scorer = ComplianceScorer()
+    scorer.set_data([])
+    scorer.grade = grade  # 纯文案分支只依赖等级，逐档断言建议口径
+    assert keyword in scorer.get_grade_advice()
+
+
 # ---------------------------------------------------------------------------
 # ConsistencyChecker 隐私政策-代码一致性
 # ---------------------------------------------------------------------------

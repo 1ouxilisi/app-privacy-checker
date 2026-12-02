@@ -166,6 +166,125 @@ def test_suggest_deadline_mapping_and_fallback():
 
 
 # ---------------------------------------------------------------------------
+# ComplianceReportGenerator 检查项判定 / 框架检查 / 清单与框架列表
+# ---------------------------------------------------------------------------
+
+def _gen():
+    return ComplianceReportGenerator()
+
+
+def test_evaluate_policy_compliant_when_policy_found():
+    gen = _gen()
+    status, evidence = gen._evaluate_check(
+        {"id": "pipl_001"}, {}, [{"id": "PRIV-1", "name": "隐私政策"}]
+    )
+    assert status == "compliant"
+    assert "隐私政策" in evidence
+
+
+def test_evaluate_policy_needs_review_without_policy():
+    gen = _gen()
+    status, _ = gen._evaluate_check({"id": "pipl_001"}, {}, [])
+    assert status == "needs_review"
+
+
+def test_evaluate_permission_non_compliant_on_high_over_request():
+    gen = _gen()
+    status, _ = gen._evaluate_check(
+        {"id": "pipl_003"}, {"permissions": ["READ_PHONE_STATE"]},
+        [{"level": "high", "name": "申请定位权限"}],
+    )
+    assert status == "non_compliant"
+
+
+def test_evaluate_permission_needs_review_when_too_many():
+    gen = _gen()
+    status, _ = gen._evaluate_check(
+        {"id": "miit_002"}, {"permissions": ["p"] * 21}, []
+    )
+    assert status == "needs_review"
+
+
+def test_evaluate_permission_compliant_with_reasonable_count():
+    gen = _gen()
+    status, _ = gen._evaluate_check(
+        {"id": "pipl_003"}, {"permissions": ["p"] * 3}, []
+    )
+    assert status == "compliant"
+
+
+def test_evaluate_http_transport_non_compliant():
+    gen = _gen()
+    status, evidence = gen._evaluate_check(
+        {"id": "pipl_004"}, {"urls": ["http://a.com/api"]}, []
+    )
+    assert status == "non_compliant"
+    assert "HTTP" in evidence
+
+
+def test_evaluate_https_transport_compliant():
+    gen = _gen()
+    status, _ = gen._evaluate_check(
+        {"id": "pipl_004"}, {"urls": ["https://a.com/api"]}, []
+    )
+    assert status == "compliant"
+
+
+def test_evaluate_sensitive_permission_needs_review():
+    gen = _gen()
+    status, _ = gen._evaluate_check(
+        {"id": "pipl_008"}, {"permissions": ["BIOMETRIC_FINGERPRINT"]}, []
+    )
+    assert status == "needs_review"
+
+
+def test_evaluate_third_party_sdk_needs_review():
+    gen = _gen()
+    status, _ = gen._evaluate_check(
+        {"id": "pipl_009"}, {"sdks": [{"type": "third_party"}]}, []
+    )
+    assert status == "needs_review"
+
+
+def test_evaluate_unknown_check_defaults_to_review():
+    gen = _gen()
+    status, _ = gen._evaluate_check({"id": "unknown_999"}, {}, [])
+    assert status == "needs_review"
+
+
+def test_check_framework_structure_and_findings_count():
+    gen = _gen()
+    report = gen._check_framework("pipl", {}, [])
+    assert report["framework"] == "pipl"
+    assert report["total_checks"] == len(report["findings"])
+    assert report["total_checks"] > 0
+    for key in ("name", "description", "compliant", "non_compliant",
+                "score", "level", "gaps"):
+        assert key in report
+
+
+def test_generate_checklist_all_single_framework_and_unknown():
+    gen = _gen()
+    all_checks = gen.generate_checklist("all")
+    pipl_checks = gen.generate_checklist("pipl")
+    assert len(all_checks) == sum(f["checks_count"] for f in gen.list_frameworks())
+    assert len(pipl_checks) > 0
+    assert len(pipl_checks) < len(all_checks)
+    assert gen.generate_checklist("no_such_framework") == []
+
+
+def test_list_frameworks_metadata():
+    gen = _gen()
+    frameworks = gen.list_frameworks()
+    assert len(frameworks) == 3
+    assert {fw["id"] for fw in frameworks} == {"pipl", "gdpr", "miit"}
+    for fw in frameworks:
+        assert fw["checks_count"] > 0
+        for key in ("id", "name", "description"):
+            assert key in fw
+
+
+# ---------------------------------------------------------------------------
 # DeepCodeAuditor 风险评分 / 审计建议
 # ---------------------------------------------------------------------------
 

@@ -61,3 +61,92 @@ def test_spec_uri_mixed_with_biz_not_overfiltered(engine):
     kept, _, _ = engine._grade_evidence("string", items)
     assert sorted(kept) == sorted(BIZ_URIS), \
         f"混合场景应只保留业务 URL，实得: {kept}"
+
+
+# ---------------------------------------------------------------------------
+# 库来源 / 混淆形态 / 类域 / 弱证据 判定辅助（纯内存，只读引擎常量）
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "item,expected",
+    [
+        ("Lio/sentry/DeviceInfo;", True),
+        ("Landroidx/core/ContextCompat;", True),
+        ("Lokhttp3/Request;", True),
+        ("Lcom/example/app/Main;", False),
+        ("", False),
+    ],
+)
+@pytest.mark.unit
+def test_is_lib_prefix_match(engine, item, expected):
+    assert engine._is_lib(item) is expected
+
+
+@pytest.mark.parametrize(
+    "caller,expected",
+    [
+        ("LK6/h;", True),
+        ("La/b;", True),
+        ("Lf3a;", True),
+        # 两字母国家/通用顶级域 + 多段真实包名，不得误判为混淆
+        ("Lio/ktor/network/TLSClientHandshake;", False),
+        ("Lde/westnordost/StreetComplete;", False),
+        ("Lcom/example/MainActivity;", False),
+        ("java.lang.String", False),  # 非 L 描述符
+        ("Lcom/example/NoSemicolon", False),  # 缺尾分号
+    ],
+)
+@pytest.mark.unit
+def test_is_obfuscated_short_path_only(engine, caller, expected):
+    assert engine._is_obfuscated(caller) is expected
+
+
+@pytest.mark.parametrize(
+    "item,domain",
+    [
+        ("Landroid/telephony/TelephonyManager;->getDeviceId", "system"),
+        ("Lcom/android/internal/telephony/ServiceManager;->x", "system"),
+        ("Lio/sentry/DeviceInfo;->getDeviceId", "lib"),
+        ("Lcom/example/Main;->getDeviceId", "app"),
+        ("", "app"),
+    ],
+)
+@pytest.mark.unit
+def test_api_domain_source(engine, item, domain):
+    assert engine._api_domain(item) == domain
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("merge", True),                    # 裸纯字母词
+        ("get device id", True),            # 含空格句子
+        ("CREATE TABLE users (id INTEGER)", True),  # SQL 语句
+        ("A" * 50, True),                    # 纯 Base64 长串
+        ("x" * 101, True),                   # 超长上下文噪声
+        ("getDeviceId", False),              # 驼峰方法名
+        ("android/telephony", False),        # 含路径分隔符
+        ("", False),
+    ],
+)
+@pytest.mark.unit
+def test_is_weak_string(engine, text, expected):
+    assert engine._is_weak_string(text) is expected
+
+
+@pytest.mark.unit
+def test_summarize_groups_by_level_and_type(engine):
+    results = [
+        {"risk_level": "high", "type": "permission"},
+        {"risk_level": "high", "type": "sdk"},
+        {"risk_level": "medium", "type": "permission"},
+        {"risk_level": "low", "type": "behavior"},
+        {"type": "network"},  # 缺 risk_level 归 info
+    ]
+    summary = engine.summarize(results)
+    assert summary["total"] == 5
+    assert summary["high"] == 2
+    assert summary["medium"] == 1
+    assert summary["low"] == 1
+    assert summary["info"] == 1
+    assert summary["by_type"] == {"permission": 2, "sdk": 1, "behavior": 1, "network": 1}

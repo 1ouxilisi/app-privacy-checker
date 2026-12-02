@@ -46,6 +46,31 @@ class RuleEngine:
         "org/maplibre/", "com/owncloud/android/lib/",
         # Ktor：网络栈自带的 TLS 握手/证书链校验实现，命中其内部方法不代表 App 行为
         "io/ktor/",
+        # 国内商业 App 最常见的第三方组件：这些命名空间里的实现属于 SDK，
+        # 不代表 App 自己在采集（App 自身代码在包名命名空间内，优先判定为应用自有）。
+        "com/tencent/bugly/", "com/tencent/imsdk/", "com/tencent/tauth/",
+        "com/tencent/mm/opensdk/", "com/tencent/mm/sdk/", "com/tencent/connect/",
+        "com/tencent/beacon/", "com/tencent/matrix/", "com/tencent/smtt/",
+        "com/tencent/qimei", "com/tencent/mars/", "com/tencent/tinker/",
+        "com/taobao/", "com/alibaba/", "com/alipay/", "com/uc/", "com/aliyun/",
+        "anet/channel/", "anetwork/", "com/taobao/accs/",
+        "com/bytedance/", "com/ss/android/", "cn/jpush/", "cn/jiguang/",
+        "com/igexin/", "com/getui/", "com/bun/miitmdid/",
+        "com/huawei/hms/", "com/huawei/agconnect/", "com/huawei/secure/",
+        "com/xiaomi/", "com/meizu/", "com/heytap/", "com/vivo/", "com/oppo/",
+        "com/amap/", "com/autonavi/", "com/baidu/", "com/sina/weibo/sdk/",
+        "com/google/android/gms/", "com/google/ads/", "com/applovin/",
+        "com/unity3d/", "com/facebook/react/", "io/flutter/", "org/flutter/",
+        "com/microsoft/appcenter/", "io/branch/",
+    )
+
+    # 大厂根域：这些根域下第三方组件与自有代码混在一起，应用自身的命名空间
+    # 需要取到第三段（如 com.google.android.apps.xxx 的 app 根是 com/google/android/apps），
+    # 否则会把 com.google.android.material 这类库当成自有代码。
+    MEGA_ROOTS = (
+        "com/google/android", "com/google", "com/android", "com/tencent",
+        "com/alibaba", "com/bytedance", "com/huawei", "com/xiaomi",
+        "com/facebook", "com/microsoft", "com/amazon", "org/chromium",
     )
 
     # 应用打包的"采集型" SDK：它们自己就会读设备信息/崩溃现场，
@@ -105,6 +130,11 @@ class RuleEngine:
     def __init__(self, rules_dir):
         self.rules_dir = rules_dir
         self.rules = []
+        # 本次扫描的应用自身命名空间（由清单 package 与组件类推导）。
+        # 为空表示拿不到包名：退化为旧的前缀白名单判定。
+        self._app_roots = set()
+        self._app_pkg = ""
+        self._scope_key = None
         self._load_rules()
 
     def _load_rules(self):
@@ -168,6 +198,7 @@ class RuleEngine:
         执行所有规则检测
         返回: list of detection results
         """
+        self._app_pkg, self._app_roots = self._derive_app_scope(scan_data)
         results = []
         for rule in self.rules:
             try:
@@ -180,6 +211,11 @@ class RuleEngine:
 
     def _match_rule(self, rule, scan_data):
         """匹配单条规则"""
+        # 直接调用 _match_rule（未走 run）时也保证应用命名空间可用；
+        # 按 scan_data 对象缓存，避免逐条规则重复推导，也避免跨包复用旧命名空间。
+        if id(scan_data) != self._scope_key:
+            self._scope_key = id(scan_data)
+            self._app_pkg, self._app_roots = self._derive_app_scope(scan_data)
         rule_id = rule.get("id", "UNKNOWN")
         rule_name = rule.get("name", "未命名规则")
         rule_type = rule.get("type", "")
@@ -299,7 +335,7 @@ class RuleEngine:
             # 有调用点索引时，证据强度按"谁在调"重新定级：
             #   应用自有类调用 -> strong，保持原风险等级
             #   只有框架/依赖库调用 -> weak，高/中风险统一降为线索（下方统一降级）
-            app_callers, lib_callers, unknown_callers = [], [], []
+            app_callers, lib_callers, unknown_callers, foreign_callers = [], [], [], []
             if rule_type == "api" and api_callers:
                 for callers in api_callers.values():
                     for c in callers:
@@ -308,14 +344,22 @@ class RuleEngine:
                             app_callers.append(c)
                         elif kind in ("unknown", "sdk"):
                             unknown_callers.append(c)
+                        elif kind == "foreign":
+                            foreign_callers.append(c)
                         else:
                             lib_callers.append(c)
                 app_callers = sorted(set(app_callers))
                 lib_callers = sorted(set(lib_callers))
                 unknown_callers = sorted(set(unknown_callers))
+                foreign_callers = sorted(set(foreign_callers))
                 if app_callers:
                     evidence = "strong"
                     note = ""
+                    bundles = sorted({b for b in (self._bundled_lib(c) for c in app_callers) if b})
+                    if bundles:
+                        # 随包发布的库属于 App 行为，但要说清不是主包代码
+                        note = ("调用点位于应用打包的库（%s），随包发布，按应用行为定级"
+                                % "、".join(bundles[:2]))
                 elif unknown_callers:
                     # 混淆后的类名（LK6/h;）无法判断归属：不冒充"应用自有"，
                     # 也不当作依赖库，一律按"待人工复核"处理，高风险降到中风险。
@@ -327,6 +371,13 @@ class RuleEngine:
                     else:
                         note = ("调用方为混淆后的类名（%s），无法确认是应用自有代码，"
                                 "建议结合反混淆或运行时验证" % top)
+                elif foreign_callers:
+                    # 调用方在应用命名空间之外、又不在已知库台账里：
+                    # 多半是未登记的第三方 SDK，按"待确认"处理而不是直接降为线索。
+                    evidence = "partial"
+                    top = ", ".join(c.strip("L;").replace("/", ".") for c in foreign_callers[:3])
+                    note = ("调用方位于应用自身包名（%s）之外的命名空间（%s），"
+                            "需确认是否为打包的第三方 SDK" % (self._app_pkg or "未知", top))
                 else:
                     evidence = "weak"
                     top = ", ".join(c.strip("L;") for c in lib_callers[:3]) or "框架/依赖库"
@@ -407,24 +458,112 @@ class RuleEngine:
         return all(len(p) <= 3 for p in parts[:-1]) and len(parts[-1]) <= 4
 
     def _is_app_caller(self, caller):
-        """调用方类是否属于"应用自有代码"：排除框架系统类、已知依赖库、混淆类名。"""
+        """调用方类是否属于"应用自有代码"：在应用自身命名空间内，且不是已知依赖库。"""
         return self._caller_kind(caller) == "app"
 
+    @classmethod
+    def _namespace_root(cls, dotted):
+        """把包名/类名归到"应用命名空间根"。
+
+        普通包取前两段（com.acme.app → com/acme）；
+        大厂根域下再往下取一段（com.google.android.apps.x → com/google/android/apps），
+        否则会把 com.google.android.material、com.tencent.bugly 这类同根组件算进自有代码。
+        """
+        parts = [p for p in str(dotted or "").replace(".", "/").split("/") if p]
+        if not parts:
+            return ""
+        for vendor in cls.MEGA_ROOTS:
+            vparts = vendor.split("/")
+            if parts[:len(vparts)] == vparts:
+                # 厂商根域本身作为应用包名时不再加深；否则多取一段区分自家模块
+                return vendor if len(parts) == len(vparts) else "/".join(parts[:len(vparts) + 1])
+        return "/".join(parts[:2]) if len(parts) >= 2 else parts[0]
+
+    def _derive_app_scope(self, scan_data):
+        """从清单推导应用自身命名空间：包名 + 主 Activity + 四大组件。
+
+        模块化工程与改了 applicationId 的工程（如 k9mail 包名 com.fsck.k9、
+        代码在 app/k9mail/*）靠自己包名会漏判，组件类名能把真实命名空间补回来。
+        """
+        basic = (scan_data or {}).get("basic_info") or {}
+        pkg = str(basic.get("package_name") or "").strip()
+        roots = set()
+        if pkg:
+            roots.add(self._namespace_root(pkg))
+        names = [basic.get("main_activity")]
+        for key in ("activities", "services", "receivers", "providers"):
+            names.extend((scan_data or {}).get(key) or [])
+        for n in names:
+            n = str(n or "").strip()
+            if not n or "." not in n:
+                continue
+            r = self._namespace_root(n)
+            # 组件类名可能落在 android.* / androidx.* 等框架命名空间，忽略；
+            # 也不能让 SDK 在清单里注册的组件（极光 service、Bugly receiver、
+            # giga 下载器 service）把 SDK 自己的命名空间提升成"应用自有"。
+            if not r or r.startswith(("android/", "androidx/")):
+                continue
+            probe = "L" + r + "/"
+            if probe.lstrip("L").startswith(self.COLLECTOR_PREFIXES) or self._is_lib(probe):
+                continue
+            roots.add(r)
+        roots.discard("")
+        return pkg, roots
+
+    def _in_app_namespace(self, caller):
+        """调用方是否落在应用自身命名空间（含子包）。"""
+        return bool(self._matched_app_root(caller))
+
+    def _matched_app_root(self, caller):
+        """返回调用方命中的应用命名空间根；不在其中返回空串。"""
+        if not self._app_roots:
+            return ""
+        body = str(caller or "")
+        if body.startswith("L"):
+            body = body[1:]
+        body = body.split("->", 1)[0].rstrip(";")
+        for r in self._app_roots:
+            if body == r or body.startswith(r + "/"):
+                return r
+        return ""
+
+    def _bundled_lib(self, caller):
+        """调用方在应用命名空间内、但同时命中更深的库路径时，返回该库前缀。
+
+        例：Nextcloud（包名 com.nextcloud.*，命名空间含 com.owncloud.*）
+        随包发布的 com/owncloud/android/lib/ 属于打包库，代码是 App 发的，
+        但不能说成"应用主包代码"，报告里要标清楚。
+        """
+        root = self._matched_app_root(caller)
+        if not root:
+            return ""
+        body = str(caller or "").lstrip("L").split("->", 1)[0].rstrip(";")
+        for p in self.LIB_PREFIXES:
+            if body.startswith(p) and len(p.rstrip("/")) > len(root):
+                return p.rstrip("/")
+        return ""
+
     def _caller_kind(self, caller):
-        """调用方归属：app / lib / unknown（混淆后无法判断）。"""
+        """调用方归属：app / lib / sdk / unknown（混淆）/ foreign（第三方命名空间）。"""
         if not caller:
             return "lib"
         c = str(caller)
+        # 采集型 SDK 优先：它们自己就会读设备信息，不能算应用自有代码
+        if c.startswith(self.COLLECTOR_PREFIXES) or c.lstrip("L").startswith(self.COLLECTOR_PREFIXES):
+            return "sdk"
+        # 应用自身命名空间内的代码一定是自己的，优先于任何库白名单
+        if self._in_app_namespace(c):
+            return "app"
         if self._is_lib(c) or c.startswith(self.SYSTEM_PREFIXES):
             return "lib"
-        if c[1:].startswith(self.COLLECTOR_PREFIXES) if c.startswith("L") else False:
-            return "sdk"
-        if c.startswith(self.COLLECTOR_PREFIXES):
-            return "sdk"
         # R8/ProGuard 把代码/依赖压缩成 La/a;、LK6/h; 这类短名：
         # 整条路径都很短时无法判定归属，单独归为 unknown（降为中风险待复核）。
         if self._is_obfuscated(c):
             return "unknown"
+        # 已知应用命名空间，但调用方在别的命名空间：多半是未登记台账的第三方 SDK，
+        # 既不能认作自有代码，也不该直接当基础设施库放过 —— 交给 partial 待复核。
+        if self._app_roots:
+            return "foreign"
         return "app"
 
     def _api_domain(self, item):

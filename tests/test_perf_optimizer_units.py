@@ -96,3 +96,55 @@ def test_singleton_identity():
     a = get_performance_optimizer()
     b = get_performance_optimizer()
     assert a is b
+
+
+# ---------------------------------------------------------------------------
+# 缓存键生成 / 文件哈希 / 容量淘汰 内部辅助
+# ---------------------------------------------------------------------------
+
+import hashlib
+import os
+import time
+
+
+def test_make_key_uses_explicit_hash_and_scan_type(tmp_path):
+    sc = _scan_cache(tmp_path)
+    key = sc._make_key("/data/a.apk", file_hash="abc123", scan_type="quick")
+    assert key == "quick:/data/a.apk:abc123"
+
+
+def test_make_key_missing_file_leaves_hash_empty(tmp_path):
+    sc = _scan_cache(tmp_path)
+    # 文件不存在且未给 hash：不触发读盘，键尾哈希留空
+    key = sc._make_key("/nonexistent/a.apk")
+    assert key == "full:/nonexistent/a.apk:"
+
+
+def test_compute_file_hash_matches_md5(tmp_path):
+    f = tmp_path / "sample.bin"
+    payload = b"privacy-checker-hash-content"
+    f.write_bytes(payload)
+    digest = ScanCache._compute_file_hash(str(f))
+    assert digest == hashlib.md5(payload).hexdigest()
+
+
+def test_compute_file_hash_missing_returns_empty(tmp_path):
+    assert ScanCache._compute_file_hash(str(tmp_path / "absent.bin")) == ""
+
+
+def test_check_size_drops_oldest_when_over_limit(tmp_path):
+    dc = DiskCache(str(tmp_path / "disk"))
+    old_file = os.path.join(dc.cache_dir, "old.json")
+    new_file = os.path.join(dc.cache_dir, "new.json")
+    with open(old_file, "w", encoding="utf-8") as f:
+        f.write('{"v": 1}')
+    with open(new_file, "w", encoding="utf-8") as f:
+        f.write('{"v": 2}')
+    # 阈值 = 新文件大小：删掉最旧文件后总大小恰好不超限，较新文件保留
+    dc.max_size_bytes = os.path.getsize(new_file)
+    old_ts = time.time() - 1000
+    os.utime(old_file, (old_ts, old_ts))
+    dc._check_size()
+    # 超限时按修改时间淘汰最旧文件，较新文件保留
+    assert not os.path.exists(old_file)
+    assert os.path.exists(new_file)

@@ -63,3 +63,18 @@ def test_owasp_text_report_contains_summary():
     assert "OWASP" in text
     assert "M7" in text
     assert "风险评分" in text
+
+
+def test_add_finding_dedup_and_accumulates_evidence():
+    scanner = OWASPMobileScanner()
+    scanner._add_finding("M1", "证据A")
+    first = scanner.findings["M1"]
+    assert first["evidence_count"] == 1
+    assert scanner.evidence["M1"] == ["证据A"]
+    # 条目字段来自 TOP10 定义
+    for key in ("name", "name_en", "risk", "description", "impact", "remediation"):
+        assert key in first
+
+    scanner._add_finding("M1", "证据B")
+    assert scanner.findings["M1"]["evidence_count"] == 2
+    assert scanner.evidence["M1"] == ["证据A", "证据B"]

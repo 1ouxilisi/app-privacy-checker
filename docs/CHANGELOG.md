@@ -3,6 +3,14 @@
 ## v19.0 (2026-12-02) — 版本口径收敛与主版本升版
 
 ### 新增
+- **归属判定改为命名空间锚定**：不再只靠 `LIB_PREFIXES` 手写白名单判断"是不是应用自有代码"，
+  改为从清单推导应用自身命名空间（包名 + 主 Activity + 四大组件），自身命名空间优先于任何库白名单。
+  大厂根域取到三段（`com.google.android.apps.*`）避免误收 `com.google.android.material`；
+  SDK 在清单注册的组件（极光 service、Bugly receiver）不会把 SDK 命名空间提升成自有；
+  既不在自身命名空间、也不在台账里的调用方按"待确认"（`partial`）处理并写明来源；
+  随包发布的库（如 `com.owncloud.android.lib`）算应用行为、报告注明"应用打包的库"。
+  补齐国内常用 SDK 台账（腾讯 IMSDK/Bugly/开放平台、阿里/淘宝/支付宝、极光、个推、华为 HMS、
+  小米/OPPO/vivo、高德/百度地图、GMS 等）。新增 6 条边界用例（`tests/test_call_sites.py`）。
 - **调用点证据（高风险必带调用方）**：新增 scanner/call_sites.py，直接解析 DEX invoke-* 指令，建立"被调用 API → 调用方类"索引；api 规则改为按调用点定级，应用自有类在调才保留高/中风险，只有依赖库在调则降为线索并注明来源库；类引用（如 ContactsContract.CONTENT_URI）同样计入调用点，采集型 SDK（ACRA 等）与混淆类名降为中风险待确认
 - **整改验证（`main.py diff`）**：对比整改前后两次扫描结果，输出新增问题、已修复、
   持续存在问题三类清单，并给出“改善 / 恶化 / 略有改善 / 略有恶化 / 无变化”判定。

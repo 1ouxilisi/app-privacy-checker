@@ -11,7 +11,9 @@
 """
 import hashlib
 
-from scanner.api_security import RateLimiter, IPFilter, APISecurityManager
+from scanner.api_security import (
+    RateLimiter, IPFilter, APISecurityManager, RequestLogger, get_security_manager,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -120,3 +122,116 @@ def test_check_request_rate_limited_returns_429():
     assert first["status_code"] == 200
     assert second["status_code"] == 429
     assert second["reason"] == "请求过于频繁"
+
+
+# ---------------------------------------------------------------------------
+# RequestLogger 请求日志（纯内存）
+# ---------------------------------------------------------------------------
+
+def test_log_records_fields_and_masks_api_key():
+    logger = RequestLogger()
+    logger.log("1.2.3.4", "POST", "/api/scan", 200,
+               api_key="secret-abc", duration=0.0125, user_agent="pytest-agent")
+    entries = logger.get_logs()
+    assert len(entries) == 1
+    entry = entries[0]
+    assert entry["ip"] == "1.2.3.4"
+    assert entry["method"] == "POST"
+    assert entry["path"] == "/api/scan"
+    assert entry["status_code"] == 200
+    assert entry["duration_ms"] == 12.5
+    assert entry["user_agent"] == "pytest-agent"
+    # API Key 只存截断哈希，不明文落日志
+    assert entry["api_key_hash"] is not None
+    assert "secret-abc" not in entry["api_key_hash"]
+    assert len(entry["api_key_hash"]) == 16
+
+
+def test_get_logs_filters_by_ip_and_reversed_order():
+    logger = RequestLogger()
+    logger.log("1.1.1.1", "GET", "/a", 200)
+    logger.log("2.2.2.2", "GET", "/b", 404)
+    logger.log("1.1.1.1", "GET", "/c", 500)
+    # 按 IP 过滤，返回最新在前
+    one = logger.get_logs(ip="1.1.1.1")
+    assert [e["path"] for e in one] == ["/c", "/a"]
+    assert len(logger.get_logs()) == 3
+
+
+def test_get_logs_limit_truncates():
+    logger = RequestLogger()
+    for i in range(5):
+        logger.log("1.1.1.1", "GET", f"/p{i}", 200)
+    logs = logger.get_logs(limit=3)
+    assert len(logs) == 3
+    # 截断后仍是最新的 3 条
+    assert [e["path"] for e in logs] == ["/p4", "/p3", "/p2"]
+
+
+def test_stats_empty_and_by_status_with_duration():
+    empty = RequestLogger()
+    assert empty.get_stats() == {"total": 0}
+
+    logger = RequestLogger()
+    logger.log("1.1.1.1", "GET", "/a", 200, duration=0.010)
+    logger.log("1.1.1.1", "GET", "/b", 404, duration=0.020)
+    logger.log("2.2.2.2", "GET", "/c", 500, duration=0.030)
+    stats = logger.get_stats()
+    assert stats["total"] == 3
+    assert stats["unique_ips"] == 2
+    assert stats["status_2xx"] == 1
+    assert stats["status_4xx"] == 1
+    assert stats["status_5xx"] == 1
+    # (10 + 20 + 30) / 3 = 20.0 ms
+    assert stats["avg_duration_ms"] == 20.0
+
+
+def test_logger_respects_max_logs_capacity():
+    logger = RequestLogger(max_logs=2)
+    logger.log("1.1.1.1", "GET", "/a", 200)
+    logger.log("1.1.1.1", "GET", "/b", 200)
+    logger.log("1.1.1.1", "GET", "/c", 200)  # 超出容量，最早的 /a 被挤出
+    paths = [e["path"] for e in logger.get_logs()]
+    assert paths == ["/c", "/b"]
+
+
+# ---------------------------------------------------------------------------
+# Manager 状态聚合 / 失效 Key / 单例
+# ---------------------------------------------------------------------------
+
+def test_get_status_aggregates_state():
+    mgr = APISecurityManager(rate_limit=50)
+    mgr.set_require_api_key(True)
+    mgr.add_api_key("k1", name="one")
+    status = mgr.get_status()
+    assert status["require_api_key"] is True
+    assert status["api_keys_count"] == 1
+    assert status["rate_limit"] == 50
+    assert status["rate_window"] == 60
+    assert "whitelist" in status["ip_filter"]
+    assert status["request_stats"] == {"total": 0}
+
+
+def test_inactive_api_key_is_rejected():
+    mgr = APISecurityManager()
+    key_hash = mgr.add_api_key("active-key", name="demo")
+    assert mgr.validate_api_key("active-key") is not None
+    # 把密钥置为失效后，校验应拒绝
+    mgr.api_keys[key_hash]["active"] = False
+    assert mgr.validate_api_key("active-key") is None
+
+
+def test_custom_rate_limit_key_reports_remaining():
+    mgr = APISecurityManager()
+    mgr.add_api_key("limited-key", name="per", user_id="u9", rate_limit=1)
+    mgr.set_require_api_key(True)
+    ok = mgr.check_request("3.3.3.3", api_key="limited-key")
+    assert ok["allowed"] is True
+    assert ok["status_code"] == 200
+    assert ok["remaining"] == 0  # 自定义额度 1，已用 1
+
+
+def test_global_security_manager_is_singleton():
+    a = get_security_manager()
+    b = get_security_manager()
+    assert a is b

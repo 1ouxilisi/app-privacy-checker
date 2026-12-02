@@ -343,3 +343,13 @@ def test_check_for_updates(tmp_path):
 
     empty = VulnerabilityDBLoader("E:/no/such/vuln_db.json")
     assert empty.check_for_updates() is None
+
+
+def test_db_updated_field_and_all_components_copy(tmp_path):
+    loader = VulnerabilityDBLoader(_write_fake_db(tmp_path))
+    assert loader.updated == "2026-11-30"
+    all_components = loader.get_all_components()
+    assert set(all_components.keys()) == {"com.example.fastjson", "org.example.okhttp"}
+    # 返回的是索引副本：篡改副本不影响内部索引
+    all_components.pop("com.example.fastjson")
+    assert loader.search_component("com.example.fastjson") is not None

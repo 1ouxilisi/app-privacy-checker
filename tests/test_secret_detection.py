@@ -9,7 +9,7 @@
 """
 import pytest
 
-from scanner.hardcoded_secrets import EntropyAnalyzer, HardcodedSecretDetector
+from scanner.hardcoded_secrets import EntropyAnalyzer, HardcodedSecretDetector, SecretType
 
 
 # ---------------------------------------------------------------------------
@@ -113,3 +113,50 @@ def test_mask_value_long_string_keeps_ends():
     # 首尾明文保留，中间被遮蔽
     assert masked.startswith("1234")
     assert masked.endswith("abcd")
+
+
+# ---------------------------------------------------------------------------
+# HardcodedSecretDetector 风险评分与分类建议
+# ---------------------------------------------------------------------------
+
+def test_secret_risk_score_weighted_and_capped():
+    detector = HardcodedSecretDetector()
+    detector.findings = [
+        {"severity": "critical"}, {"severity": "high"},
+        {"severity": "medium"}, {"severity": "low"},
+    ]
+    # critical=25, high=15, medium=8, low=3
+    assert detector._calculate_risk_score() == 25 + 15 + 8 + 3
+
+    detector.findings = [{"severity": "critical"}] * 5
+    assert detector._calculate_risk_score() == 100  # 封顶 100
+
+    detector.findings = []
+    assert detector._calculate_risk_score() == 0
+
+
+def test_secret_recommendations_grouped_by_type():
+    detector = HardcodedSecretDetector()
+    detector.findings = [
+        {"type": SecretType.API_KEY.value},
+        {"type": SecretType.PASSWORD.value},
+        {"type": SecretType.PRIVATE_KEY.value},
+        {"type": SecretType.JWT_TOKEN.value},
+        {"type": SecretType.DATABASE_URL.value},
+        {"type": SecretType.GITHUB_TOKEN.value},
+    ]
+    recs = detector._generate_recommendations()
+    joined = " ".join(recs)
+    assert "密钥泄露" in joined
+    assert "密码泄露" in joined
+    assert "私钥泄露" in joined
+    assert "Token泄露" in joined
+    assert "数据库连接泄露" in joined
+    assert "GitHub Token泄露" in joined
+
+
+def test_secret_recommendations_empty_fallback():
+    detector = HardcodedSecretDetector()
+    recs = detector._generate_recommendations()
+    assert len(recs) == 1
+    assert "未检测到硬编码敏感信息" in recs[0]
