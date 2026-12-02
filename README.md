@@ -172,7 +172,7 @@ app-privacy-checker/
 ├── app_web.py                # 旧版 Web（v8，已弃用，仅保留对照）
 ├── build.bat / *.spec        # PyInstaller 打包脚本
 ├── requirements.txt          # 依赖清单
-├── scanner/                  # 扫描引擎（53 个 Python 模块：APK/IPA 解析、规则引擎、代码审计、
+├── scanner/                  # 扫描引擎（54 个 Python 模块：APK/IPA 解析、规则引擎、代码审计、
 │                             #   漏洞扫描、AI 分析/误报过滤、报告生成、历史管理、任务队列等）
 ├── gui/                      # 图形界面（主窗口、扫描工作线程、规则编辑器、批量任务对话框）
 ├── rules/                    # 检测规则（7 个 yaml，119 条）
