@@ -1,5 +1,5 @@
 """
-v17.1 真实APK端到端扫描测试
+v19.0 真实APK端到端扫描测试
 用test_app.apk验证真实扫描引擎集成
 """
 import os

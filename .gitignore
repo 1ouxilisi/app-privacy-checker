@@ -43,3 +43,25 @@ Thumbs.db
 _backup_v3_dedup_20261130/
 _tmp_*.py
 _backup_v2_20261130/
+
+# ===== Secrets / certificates (never publish) =====
+ssl/
+
+# ===== Commercial doc (already tracked, see note) =====
+# docs/PRODUCT_INFO.md is referenced by tools/check_numbers.py and the README tree,
+# so it must stay in the repo. Ignoring it would do nothing; hiding it from a public
+# mirror requires history rewrite, not .gitignore.
+
+# ===== Root private/payment screenshots =====
+csdn_current.png
+csdn_page.png
+dujiao_screenshot.png
+eleduck1.png
+eleduck2.png
+faka_screenshot.png
+tieba_issue.png
+tieba_screenshot.png
+xunhupay_screenshot.png
+
+# ===== Removed-module archive =====
+_archive/

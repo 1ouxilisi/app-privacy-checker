@@ -1,0 +1,132 @@
+# App Privacy Compliance Checker
+
+A local-first static analysis tool that scans Android APK and iOS IPA packages for privacy-compliance issues: permissions, third-party SDK fingerprints, sensitive behaviors, exported components, network/data exposure, and privacy-policy compliance. It ships a Flask web UI, a PySide6 desktop GUI, and a command-line interface with CI/CD exit codes.
+
+> Verified locally: 91 test cases pass (pytest 9.2, Python 3.13). Snapshot numbers come from `docs/numbers.json`; run `tools/check_numbers.py` before quoting any figure externally.
+
+## Features
+
+### Dual-platform static scan
+- **Android APK:** DEX parsing, permission detection, SDK identification, component config, network/data review, packer/hardening detection, repackaging check.
+- **iOS IPA:** Info.plist parsing, permission detection, SDK fingerprints, ATS check, URL Scheme detection.
+
+### 119 detection rules (frozen snapshot)
+
+| Category | Count | Scope |
+|---|---|---|
+| Permissions | 15 | Dangerous / sensitive / over-broad permissions |
+| SDK detection | 50 | Third-party SDK fingerprinting |
+| Sensitive behaviors | 14 | Contacts, location, camera, microphone, etc. |
+| Components | 11 | Activity / Service / Receiver export risk |
+| Network & data | 14 | Plaintext HTTP, hard-coded secrets, data storage |
+| Privacy compliance | 15 | Cross-border data, AI algorithms, personalization, profiling |
+
+Risk levels: high 31 / medium 57 / low 31.
+
+### Reports
+Word, HTML, PDF, JSON, CSV, Excel (three sheets: summary / detail / remediation list), plus Markdown via `--format markdown`.
+
+### Analysis and review
+- Privacy-policy analysis: URL extraction, content fetch, required-clause check, high-risk wording detection, graded score.
+- Repackaging detection: tool residual signatures, signature consistency, Manifest tampering, DEX integrity, risk score.
+- Packer/hardening detection: vendor identification, obfuscation assessment, hard-coded secret check.
+
+### Enterprise / CI/CD
+- Batch and recursive scanning with a task queue; SQLite history, version comparison, trend analysis; compliance dashboard and high-risk top list; GUI rule editor; quiet mode with non-zero exit on high-risk findings.
+
+## Quick start
+
+### Requirements
+- Python 3.8+
+- Windows / macOS / Linux
+
+### Install
+```bash
+pip install -r requirements.txt
+```
+
+### Web mode (primary entry)
+```bash
+python app_web_v17.py
+# open http://127.0.0.1:5000 (PORT env var to change port; FLASK_DEBUG=true for debug)
+```
+
+### GUI mode
+```bash
+python app.py
+```
+
+### Command line
+```bash
+# scan one APK, export Word
+python main.py scan --file app.apk
+
+# scan IPA, export HTML and JSON
+python main.py scan --file app.ipa --format html,json
+
+# batch scan a directory, all formats
+python main.py scan --dir ./apps --recursive --format all
+
+# CI/CD: quiet scan, non-zero exit on high risk
+python main.py scan --file app.apk --quiet --fail-on-high
+
+python main.py info --file app.apk
+python main.py rules --list --risk high
+python main.py dashboard --output dashboard.html
+```
+
+## Large-package mode (≥ 40 MB)
+
+Packages over 40 MB switch automatically to `fast-large` mode: `scanner/dex_fast.py` indexes the DEX string / type / method tables without building an androguard object or parsing bytecode/annotations; rule matching uses the merged broad-regex prefilter in `RuleEngine.match_filters()`.
+
+- Coverage in this mode: api / string / sdk / permission rule categories only.
+- It does **not** perform control-flow or data-flow analysis, so reports do not claim that a permission is actually invoked at runtime.
+
+Recorded local timing/memory ranges are machine-dependent and are not a production SLA; see the Chinese README for the sample table.
+
+## Independent evidence verification
+
+```bash
+python tools/verify_evidence.py --apk app.apk --report report.json --out verify.json
+```
+
+This bypasses the rule engine: it reads the full `uses-permission` set from `AndroidManifest` via AXMLPrinter, then searches the DEX as a raw byte stream for each matched class descriptor, method name, permission string, and SDK prefix. Exit code 0 means every finding is re-found in the raw bytes; non-zero means items need manual review.
+
+Across four commercial packages (Anjuke, Zhihu, JD, Alipay), **234/234** findings passed independent byte-level evidence review (Anjuke 55, Zhihu 63, JD 58, Alipay 58); see `docs/证据复核_商业包.md`.
+
+## Verified snapshot
+
+From `docs/numbers.json` (frozen rule snapshot):
+
+- 119 rules — high 31 / medium 57 / low 31
+- 54 scanner modules, 96 Python files, 26,394 lines
+- 91 tests passing; 18 benchmark samples; 100% recall; 396 findings
+
+## Rule freeze and number consistency
+
+```bash
+python tools/rule_lock.py status      # rule drift -> exit 1
+python tools/check_numbers.py         # exit non-zero if docs still cite old numbers
+```
+
+`freeze` writes SHA-256 of the rule YAMLs, manifest, and rule engine into `rules/.rule_lock.json` and marks them read-only; a rule drift fails the corresponding pytest. `check_numbers.py` treats `docs/numbers.json` as the single source of truth and flags stale sample counts, finding counts, false-positive denominators, module counts, and line counts in docs.
+
+## Scope and boundaries
+
+- Static analysis only; large-package mode does not do control-flow or full data-flow analysis.
+- Findings are reference material and **do not constitute legal advice**; no approval or fixed accuracy is promised.
+- Scan only applications you own or have authorization to analyze.
+- Timing and memory figures are local multi-run ranges that vary with disk, antivirus, and background load; they are not production SLAs.
+
+## Compliance references
+
+- Personal Information Protection Law of the PRC
+- Cybersecurity Law of the PRC
+- Data Security Law of the PRC
+- Provisions on Determining Illegal Collection and Use of Personal Information in Apps
+- GB/T 35273, Information Security Technology — Personal Information Security Specification
+- Interim Measures for the Management of Generative AI Services
+
+## License
+
+MIT — see `LICENSE`. Sample data and models, where included, are for demonstration only.
