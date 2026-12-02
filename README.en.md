@@ -2,7 +2,7 @@
 
 A local-first static analysis tool that scans Android APK and iOS IPA packages for privacy-compliance issues: permissions, third-party SDK fingerprints, sensitive behaviors, exported components, network/data exposure, and privacy-policy compliance. It ships a Flask web UI, a PySide6 desktop GUI, and a command-line interface with CI/CD exit codes.
 
-> Verified locally: 192 test cases pass (pytest 9.2, Python 3.13). Snapshot numbers come from `docs/numbers.json`; run `tools/check_numbers.py` before quoting any figure externally.
+> Verified locally: 297 test cases pass (pytest 9.2, Python 3.13). Snapshot numbers come from `docs/numbers.json`; run `tools/check_numbers.py` before quoting any figure externally.
 
 ## Features
 
@@ -77,6 +77,25 @@ python main.py rules --list --risk high
 python main.py dashboard --output dashboard.html
 ```
 
+### Remediation diff (before vs after)
+Export one JSON before remediation and one after, then compare. The report splits findings into
+new, fixed, and still-present, so "we fixed it" can be evidenced instead of assumed.
+
+```bash
+python main.py scan --file app_v1.apk --format json -o before/
+python main.py scan --file app_v2.apk --format json -o after/
+
+# Markdown report that can be attached to a delivery
+python main.py diff --old before/app_v1.json --new after/app_v2.json \
+  --format markdown -o remediation.md
+
+# CI gate: fail if total/high exceeds the baseline or any new finding appears
+python main.py diff --old before/app_v1.json --new after/app_v2.json --fail-on-regress
+```
+
+Verdict: fewer high-risk findings → improved; more → regressed; unchanged high-risk falls back to
+total-count change. The diff reflects rule hits under the same rule set, not proof of compliance.
+
 ## Large-package mode (≥ 40 MB)
 
 Packages over 40 MB switch automatically to `fast-large` mode: `scanner/dex_fast.py` indexes the DEX string / type / method tables without building an androguard object or parsing bytecode/annotations; rule matching uses the merged broad-regex prefilter in `RuleEngine.match_filters()`.
@@ -101,8 +120,8 @@ Across four commercial packages (Anjuke, Zhihu, JD, Alipay), **234/234** finding
 From `docs/numbers.json` (frozen rule snapshot):
 
 - 119 rules — high 31 / medium 57 / low 31
-- 54 scanner modules, 98 Python files, 27,270 lines
-- 192 tests passing; 18 benchmark samples; 100% recall; 396 findings
+- 54 scanner modules, 99 Python files, 27,609 lines
+- 297 tests passing; 18 benchmark samples; 100% recall; 396 findings
 
 ## Rule freeze and number consistency
 

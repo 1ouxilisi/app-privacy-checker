@@ -319,6 +319,75 @@ def cmd_dashboard(args):
         sys.exit(1)
 
 
+def cmd_diff(args):
+    """对比两次扫描结果，用于整改验证"""
+    from scanner.result_comparator import ResultComparator, load_result_json
+
+    for path in (args.old, args.new):
+        if not os.path.exists(path):
+            print(f"[错误] 文件不存在: {path}")
+            sys.exit(2)
+
+    try:
+        old_results, old_summary, old_info = load_result_json(args.old)
+        new_results, new_summary, new_info = load_result_json(args.new)
+    except Exception as e:
+        print(f"[错误] 读取结果文件失败: {e}")
+        sys.exit(2)
+
+    if not old_results and not new_results:
+        print("[错误] 两份结果都没有命中项，无可对比内容")
+        sys.exit(2)
+
+    comparator = ResultComparator()
+    comparator.set_old(old_results, old_summary, old_info)
+    comparator.set_new(new_results, new_summary, new_info)
+    diff = comparator.compare()
+
+    if args.format == "json":
+        import json as _json
+        payload = {
+            "old_version": old_info.get("version_name") or "",
+            "new_version": new_info.get("version_name") or "",
+            "summary_diff": diff["summary_diff"],
+            "stats": diff["stats"],
+            "verdict": diff["verdict"],
+            "verdict_label": diff["verdict_label"],
+            "added": [{"id": r.get("id", ""), "name": r.get("name", ""),
+                       "risk_level": r.get("risk_level", "")} for r in diff["added"]],
+            "fixed": [{"id": r.get("id", ""), "name": r.get("name", ""),
+                       "risk_level": r.get("risk_level", "")} for r in diff["fixed"]],
+            "persisted_ids": [p.get("id", "") for p in diff["persisted"]],
+        }
+        text = _json.dumps(payload, ensure_ascii=False, indent=2)
+    elif args.format == "markdown":
+        text = comparator.generate_markdown(diff)
+    else:
+        text = comparator.generate_report(diff)
+
+    if args.output:
+        with open(args.output, "w", encoding="utf-8") as f:
+            f.write(text if text.endswith("\n") else text + "\n")
+        print(f"[成功] 差异报告已生成: {args.output}")
+        sd = diff["summary_diff"]
+        print("[结论] %s：命中规则 %d → %d（%+d），高风险 %d → %d（%+d），新增 %d / 修复 %d / 持续 %d" % (
+            diff["verdict_label"], sd["old_total"], sd["new_total"], sd["total_change"],
+            sd["old_high"], sd["new_high"], sd["high_change"],
+            diff["stats"]["added_count"], diff["stats"]["fixed_count"],
+            diff["stats"]["persisted_count"]))
+    else:
+        print(text)
+
+    # CI/CD 门禁
+    sd = diff["summary_diff"]
+    if args.fail_on_regress and (sd["high_change"] > 0 or sd["total_change"] > 0):
+        print("[CI] 整改后问题数或高风险增加，返回非零退出码")
+        sys.exit(1)
+    if args.fail_on_added and diff["stats"]["added_count"] > 0:
+        print("[CI] 检测到新增问题，返回非零退出码")
+        sys.exit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="App 隐私合规检测平台 v%s - 支持 Android APK / iOS IPA" % __version__,
@@ -345,6 +414,9 @@ def main():
 
   # 生成数据仪表盘
   python main.py dashboard --output dashboard.html
+
+  # 整改验证：对比整改前后两次扫描结果
+  python main.py diff --old before.json --new after.json --format markdown -o 整改验证.md
         """
     )
     subparsers = parser.add_subparsers(dest="command", help="可用命令")
@@ -380,6 +452,18 @@ def main():
     dp = subparsers.add_parser("dashboard", help="生成数据仪表盘")
     dp.add_argument("--output", "-o", help="输出HTML文件路径")
 
+    # diff 命令
+    dfp = subparsers.add_parser("diff", help="对比两次扫描结果（整改验证）")
+    dfp.add_argument("--old", required=True, help="基线结果 JSON（整改前）")
+    dfp.add_argument("--new", required=True, help="本次结果 JSON（整改后）")
+    dfp.add_argument("--format", default="text", choices=["text", "markdown", "json"],
+                     help="输出格式：text/markdown/json（默认 text）")
+    dfp.add_argument("--output", "-o", help="将差异报告写入文件")
+    dfp.add_argument("--fail-on-regress", action="store_true",
+                     help="CI/CD：问题数或高风险高于基线时返回非零退出码")
+    dfp.add_argument("--fail-on-added", action="store_true",
+                     help="CI/CD：出现新增问题时返回非零退出码")
+
     args = parser.parse_args()
 
     if args.command == "scan":
@@ -390,6 +474,8 @@ def main():
         cmd_rules(args)
     elif args.command == "dashboard":
         cmd_dashboard(args)
+    elif args.command == "diff":
+        cmd_diff(args)
     else:
         parser.print_help()
 

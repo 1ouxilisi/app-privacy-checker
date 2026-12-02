@@ -10,6 +10,11 @@ from typing import List, Dict, Tuple, Optional
 from collections import defaultdict
 
 
+def _signed(n: int) -> str:
+    """变化量展示：0 不带符号，避免出现 "+0"。"""
+    return "0" if n == 0 else "%+d" % n
+
+
 class ResultComparator:
     """检测结果对比器"""
 
@@ -165,10 +170,10 @@ class ResultComparator:
         # 摘要差异
         sd = diff["summary_diff"]
         lines.append("【问题数量变化】")
-        lines.append(f"  总计: {sd['old_total']} → {sd['new_total']} (变化: {sd['total_change']:+d})")
-        lines.append(f"  高风险: {sd['old_high']} → {sd['new_high']} (变化: {sd['high_change']:+d})")
-        lines.append(f"  中风险: {sd['old_medium']} → {sd['new_medium']} (变化: {sd['medium_change']:+d})")
-        lines.append(f"  低风险: {sd['old_low']} → {sd['new_low']} (变化: {sd['low_change']:+d})")
+        lines.append(f"  总计: {sd['old_total']} → {sd['new_total']} (变化: {_signed(sd['total_change'])})")
+        lines.append(f"  高风险: {sd['old_high']} → {sd['new_high']} (变化: {_signed(sd['high_change'])})")
+        lines.append(f"  中风险: {sd['old_medium']} → {sd['new_medium']} (变化: {_signed(sd['medium_change'])})")
+        lines.append(f"  低风险: {sd['old_low']} → {sd['new_low']} (变化: {_signed(sd['low_change'])})")
         lines.append("")
 
         # 统计
@@ -213,21 +218,137 @@ class ResultComparator:
         """
         从两个JSON结果文件对比
         """
-        import json
-        with open(old_file, "r", encoding="utf-8") as f:
-            old_data = json.load(f)
-        with open(new_file, "r", encoding="utf-8") as f:
-            new_data = json.load(f)
+        old_results, old_summary, old_scan = load_result_json(old_file)
+        new_results, new_summary, new_scan = load_result_json(new_file)
 
         comparator = ResultComparator()
-        comparator.set_old(
-            old_data.get("results", []),
-            old_data.get("summary", {}),
-            old_data.get("scan_data", {})
-        )
-        comparator.set_new(
-            new_data.get("results", []),
-            new_data.get("summary", {}),
-            new_data.get("scan_data", {})
-        )
+        comparator.set_old(old_results, old_summary, old_scan)
+        comparator.set_new(new_results, new_summary, new_scan)
         return comparator.compare()
+
+    def generate_markdown(self, diff: Dict = None) -> str:
+        """生成整改验证用的 Markdown 差异报告"""
+        if diff is None:
+            diff = self.compare()
+
+        old_ver = self.old_scan_data.get("version_name") or self.old_scan_data.get("version") or "未知"
+        new_ver = self.new_scan_data.get("version_name") or self.new_scan_data.get("version") or "未知"
+        app_name = self.new_scan_data.get("app_name") or self.old_scan_data.get("app_name") or ""
+        package_name = self.new_scan_data.get("package_name") or self.old_scan_data.get("package_name") or ""
+
+        sd = diff["summary_diff"]
+        st = diff["stats"]
+        risk_cn = {"high": "高", "medium": "中", "low": "低"}
+
+        lines = []
+        title = "整改前后差异对比报告"
+        if app_name:
+            title = "%s - %s" % (app_name, title)
+        lines.append("# %s" % title)
+        lines.append("")
+        if package_name:
+            lines.append("- 应用包名：`%s`" % package_name)
+        lines.append("- 对比基线：%s" % old_ver)
+        lines.append("- 对比对象：%s" % new_ver)
+        lines.append("- 总体判定：**%s**" % diff["verdict_label"])
+        lines.append("")
+
+        lines.append("## 一、问题数量变化")
+        lines.append("")
+        lines.append("| 指标 | 基线 | 本次 | 变化 |")
+        lines.append("|---|---|---|---|")
+        lines.append("| 命中规则数 | %d | %d | %s |" % (sd["old_total"], sd["new_total"], _signed(sd["total_change"])))
+        lines.append("| 高风险 | %d | %d | %s |" % (sd["old_high"], sd["new_high"], _signed(sd["high_change"])))
+        lines.append("| 中风险 | %d | %d | %s |" % (sd["old_medium"], sd["new_medium"], _signed(sd["medium_change"])))
+        lines.append("| 低风险 | %d | %d | %s |" % (sd["old_low"], sd["new_low"], _signed(sd["low_change"])))
+        lines.append("")
+        lines.append("> 口径：以上按“命中规则条数”统计，同一规则命中多处只计一条。")
+        lines.append("")
+
+        lines.append("## 二、差异统计")
+        lines.append("")
+        lines.append("| 分类 | 合计 | 高 | 中 | 低 |")
+        lines.append("|---|---|---|---|---|")
+        lines.append("| 新增问题 | %d | %d | %d | %d |" % (
+            st["added_count"], st["added_high"], st["added_medium"], st["added_low"]))
+        lines.append("| 已修复 | %d | %d | %d | %d |" % (
+            st["fixed_count"], st["fixed_high"], st["fixed_medium"], st["fixed_low"]))
+        lines.append("| 持续存在 | %d | - | - | - |" % st["persisted_count"])
+        lines.append("")
+
+        def _table(title_text, rows, extra_header=None, extra_value=None):
+            lines.append("## %s" % title_text)
+            lines.append("")
+            if not rows:
+                lines.append("（无）")
+                lines.append("")
+                return
+            if extra_header:
+                lines.append("| 规则ID | 规则名称 | 风险 | %s |" % extra_header)
+                lines.append("|---|---|---|---|")
+            else:
+                lines.append("| 规则ID | 规则名称 | 风险 |")
+                lines.append("|---|---|---|")
+            order = {"high": 0, "medium": 1, "low": 2, "info": 3}
+            for r in sorted(rows, key=lambda x: order.get(x.get("risk_level", ""), 4)):
+                base = "| %s | %s | %s |" % (
+                    r.get("id", ""), r.get("name", ""), risk_cn.get(r.get("risk_level", ""), r.get("risk_level", "")))
+                if extra_header:
+                    base += " %s |" % (extra_value(r) if extra_value else "")
+                lines.append(base)
+            lines.append("")
+
+        _table("三、新增问题（本次新出现，需评估）", diff["added"])
+        _table("四、已修复（基线有、本次未命中）", diff["fixed"])
+        _table(
+            "五、持续存在（两版均命中）",
+            diff["persisted"],
+            extra_header="命中数变化",
+            extra_value=lambda p: p.get("match_count_change", 0),
+        )
+
+        lines.append("---")
+        lines.append("")
+        lines.append("说明：本报告由检测平台按同一规则集对比两次扫描结果生成，"
+                     "仅反映规则命中变化，不等同于整改已完成或应用合规。")
+        return "\n".join(lines)
+
+
+def load_result_json(path: str) -> Tuple[List[Dict], Dict, Dict]:
+    """读取扫描结果 JSON，兼容导出格式与裸结果数组。
+
+    返回 (results, summary, scan_info)；summary 缺失时按 results 现场推算，
+    避免因上游未写 summary 导致对比结果全为 0。
+    """
+    import json
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    if isinstance(data, list):
+        results = data
+        summary = {}
+        scan_info = {"app_name": "", "package_name": "", "version_name": ""}
+    else:
+        results = data.get("results") or data.get("issues") or []
+        summary = dict(data.get("summary") or {})
+        app_info = data.get("app_info") or {}
+        basic = data.get("basic_info") or {}
+        scan_info = {
+            "app_name": app_info.get("app_name") or basic.get("app_name") or "",
+            "package_name": app_info.get("package_name") or basic.get("package_name")
+            or basic.get("bundle_id") or "",
+            "version_name": app_info.get("version") or basic.get("version_name")
+            or basic.get("version") or "",
+        }
+        if not scan_info["version_name"]:
+            scan_info["version_name"] = data.get("tool_version") and ("工具 " + str(data["tool_version"])) or ""
+
+    if not summary or "total" not in summary:
+        summary = {
+            "total": len(results),
+            "high": sum(1 for r in results if r.get("risk_level") == "high"),
+            "medium": sum(1 for r in results if r.get("risk_level") == "medium"),
+            "low": sum(1 for r in results if r.get("risk_level") == "low"),
+        }
+
+    return results, summary, scan_info

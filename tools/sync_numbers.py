@@ -70,9 +70,12 @@ def code_stats():
 
     scanner_mods = [f for f in glob.glob(os.path.join(ROOT, "scanner", "*.py"))
                     if os.path.basename(f) != "__init__.py"]
+    # 仅本机内部基准审计脚本（见 .gitignore），不随公开仓分发，不计入对外代码规模
+    local_only_tools = {"audit_expected.py", "audit_coverage.py", "cut_baseline.py"}
     py_all = [f for f in glob.glob(os.path.join(ROOT, "**", "*.py"), recursive=True)
               if "_archive" not in f and "__pycache__" not in f
-              and not os.path.basename(f).startswith("_tmp")]
+              and not os.path.basename(f).startswith("_tmp")
+              and os.path.basename(f) not in local_only_tools]
     return {"scanner_modules": len(scanner_mods), "py_files": len(py_all),
             "code_lines": lines(py_all)}
 

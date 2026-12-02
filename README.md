@@ -44,6 +44,7 @@
 - **数据仪表盘**：综合合规评分、风险趋势图、高风险应用 TOP10
 - **规则编辑器**：GUI 可视化增删改规则，无需手写 YAML
 - **CI/CD 集成**：静默模式、退出码、命令行全功能
+- **整改验证**：对比整改前后两次扫描结果，输出新增/已修复/持续问题清单，可直接进 CI 门禁
 
 ## 快速开始
 
@@ -91,6 +92,29 @@ python main.py rules --list --risk high
 # 生成数据仪表盘
 python main.py dashboard --output dashboard.html
 ```
+
+### 整改验证（对比整改前后）
+
+先各导一份 JSON，再对比两次结果。输出新增问题、已修复、持续存在问题三类清单，
+避免“改完不复测、不知道到底修没修干净”。
+
+```bash
+# 基线：整改前扫一次，导出 JSON
+python main.py scan --file app_v1.apk --format json -o before/
+
+# 整改后再扫一次
+python main.py scan --file app_v2.apk --format json -o after/
+
+# 生成整改验证报告（Markdown，可直接交付客户）
+python main.py diff --old before/app_v1.json --new after/app_v2.json \
+  --format markdown -o 整改验证.md
+
+# CI 门禁：问题数或高风险比基线多、或出现新增问题，返回非零退出码
+python main.py diff --old before/app_v1.json --new after/app_v2.json --fail-on-regress
+```
+
+判定规则：高风险减少记为“改善”，高风险增加记为“恶化”；高风险持平时按问题总数变化判
+“略有改善 / 略有恶化 / 无变化”。报告只反映同一规则集下的命中变化，不等同于整改完成。
 
 ### 大包模式（≥ 40 MB 自动启用）
 
@@ -246,7 +270,7 @@ Web 版用 `App隐私合规检测-v18.spec` 打包，`console=False`：双击不
 ```
 app-privacy-checker/
 ├── app_web_v17.py            # Web 主入口（v18，Flask 蓝图注册 + 角色首页 + 统一扫描 + 结果/状态 API）
-├── main.py                   # 命令行入口（v5.0 子命令架构）
+├── main.py                   # 命令行入口（scan / info / rules / dashboard / diff）
 ├── app.py                    # PySide6 桌面 GUI 入口
 ├── app_web.py                # 旧版 Web（v8，已弃用，仅保留对照）
 ├── build.bat / *.spec        # PyInstaller 打包脚本
@@ -264,7 +288,7 @@ app-privacy-checker/
 │   ├── network_data.yaml     # 网络与数据 14条
 │   └── privacy_compliance.yaml # 隐私合规 15条
 ├── templates/ static/        # Web 页面模板与静态资源
-├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径 / 导出格式，共 192 项测试）
+├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径 / 导出格式，共 297 项测试）
 └── docs/                     # 文档
     ├── 用户手册.md            # 使用手册
     └── CHANGELOG.md          # 更新日志
