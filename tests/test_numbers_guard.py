@@ -48,3 +48,30 @@ def test_unfrozen_rules_flag(tmp_path):
         assert out and "未冻结" in out[0][3]
     finally:
         cn.ROOT, cn.BENCH_DIR = old
+
+
+def _write_doc(tmp_path, text):
+    p = tmp_path / "README.md"
+    p.write_text(text, encoding="utf-8")
+    return str(p)
+
+
+def test_py_files_mismatch_flags(tmp_path):
+    p = _write_doc(tmp_path, "- 54 scanner modules, 99 Python files, 26,354 lines\n")
+    out = cn.check(p, {"py_files": 95, "tests": 108})
+    assert out, "文件数不一致必须报冲突"
+    assert any("文件数" in o[2] for o in out)
+
+
+def test_tests_mismatch_flags(tmp_path):
+    p = _write_doc(tmp_path, "- 99 tests passing; 18 benchmark samples\n")
+    out = cn.check(p, {"py_files": 95, "tests": 108})
+    assert out, "测试数不一致必须报冲突"
+    assert any("测试数" in o[2] for o in out)
+
+
+def test_matching_scale_passes(tmp_path):
+    p = _write_doc(tmp_path, "- 95 Python files, 26,354 lines; 108 tests passing\n")
+    out = cn.check(p, {"py_files": 95, "tests": 108, "code_lines": 26354})
+    assert out == []
+

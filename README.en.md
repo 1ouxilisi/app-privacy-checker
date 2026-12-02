@@ -2,7 +2,7 @@
 
 A local-first static analysis tool that scans Android APK and iOS IPA packages for privacy-compliance issues: permissions, third-party SDK fingerprints, sensitive behaviors, exported components, network/data exposure, and privacy-policy compliance. It ships a Flask web UI, a PySide6 desktop GUI, and a command-line interface with CI/CD exit codes.
 
-> Verified locally: 91 test cases pass (pytest 9.2, Python 3.13). Snapshot numbers come from `docs/numbers.json`; run `tools/check_numbers.py` before quoting any figure externally.
+> Verified locally: 133 test cases pass (pytest 9.2, Python 3.13). Snapshot numbers come from `docs/numbers.json`; run `tools/check_numbers.py` before quoting any figure externally.
 
 ## Features
 
@@ -44,6 +44,8 @@ Word, HTML, PDF, JSON, CSV, Excel (three sheets: summary / detail / remediation 
 ```bash
 pip install -r requirements.txt
 ```
+
+Development / test / packaging tools live in `requirements-dev.txt` (inherits the runtime dependencies).
 
 ### Web mode (primary entry)
 ```bash
@@ -99,8 +101,8 @@ Across four commercial packages (Anjuke, Zhihu, JD, Alipay), **234/234** finding
 From `docs/numbers.json` (frozen rule snapshot):
 
 - 119 rules — high 31 / medium 57 / low 31
-- 54 scanner modules, 98 Python files, 26,564 lines
-- 91 tests passing; 18 benchmark samples; 100% recall; 396 findings
+- 54 scanner modules, 96 Python files, 26,601 lines
+- 133 tests passing; 18 benchmark samples; 100% recall; 396 findings
 
 ## Rule freeze and number consistency
 

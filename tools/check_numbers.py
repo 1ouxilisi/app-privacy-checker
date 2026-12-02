@@ -24,21 +24,14 @@ import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-CASE_DIR = r"C:\Users\ASUS\Doubao\chats\2026-11-30\new-chat-21\app-privacy-checker-案例包"
-BENCH_DIR = r"C:\Users\ASUS\Doubao\chats\2026-11-30\new-chat-23\case\benchmark"
-PAGE = r"C:\Users\ASUS\Doubao\chats\2026-12-01\new-chat-38\产品页\App隐私合规检测.html"
+# 基准快照目录：可选，放在仓内 samples/benchmark；不存在时相关检查自动跳过
+BENCH_DIR = os.path.join(ROOT, "samples", "benchmark")
 
 # 当前口径文件：这些必须与 numbers.json 一致
 CURRENT = [
     os.path.join(ROOT, "README.md"),
-    os.path.join(ROOT, "docs", "PRODUCT_INFO.md"),
-    os.path.join(ROOT, "docs", "定价策略与商业模式.md"),
-    os.path.join(CASE_DIR, "01_项目案例.md"),
-    os.path.join(CASE_DIR, "02_技术架构.md"),
-    os.path.join(CASE_DIR, "03_定价与交付方案.md"),
-    os.path.join(CASE_DIR, "05_能力与证据卡.md"),
-    os.path.join(CASE_DIR, "交付样张", "README.md"),
-    PAGE,
+    os.path.join(ROOT, "README.en.md"),
+    os.path.join(ROOT, "docs", "用户手册.md"),
 ]
 
 SKIP = ("04_口径修订记录.md", "检测能力对照表.md", "性能基线报告.md")
@@ -52,6 +45,10 @@ RULES = [
     (re.compile(r"SDK\s*(?:维度)?\s*(?:误报\s*)?0/(\d+)"), "fp_sdk", "SDK 误报分母"),
     (re.compile(r"扫描引擎\s*\*{0,2}(\d+)\s*个"), "scanner_modules", "扫描引擎模块数"),
     (re.compile(r"代码\s*\*{0,2}([\d,]+)\s*行"), "code_lines", "代码行数"),
+    (re.compile(r"(\d+)\s*Python files"), "py_files", "Python 文件数"),
+    (re.compile(r"(\d+)\s*个代码文件"), "py_files", "Python 文件数"),
+    (re.compile(r"(\d+)\s*tests?\s+passing"), "tests", "测试数"),
+    (re.compile(r"(\d+)\s*项测试"), "tests", "测试数"),
 ]
 
 # 这些短语是允许的（历史表述、区间说明），命中则忽略

@@ -28,10 +28,11 @@ DOC_GLOBS = [
     "gui/*.py",
 ]
 
-CASE_DIRS = [
-    r"C:\Users\ASUS\Doubao\chats\2026-11-30\new-chat-21\app-privacy-checker-案例包",
-    r"C:\Users\ASUS\Doubao\chats\2026-11-30\new-chat-23\case",
-]
+# 可选的外部案例包目录：通过环境变量 SYNC_CASE_DIRS 以分号分隔传入；默认为空
+CASE_DIRS = [d for d in os.environ.get("SYNC_CASE_DIRS", "").split(";") if d]
+
+# 历史记录 / 历史快照文件：里面的旧数字是当时口径的留档，不随本轮替换
+SKIP_NAMES = ("04_口径修订记录.md", "检测能力对照表.md", "性能基线报告.md")
 
 
 def rule_stats():
@@ -94,7 +95,10 @@ def benchmark_stats():
     benchmark_metrics.json，连 `--sample openhab` 这种单样本复跑也会把它写成 1 行，
     直接拿实时文件取数会把对外口径瞬间写成"1 个样本"。快照不存在时才退回实时报告。
     """
-    snap = os.path.join(CASE_DIRS[1], "benchmark", "benchmark_snapshot.json")
+    if not CASE_DIRS:
+        return {}
+    bench_root = os.path.join(CASE_DIRS[-1], "benchmark")
+    snap = os.path.join(bench_root, "benchmark_snapshot.json")
     try:
         d = json.load(io.open(snap, encoding="utf-8"))
         rows = d.get("rows") or []
@@ -104,7 +108,7 @@ def benchmark_stats():
     except Exception:
         pass
 
-    p = os.path.join(CASE_DIRS[1], "benchmark", "benchmark_metrics.json")
+    p = os.path.join(bench_root, "benchmark_metrics.json")
     try:
         d = json.load(io.open(p, encoding="utf-8"))
         rows = d.get("rows") or d.get("samples") or d.get("results") or []
@@ -135,6 +139,12 @@ def replace_numbers(files, old, new):
         pairs.append(("%d 个扫描引擎" % old["scanner_modules"], "%d 个扫描引擎" % new["scanner_modules"]))
     if old.get("code_lines") and new.get("code_lines"):
         pairs.append(("%s 行" % format(old["code_lines"], ","), "%s 行" % format(new["code_lines"], ",")))
+        pairs.append(("%s lines" % format(old["code_lines"], ","), "%s lines" % format(new["code_lines"], ",")))
+    if old.get("py_files") and new.get("py_files"):
+        pairs.append(("%d Python files" % old["py_files"], "%d Python files" % new["py_files"]))
+        pairs.append(("%d 个代码文件" % old["py_files"], "%d 个代码文件" % new["py_files"]))
+    if old.get("tests") and new.get("tests"):
+        pairs.append(("%d tests passing" % old["tests"], "%d tests passing" % new["tests"]))
 
     changed = []
     for p in files:
@@ -185,6 +195,7 @@ def main():
     for d in CASE_DIRS:
         files.extend(glob.glob(os.path.join(d, "*.md")))
         files.extend(glob.glob(os.path.join(d, "*.html")))
+    files = [f for f in files if os.path.basename(f) not in SKIP_NAMES]
     changed = replace_numbers(files, old, nums)
     print("替换文件数:", len(changed))
     for c in changed:
