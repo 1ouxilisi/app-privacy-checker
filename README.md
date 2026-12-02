@@ -263,10 +263,9 @@ app-privacy-checker/
 │   ├── network_data.yaml     # 网络与数据 14条
 │   └── privacy_compliance.yaml # 隐私合规 15条
 ├── templates/ static/        # Web 页面模板与静态资源
-├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径 / 导出格式，共 52 项）
+├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径 / 导出格式，共 91 项）
 └── docs/                     # 文档
-    ├── USER_MANUAL.md        # 使用手册
-    ├── PRODUCT_INFO.md       # 产品介绍
+    ├── 用户手册.md            # 使用手册
     └── CHANGELOG.md          # 更新日志
 ```
 
@@ -283,6 +282,9 @@ app-privacy-checker/
 
 本工具仅限检测自己拥有或已获授权的应用，不得用于未经授权的应用分析。检测结果仅供参考，不构成法律意见。
 
+## 授权
+
+本软件为商业授权，按份出售，不开放源代码。一份授权对应一个购买主体，可在内部使用并按其客户数量交付检测报告；未经书面许可不得复制、分发、转售或再许可。条款见 `LICENSE`。此前以 MIT 发布的副本，其已获授权不受影响。
 ## 版本历史
 
 - **v18.0**：Flask Web 主入口（`app_web_v17.py`），角色化首页、统一扫描上传、扫描任务状态/结果 API，接入 AI 分析与误报过滤；pytest 覆盖 Web e2e / 引擎 / AI 模块共 46 项；真实 APK 静态扫描链路实测通过，androguard 内部日志降噪，界面截图见 `docs/screenshots/`

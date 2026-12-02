@@ -99,7 +99,7 @@ Across four commercial packages (Anjuke, Zhihu, JD, Alipay), **234/234** finding
 From `docs/numbers.json` (frozen rule snapshot):
 
 - 119 rules — high 31 / medium 57 / low 31
-- 54 scanner modules, 96 Python files, 26,394 lines
+- 54 scanner modules, 98 Python files, 26,564 lines
 - 91 tests passing; 18 benchmark samples; 100% recall; 396 findings
 
 ## Rule freeze and number consistency
@@ -129,4 +129,4 @@ python tools/check_numbers.py         # exit non-zero if docs still cite old num
 
 ## License
 
-MIT — see `LICENSE`. Sample data and models, where included, are for demonstration only.
+Commercial, per-copy license — see `LICENSE`. This software is proprietary: redistribution, resale and sublicensing are not permitted. Sample data and models, where included, are for demonstration only.
