@@ -278,6 +278,9 @@ def cmd_status(args):
         print(line)
     rec = load_pass()
     print(f"解锁口令：{'已设置（%s，%s）' % (rec.get('set_at'), rec.get('operator')) if rec else '未设置（解冻前必须先 setpass）'}")
+    if not rec:
+        print("当前无人可解冻：没有口令，任何会话（包括助手）都开不了锁——这是最严状态。")
+        print("需要改规则那天，在真实终端跑 setpass 现设一个只有你知道的口令（别发到对话里）。")
     return 0 if ok else 1
 
 
