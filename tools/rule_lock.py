@@ -32,6 +32,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK_FILE = ROOT / "rules" / ".rule_lock.json"
+UNFROZEN = ROOT / "rules" / ".rule_unfrozen.json"
 JOURNAL = ROOT / "docs" / "规则冻结记录.md"
 
 
@@ -112,6 +113,12 @@ def cmd_freeze(args):
     LOCK_FILE.write_text(json.dumps(lock, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for p in targets():
         set_readonly(p, True)
+    if UNFROZEN.exists():
+        try:
+            set_readonly(UNFROZEN, False)
+        except OSError:
+            pass
+        UNFROZEN.unlink()
     print(f"已冻结 {len(digests)} 个文件，combined={lock['combined'][:16]}…")
     for k, v in digests.items():
         print(f"  {v[:12]}  {k}")
@@ -120,16 +127,45 @@ def cmd_freeze(args):
 
 
 def cmd_unfreeze(args):
+    """解冻必须带对当前 combined 前 8 位 + 足够长的原因，否则拒绝。
+
+    没有这道闸，任何并发会话都能悄悄解冻改规则，对外数字第二天就失真。
+    """
     lock = load_lock()
+    if not lock:
+        print("[!] 当前没有冻结锁，无需解冻。")
+        return 2
+
+    want = lock["combined"][:8]
+    if getattr(args, "confirm", "") != want:
+        print(f"[!] 拒绝解冻：需要 --confirm {want}（当前冻结 combined 前 8 位）。")
+        print("    先跑 python tools/rule_lock.py status，确认你要改的正是这一版规则。")
+        return 2
+
+    reason = (args.reason or "").strip()
+    if len(reason) < 10:
+        print("[!] 拒绝解冻：--reason 太短。写清楚为什么必须改、改完谁负责重跑基准（至少 10 个字）。")
+        return 2
+
     for p in targets():
         if p.exists():
             set_readonly(p, False)
-    if LOCK_FILE.exists():
-        set_readonly(LOCK_FILE, False)
-        LOCK_FILE.unlink()
-    print(f"已解除只读并删除锁文件（{len(lock['files']) if lock else 0} 个文件）。")
+    set_readonly(LOCK_FILE, False)
+    LOCK_FILE.unlink()
+
+    operator = os.environ.get("USERNAME") or os.environ.get("USER") or "unknown"
+    UNFROZEN.write_text(json.dumps({
+        "unfrozen_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "operator": operator,
+        "reason": reason,
+        "note": args.note or "",
+        "prev_combined": lock["combined"],
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    print(f"已解除只读并删除锁文件（{len(lock.get('files', {}))} 个文件）。")
     print("改完规则后请重新 freeze，否则 pytest 会因缺少锁而失败。")
-    journal(f"解冻（原因：{args.reason}）")
+    journal(f"解冻（操作者 {operator}；原因：{reason}；原 combined={lock['combined'][:16]}…"
+            + (f"；说明：{args.note}" if args.note else "") + "）")
     return 0
 
 
@@ -137,7 +173,17 @@ def check():
     """返回 (ok, lines)。供 status 与测试复用。"""
     lock = load_lock()
     if not lock:
-        return False, ["没有找到 rules/.rule_lock.json：规则未冻结。先跑 python tools/rule_lock.py freeze"]
+        msg = ["没有找到 rules/.rule_lock.json：规则未冻结。先跑 python tools/rule_lock.py freeze"]
+        if UNFROZEN.exists():
+            try:
+                u = json.loads(UNFROZEN.read_text(encoding="utf-8"))
+                msg.insert(0, "规则当前处于解冻状态：%s 由 %s 解冻，原因「%s」，原 combined=%s…"
+                           % (u.get("unfrozen_at"), u.get("operator"), u.get("reason"),
+                              str(u.get("prev_combined"))[:16]))
+                msg.insert(1, "这期间跑出来的基准数字与对外材料都不代表冻结口径。")
+            except Exception:
+                msg.insert(0, "检测到 rules/.rule_unfrozen.json，但内容无法解析。")
+        return False, msg
     cur = current_digests()
     old = lock["files"]
     lines = []
@@ -174,8 +220,10 @@ def main():
     p_freeze.add_argument("--note", default="", help="这批规则的说明")
     p_freeze.set_defaults(func=cmd_freeze)
 
-    p_unfreeze = sub.add_parser("unfreeze", help="解除只读、删除锁文件")
-    p_unfreeze.add_argument("--reason", required=True, help="为什么必须改规则")
+    p_unfreeze = sub.add_parser("unfreeze", help="解除只读、删除锁文件（需要 combined 前 8 位确认）")
+    p_unfreeze.add_argument("--reason", required=True, help="为什么必须改规则（≥10 字，会记进冻结记录）")
+    p_unfreeze.add_argument("--confirm", required=True, help="当前冻结 combined 的前 8 位，先跑 status 取")
+    p_unfreeze.add_argument("--note", default="", help="这次改了什么（可留空）")
     p_unfreeze.set_defaults(func=cmd_unfreeze)
 
     p_status = sub.add_parser("status", help="检查是否漂移")

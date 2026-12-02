@@ -146,14 +146,18 @@ python tools/verify_evidence.py --apk app.apk --report 报告.json --out verify.
 ### 规则冻结（数字对应哪版规则）
 
 ```bash
-python tools/rule_lock.py status     # 规则是否变动，漂移则退出码 1
+python tools/rule_lock.py status     # 规则是否变动，漂移则退出码 1；同时打印 combined 前 8 位
 python tools/rule_lock.py freeze --note "v18.3 终版"
-python tools/rule_lock.py unfreeze --reason "为什么要改"
+python tools/rule_lock.py unfreeze --confirm <combined 前 8 位> --reason "为什么要改"
 ```
 
 `freeze` 把 `rules/*.yaml`、`rules/rules_manifest.json`、`scanner/rule_engine.py` 的 sha256 写进
 `rules/.rule_lock.json` 并置只读；`tests/test_rule_lock.py` 会在规则漂移时让 pytest 直接红。
-解冻会记进 `docs/规则冻结记录.md`。对外材料里的每个数字都能对应到一次冻结快照，不会再出现
+
+`unfreeze` 是闸门：必须带当前冻结 `combined` 的前 8 位（`status` 会打印）和不少于 10 个字的原因，
+两者不对就退出码 2、文件一个都不动。通过后会写 `rules/.rule_unfrozen.json`（谁、何时、原因、原
+combined），并把同一份信息追加到 `docs/规则冻结记录.md`；此时 `status` 会直接告诉你"规则处于解冻
+状态、这期间跑出的数字不代表冻结口径"。对外材料里的每个数字都能对应到一次冻结快照，不会再出现
 "报告刚发出去、规则已经变了"。
 
 ### 对外数字一致性（发材料前跑一次）
