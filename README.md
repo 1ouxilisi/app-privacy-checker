@@ -147,19 +147,23 @@ python tools/verify_evidence.py --apk app.apk --report 报告.json --out verify.
 ### 规则冻结（数字对应哪版规则）
 
 ```bash
-python tools/rule_lock.py status     # 规则是否变动，漂移则退出码 1；同时打印 combined 前 8 位
+python tools/rule_lock.py status     # 规则是否变动，漂移则退出码 1；同时打印口令状态
+python tools/rule_lock.py setpass    # 首次：在终端里交互设置解锁口令（只存 PBKDF2 哈希）
 python tools/rule_lock.py freeze --note "v18.3 终版"
-python tools/rule_lock.py unfreeze --confirm <combined 前 8 位> --reason "为什么要改"
+python tools/rule_lock.py unfreeze --pass '***' --reason "为什么要改"
 ```
 
 `freeze` 把 `rules/*.yaml`、`rules/rules_manifest.json`、`scanner/rule_engine.py` 的 sha256 写进
 `rules/.rule_lock.json` 并置只读；`tests/test_rule_lock.py` 会在规则漂移时让 pytest 直接红。
 
-`unfreeze` 是闸门：必须带当前冻结 `combined` 的前 8 位（`status` 会打印）和不少于 10 个字的原因，
-两者不对就退出码 2、文件一个都不动。通过后会写 `rules/.rule_unfrozen.json`（谁、何时、原因、原
-combined），并把同一份信息追加到 `docs/规则冻结记录.md`；此时 `status` 会直接告诉你"规则处于解冻
-状态、这期间跑出的数字不代表冻结口径"。对外材料里的每个数字都能对应到一次冻结快照，不会再出现
-"报告刚发出去、规则已经变了"。
+`unfreeze` 是闸门，要**本人在场**：必须提供 `setpass` 设过的口令（PBKDF2-SHA256，20 万次迭代，
+不存明文）+ 不少于 10 个字的原因，否则退出码 2、文件一个都不动。`setpass` 只在真实终端里可用
+（`sys.stdin.isatty()`），所以无人值守的会话既开不了锁、也没法偷偷先设一个口令。解冻成功会写
+`rules/.rule_unfrozen.json`（谁、何时、原因、原 combined）并追加进 `docs/规则冻结记录.md`；此时
+`status` 会直接说"规则处于解冻状态、这期间跑出的数字不代表冻结口径"。
+
+> 代价说清楚：口令一旦设了就只有你知道，我也开不了锁。要改规则时，把你的口令给我（或你自己
+> 跑 `unfreeze` 再让我接手），这条链路才会动。
 
 ### 对外数字一致性（发材料前跑一次）
 
@@ -179,6 +183,26 @@ python tools/check_numbers.py        # 退出码非 0 = 有文档还在写旧数
 `benchmark.py` 现在也是安全的：整体跑会先把上一版报告备份到 `history/`，`--sample <name>`
 只写 `benchmark_report__<name>.md`、不碰整体口径文件，且带 `.run.lock` 互斥——两个会话同时跑
 不会再互相覆盖成"样本数 1"。
+
+`check_numbers.py` 还盯两件"文档自洽但口径已过期"的事：
+
+- **样本集合**：`samples/` 里的 APK 必须和冻结快照里的样本完全一致。只往目录里丢一个新包、
+  不改任何文档，17 样本的口径其实已经过期了，脚本会直接点出来。
+- **快照↔numbers.json**：快照换了（样本数或合计变了）而没人重跑 `sync_numbers` 时，文档会继续
+  引用旧数字，这里报冲突。
+
+### 覆盖与误报的独立复核（绕开规则引擎）
+
+```bash
+python tools/audit_coverage.py       # 写 docs/覆盖与误报独立复核.md，约 1 分钟
+```
+
+两件事都不复用规则引擎的匹配结果：SDK 规则直接拿类路径指纹去 17 个 APK 的 DEX 字节流里搜，
+权限直接读 `AndroidManifest`。产出：
+
+- SDK 50 条规则分成"已覆盖且可复核 / 漏标 / 缺样本"三类，**缺样本的那批对外只能按"未验证"表述**；
+- 只命中点号包名（如 `com.facebook.katana`）、没有类描述符的，单独列出来，不当集成证据；
+- 误报分母三重验证：`must_not_find` 在样本里确实没有、在 DEX/Manifest 里搜不到、引擎也没报。
 
 ### 打包 EXE
 ```bash

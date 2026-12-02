@@ -48,8 +48,8 @@ RULES = [
     (re.compile(r"(\d+)\s*个样本"), "bench_samples", "样本数"),
     (re.compile(r"样本数：(\d+)"), "bench_samples", "样本数"),
     (re.compile(r"合计\s*(\d+)\s*项"), "bench_findings", "合计发现数"),
-    (re.compile(r"权限\s*(?:维度)?\s*误报\s*0/(\d+)"), "fp_perm", "权限误报分母"),
-    (re.compile(r"SDK\s*(?:维度)?\s*误报\s*0/(\d+)"), "fp_sdk", "SDK 误报分母"),
+    (re.compile(r"权限\s*(?:维度)?\s*(?:误报\s*)?0/(\d+)"), "fp_perm", "权限误报分母"),
+    (re.compile(r"SDK\s*(?:维度)?\s*(?:误报\s*)?0/(\d+)"), "fp_sdk", "SDK 误报分母"),
     (re.compile(r"扫描引擎\s*\*{0,2}(\d+)\s*个"), "scanner_modules", "扫描引擎模块数"),
     (re.compile(r"代码\s*\*{0,2}([\d,]+)\s*行"), "code_lines", "代码行数"),
 ]
@@ -105,6 +105,49 @@ def check_rule_version():
     return []
 
 
+def check_sample_set():
+    """样本目录里的包，和基准快照里的样本，必须是同一批。
+
+    只加一个 APK 不改任何文档，所有文档的数字仍然"自洽"，但 17 样本的口径已经过期。
+    """
+    snap_p = os.path.join(BENCH_DIR, "benchmark_snapshot.json")
+    if not os.path.exists(snap_p):
+        return []
+    snap = json.load(io.open(snap_p, encoding="utf-8"))
+    frozen = {r["sample"] for r in snap.get("rows", [])}
+    disk = {os.path.splitext(f)[0] for f in os.listdir(os.path.join(BENCH_DIR, "samples"))
+            if f.endswith(".apk")}
+    out = []
+    for name in sorted(disk - frozen):
+        out.append(("<samples>", 0, "样本集合",
+                    f"samples/ 里有 {name}.apk，但冻结快照只有 {len(frozen)} 个样本：基准口径已过期，要整体重跑"))
+    for name in sorted(frozen - disk):
+        out.append(("<samples>", 0, "样本集合", f"快照里的 {name} 在 samples/ 里找不到，基准不可复现"))
+    return out
+
+
+def check_snapshot_vs_numbers():
+    """numbers.json 和基准快照必须是同一批数字。
+
+    numbers.json 由 sync_numbers 写；如果快照已经换了（样本数/合计变了）而没人重跑 sync，
+    文档就会继续对外说旧数字，而且内部完全自洽——这道检查就是防止那种"自洽的过期"。
+    """
+    snap_p = os.path.join(BENCH_DIR, "benchmark_snapshot.json")
+    nums_p = os.path.join(ROOT, "docs", "numbers.json")
+    if not (os.path.exists(snap_p) and os.path.exists(nums_p)):
+        return []
+    snap = json.load(io.open(snap_p, encoding="utf-8"))
+    nums = json.load(io.open(nums_p, encoding="utf-8"))
+    out = []
+    for key, snap_key in (("bench_samples", "samples"), ("bench_findings", "findings_total")):
+        want = snap.get(snap_key)
+        got = nums.get(key)
+        if want is not None and got is not None and str(want) != str(got):
+            out.append(("<numbers.json>", 0, "口径同步",
+                        f"{key}={got}，但基准快照是 {want}：跑 python tools/sync_numbers.py --write"))
+    return out
+
+
 def check(path, nums):
     if not os.path.exists(path):
         return [("MISSING", path, "-", "-")]
@@ -137,6 +180,8 @@ def main():
 
     problems = []
     problems.extend(check_rule_version())
+    problems.extend(check_sample_set())
+    problems.extend(check_snapshot_vs_numbers())
     for p in CURRENT:
         problems.extend(check(p, nums))
 
