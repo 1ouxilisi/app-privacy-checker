@@ -23,6 +23,7 @@ tests/test_rule_lock.py 会调用它，规则一动 pytest 就红。
 
 import argparse
 import hashlib
+import hmac
 import json
 import os
 import stat
@@ -33,7 +34,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LOCK_FILE = ROOT / "rules" / ".rule_lock.json"
 UNFROZEN = ROOT / "rules" / ".rule_unfrozen.json"
+PASS_FILE = ROOT / "rules" / ".rule_lock_pass.json"
 JOURNAL = ROOT / "docs" / "规则冻结记录.md"
+PBKDF2_ITERS = 200_000
 
 
 def targets():
@@ -126,20 +129,84 @@ def cmd_freeze(args):
     return 0
 
 
-def cmd_unfreeze(args):
-    """解冻必须带对当前 combined 前 8 位 + 足够长的原因，否则拒绝。
+def load_pass():
+    if not PASS_FILE.exists():
+        return None
+    try:
+        return json.loads(PASS_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return None
 
-    没有这道闸，任何并发会话都能悄悄解冻改规则，对外数字第二天就失真。
+
+def pass_digest(passphrase, salt_hex, iters):
+    return hashlib.pbkdf2_hmac(
+        "sha256", passphrase.encode("utf-8"), bytes.fromhex(salt_hex), iters).hex()
+
+
+def verify_pass(passphrase):
+    """口令只存 PBKDF2 哈希：知道哈希也算不出口令，只有本人在场才拿得到口令。"""
+    rec = load_pass()
+    if not rec:
+        return False, "尚未设置解锁口令（rules/.rule_lock_pass.json 不存在）"
+    if not passphrase:
+        return False, "没有提供口令"
+    got = pass_digest(passphrase, rec["salt"], rec["iterations"])
+    if not hmac.compare_digest(got, rec["hash"]):
+        return False, "口令不正确"
+    return True, ""
+
+
+def cmd_setpass(args):
+    """设置/轮换解锁口令。必须在真实终端交互输入，无人值守会话设不起来。"""
+    if not sys.stdin.isatty():
+        print("[!] 设置口令必须在真实终端里手工输入，当前不是交互终端。")
+        print("    请直接在 PowerShell / cmd 窗口里运行：python tools/rule_lock.py setpass")
+        return 3
+    if PASS_FILE.exists() and not args.force:
+        print("[!] 口令已存在。确实要轮换请加 --force（轮换同样需要你在终端输入）。")
+        return 2
+    import getpass
+    p1 = getpass.getpass("设置解锁口令（至少 8 位，只存哈希）：")
+    if len(p1) < 8:
+        print("[!] 口令太短，至少 8 位。")
+        return 2
+    p2 = getpass.getpass("再输一次：")
+    if p1 != p2:
+        print("[!] 两次输入不一致。")
+        return 2
+
+    salt = os.urandom(16).hex()
+    rec = {
+        "salt": salt,
+        "hash": pass_digest(p1, salt, PBKDF2_ITERS),
+        "iterations": PBKDF2_ITERS,
+        "set_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "operator": os.environ.get("USERNAME") or os.environ.get("USER") or "unknown",
+    }
+    if PASS_FILE.exists():
+        set_readonly(PASS_FILE, False)
+    PASS_FILE.write_text(json.dumps(rec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    set_readonly(PASS_FILE, True)
+    print(f"口令已设置（PBKDF2-SHA256，{PBKDF2_ITERS} 次迭代，不存明文）。")
+    journal("设置/轮换解锁口令（交互式终端输入，仅存哈希）")
+    return 0
+
+
+def cmd_unfreeze(args):
+    """解冻必须由本人在场：口令 + 充分理由，否则拒绝。
+
+    口令只存 PBKDF2 哈希，读得到锁文件也推不出口令；设置口令还要求交互终端，
+    所以并发会话没法自助开锁，也没法先偷偷设一个口令再开锁。
     """
     lock = load_lock()
     if not lock:
         print("[!] 当前没有冻结锁，无需解冻。")
         return 2
 
-    want = lock["combined"][:8]
-    if getattr(args, "confirm", "") != want:
-        print(f"[!] 拒绝解冻：需要 --confirm {want}（当前冻结 combined 前 8 位）。")
-        print("    先跑 python tools/rule_lock.py status，确认你要改的正是这一版规则。")
+    ok, why = verify_pass(getattr(args, "passphrase", "") or "")
+    if not ok:
+        print(f"[!] 拒绝解冻：{why}。")
+        print("    解冻需要你在终端里提供口令。没设置过就先运行 python tools/rule_lock.py setpass（要交互输入）。")
         return 2
 
     reason = (args.reason or "").strip()
@@ -164,7 +231,7 @@ def cmd_unfreeze(args):
 
     print(f"已解除只读并删除锁文件（{len(lock.get('files', {}))} 个文件）。")
     print("改完规则后请重新 freeze，否则 pytest 会因缺少锁而失败。")
-    journal(f"解冻（操作者 {operator}；原因：{reason}；原 combined={lock['combined'][:16]}…"
+    journal(f"解冻（口令校验通过；操作者 {operator}；原因：{reason}；原 combined={lock['combined'][:16]}…"
             + (f"；说明：{args.note}" if args.note else "") + "）")
     return 0
 
@@ -209,6 +276,8 @@ def cmd_status(args):
     ok, lines = check()
     for line in lines:
         print(line)
+    rec = load_pass()
+    print(f"解锁口令：{'已设置（%s，%s）' % (rec.get('set_at'), rec.get('operator')) if rec else '未设置（解冻前必须先 setpass）'}")
     return 0 if ok else 1
 
 
@@ -220,11 +289,16 @@ def main():
     p_freeze.add_argument("--note", default="", help="这批规则的说明")
     p_freeze.set_defaults(func=cmd_freeze)
 
-    p_unfreeze = sub.add_parser("unfreeze", help="解除只读、删除锁文件（需要 combined 前 8 位确认）")
+    p_unfreeze = sub.add_parser("unfreeze", help="解除只读、删除锁文件（需要口令，本人在场）")
     p_unfreeze.add_argument("--reason", required=True, help="为什么必须改规则（≥10 字，会记进冻结记录）")
-    p_unfreeze.add_argument("--confirm", required=True, help="当前冻结 combined 的前 8 位，先跑 status 取")
+    p_unfreeze.add_argument("--pass", dest="passphrase", required=True,
+                            help="解锁口令（setpass 时由本人在终端设置，只存哈希）")
     p_unfreeze.add_argument("--note", default="", help="这次改了什么（可留空）")
     p_unfreeze.set_defaults(func=cmd_unfreeze)
+
+    p_setpass = sub.add_parser("setpass", help="设置/轮换解锁口令（必须在真实终端交互输入）")
+    p_setpass.add_argument("--force", action="store_true", help="已有口令时强制轮换")
+    p_setpass.set_defaults(func=cmd_setpass)
 
     p_status = sub.add_parser("status", help="检查是否漂移")
     p_status.set_defaults(func=cmd_status)
