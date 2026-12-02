@@ -1,5 +1,5 @@
 """
-主窗口 v6.0 - App 隐私合规检测工具
+主窗口 - App 隐私合规检测工具
 支持 Android/iOS、HTML报告、批量对比、历史记录、签名加固、
 隐私政策分析、重打包检测、多格式导出、规则编辑器、数据仪表盘、
 iOS Mach-O深度分析、隐私政策-代码一致性检测、网络请求深度分析、合规评分体系
@@ -20,6 +20,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QAction
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from scanner.version import __version__
 from gui.scan_worker import ScanWorker
 from gui.rule_editor import RuleEditorDialog
 from gui.batch_task_dialog import BatchTaskDialog
@@ -47,7 +48,7 @@ RISK_LABELS = {"high": "高风险", "medium": "中风险", "low": "低风险", "
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("App 隐私合规检测工具 v7.0")
+        self.setWindowTitle(f"App 隐私合规检测工具 v{__version__}")
         self.setMinimumSize(1100, 750)
         self.apk_files = []
         self.scan_results = {}
@@ -275,7 +276,7 @@ class MainWindow(QMainWindow):
             self._log(f"[{filename}] 合规评分: {sr['total_score']}/100 ({sr['grade']}-{sr['grade_label']})")
         except Exception as e:
             self._log(f"[{filename}] 合规评分失败: {e}")
-        # v7.0: 代码安全审计
+        # 代码安全审计
         try:
             ca = CodeSecurityAuditor(strings, classes)
             cas = ca.get_summary()
@@ -283,7 +284,7 @@ class MainWindow(QMainWindow):
             self._log(f"[{filename}] 代码审计: {cas['total_findings']}项 (高{cas['high']}/中{cas['medium']}/低{cas['low']}), 风险{cas['risk_score']}")
         except Exception as e:
             self._log(f"[{filename}] 代码审计失败: {e}")
-        # v7.0: OWASP Mobile Top 10
+        # OWASP Mobile Top 10
         try:
             ow = OWASPMobileScanner()
             owr = ow.analyze(result_data.get("results", []), sd,
@@ -349,7 +350,7 @@ class MainWindow(QMainWindow):
         self._refresh_history()
 
     def _show_security_info(self):
-        html = "<h3>安全检测信息（v4.0）</h3>"
+        html = "<h3>安全检测信息</h3>"
         for fn, rd in self.scan_results.items():
             sd = rd.get("scan_data", {}); platform = sd.get("platform", "android")
             html += f"<h4>{fn} ({platform})</h4>"
@@ -392,7 +393,7 @@ class MainWindow(QMainWindow):
 
     def _show_network_info(self):
         """v6.0: 显示网络请求深度分析结果"""
-        html = "<h3>网络请求深度分析（v6.0）</h3>"
+        html = "<h3>网络请求深度分析</h3>"
         for fn, rd in self.scan_results.items():
             extra = rd.get("extra_info", {})
             ni = extra.get("network")
@@ -427,7 +428,7 @@ class MainWindow(QMainWindow):
 
     def _show_score_info(self):
         """v6.0: 显示合规评分结果"""
-        html = "<h3>合规评分体系（v6.0）</h3>"
+        html = "<h3>合规评分体系</h3>"
         for fn, rd in self.scan_results.items():
             extra = rd.get("extra_info", {})
             sr = extra.get("score")
@@ -471,8 +472,8 @@ class MainWindow(QMainWindow):
         self.score_text.setHtml(html)
 
     def _show_code_audit_info(self):
-        """v7.0: 显示代码安全审计结果"""
-        html = "<h3>代码安全审计（v7.0）</h3>"
+        """显示代码安全审计结果"""
+        html = "<h3>代码安全审计</h3>"
         for fn, rd in self.scan_results.items():
             extra = rd.get("extra_info", {})
             ca = extra.get("code_audit")
@@ -506,8 +507,8 @@ class MainWindow(QMainWindow):
         self.code_audit_text.setHtml(html)
 
     def _show_owasp_info(self):
-        """v7.0: 显示 OWASP Mobile Top 10 检测结果"""
-        html = "<h3>OWASP Mobile Top 10 安全风险（v7.0）</h3>"
+        """显示 OWASP Mobile Top 10 检测结果"""
+        html = "<h3>OWASP Mobile Top 10 安全风险</h3>"
         for fn, rd in self.scan_results.items():
             extra = rd.get("extra_info", {})
             ow = extra.get("owasp")
@@ -641,7 +642,7 @@ class MainWindow(QMainWindow):
         self._log("规则编辑器已关闭")
 
     def _show_about(self):
-        QMessageBox.about(self,"关于","App 隐私合规检测工具 v7.0\n\n"
+        QMessageBox.about(self,"关于",f"App 隐私合规检测工具 v{__version__}\n\n"
             "支持 Android APK / iOS IPA\n"
             "119+ 检测规则 · Word/HTML/PDF/JSON/CSV/Excel\n"
             "隐私政策分析 · 重打包检测 · 数据仪表盘\n"

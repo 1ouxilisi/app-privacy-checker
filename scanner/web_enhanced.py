@@ -1,6 +1,6 @@
 """
-Web 版本增强模块 v12.0
-集成 v11 企业级功能到 Web 版本：
+Web 版本增强模块
+集成企业级功能到 Web 版本：
 - 数据看板页面路由
 - API 安全中间件（限流/认证/IP过滤）
 - 数据库存储集成
@@ -12,6 +12,7 @@ import time
 import hashlib
 from datetime import datetime
 from typing import Dict, Optional, Callable
+from scanner.version import __version__
 from functools import wraps
 
 try:
@@ -263,7 +264,7 @@ def init_enhanced(app: Flask):
     # 初始化安全管理器
     get_security()
 
-    print("[v12.0] Web 增强模块已加载")
+    print(f"[v{__version__}] Web 增强模块已加载")
     print("  - 数据看板: /dashboard")
     print("  - 历史API: /api/history")
     print("  - 安全管理: /api/security/*")

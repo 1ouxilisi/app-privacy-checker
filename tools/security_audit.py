@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-安全审计工具 v15.0
+安全审计工具
 命令行批量安全审计工具
 
 用法:
@@ -31,6 +31,7 @@ import argparse
 import logging
 from datetime import datetime
 from typing import List, Dict, Optional
+from scanner.version import __version__
 
 # 添加项目根目录到路径
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -248,7 +249,7 @@ def result_to_markdown(result: Dict) -> str:
         f"# 安全审计报告",
         f"",
         f"**生成时间**: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-        f"**工具版本**: v15.0",
+        f"**工具版本**: v{__version__}",
         f"",
     ]
 
@@ -321,7 +322,7 @@ def result_to_html(result: Dict) -> str:
 
 def main():
     parser = argparse.ArgumentParser(
-        description='安全审计工具 v15.0 - 移动应用全维度安全扫描',
+        description=f'安全审计工具 v{__version__} - 移动应用全维度安全扫描',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__
     )

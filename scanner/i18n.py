@@ -1,5 +1,5 @@
 """
-多语言国际化模块 v8.0
+多语言国际化模块
 支持中文和英文界面/报告切换
 """
 from typing import Dict, Optional, List

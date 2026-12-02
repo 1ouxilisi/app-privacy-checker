@@ -1,5 +1,5 @@
 """
-Web安全API蓝图 v18.0
+Web安全API蓝图 v18.3
 功能：
 - 为v15全部6大安全能力提供REST API
 - 可作为Flask蓝图注册到app_web.py
@@ -14,6 +14,7 @@ import tempfile
 from datetime import datetime
 from typing import Dict, List, Optional
 from functools import wraps
+from scanner.version import __version__
 
 try:
     from flask import Blueprint, request, jsonify, send_file, Response
@@ -512,7 +513,7 @@ def get_security_status():
                 modules_status[key] = {"name": name, "status": "unavailable", "error": str(e)}
 
         return api_response(True, data={
-            "version": "v18.0",
+            "version": "v" + __version__,
             "modules": modules_status,
             "available_count": sum(1 for m in modules_status.values() if m['status'] == 'available'),
             "total_count": len(modules_status),

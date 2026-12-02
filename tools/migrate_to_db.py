@@ -1,5 +1,5 @@
 """
-数据库迁移脚本 v12.0
+数据库迁移脚本
 将现有的 JSON 格式历史数据迁移到 SQLite 数据库。
 """
 import os
@@ -12,6 +12,7 @@ from typing import List, Dict, Optional
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from scanner.database import Database
+from scanner.version import __version__
 
 
 class DataMigrator:
@@ -121,7 +122,7 @@ class DataMigrator:
     def run_full_migration(self) -> Dict:
         """执行完整迁移"""
         print("=" * 60)
-        print("  数据库迁移 v12.0")
+        print(f"  数据库迁移 v{__version__}")
         print("=" * 60)
         print("\n[1/3] 迁移用户数据...")
         print(f"  {self.migrate_users()}")

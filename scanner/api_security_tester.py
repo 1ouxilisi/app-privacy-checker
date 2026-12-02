@@ -1,5 +1,5 @@
 """
-API安全测试模块 v15.0
+API安全测试模块
 功能：
 - API接口安全测试
 - 鉴权测试（认证缺失/弱密码/Token泄露）
@@ -21,6 +21,7 @@ import logging
 import hashlib
 from datetime import datetime
 from typing import List, Dict, Optional, Tuple, Any
+from scanner.version import __version__
 from enum import Enum
 from collections import defaultdict
 from urllib.parse import urlparse, urlencode, quote
@@ -501,7 +502,7 @@ class APISecurityTester:
         return {
             "scan_type": "openapi_security_scan",
             "scanned_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tool_version": "v15.0",
+            "tool_version": "v" + __version__,
             "endpoints_count": len(endpoints),
             "endpoints": [e.to_dict() for e in endpoints],
             "findings": all_findings,
@@ -586,7 +587,7 @@ class APISecurityTester:
         return {
             "report_type": "api_security_test",
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tool_version": "v15.0",
+            "tool_version": "v" + __version__,
             "endpoints_tested": len(self.endpoints),
             "total_findings": len(self.findings),
             "by_severity": self._count_by_severity(self.findings),

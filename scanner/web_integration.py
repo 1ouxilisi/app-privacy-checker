@@ -1,5 +1,5 @@
 """
-Web系统深度集成模块 v18.0
+Web系统深度集成模块 v18.3
 功能：
 - 安全API蓝图一键注册
 - 全维度安全扫描页面路由
@@ -14,6 +14,7 @@ import json
 import logging
 from datetime import datetime
 from typing import Dict, List, Optional
+from scanner.version import __version__
 
 try:
     from flask import Blueprint, request, jsonify, render_template, send_file, redirect, url_for, flash
@@ -194,7 +195,7 @@ def api_status():
         dimensions = agg.get_dimension_config()
         return jsonify({
             'status': 'ok',
-            'version': 'v18.0',
+            'version': 'v' + __version__,
             'dimensions': dimensions,
             'history_count': len(_scan_history),
         })

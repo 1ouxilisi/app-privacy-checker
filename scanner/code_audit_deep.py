@@ -1,5 +1,5 @@
 """
-深度代码审计引擎 v15.0
+深度代码审计引擎
 功能：
 - 数据流分析（Data Flow Analysis）
 - 污点传播分析（Taint Propagation Analysis）
@@ -31,6 +31,7 @@ import json
 import logging
 from datetime import datetime
 from typing import List, Dict, Optional, Tuple, Any, Set
+from scanner.version import __version__
 from enum import Enum
 from collections import defaultdict, deque
 
@@ -617,7 +618,7 @@ class DeepCodeAuditor:
         return {
             "report_type": "deep_code_audit",
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tool_version": "v15.0",
+            "tool_version": "v" + __version__,
             "files_audited": len(audit_results),
             "total_lines_of_code": total_loc,
             "total_vulnerabilities": len(all_vulnerabilities),

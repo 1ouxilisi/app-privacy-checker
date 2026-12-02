@@ -1,5 +1,5 @@
 """
-PDF 报告生成器 v7.0
+PDF 报告生成器
 生成专业的 PDF 格式合规检测报告，支持：
 - 封面页（应用信息、检测时间、风险概览）
 - 目录
@@ -13,6 +13,7 @@ import os
 import sys
 from datetime import datetime
 from typing import List, Dict, Optional
+from scanner.version import __version__
 
 try:
     from reportlab.lib.pagesizes import A4
@@ -454,7 +455,7 @@ class PDFReportGenerator:
         # ========== 六、附录 ==========
         story.append(Paragraph("六、附录", styles["heading1"]))
         story.append(Paragraph(
-            f"报告生成工具：{self.company_name} v7.0",
+            f"报告生成工具：{self.company_name} v{__version__}",
             styles["body"]
         ))
         story.append(Paragraph(

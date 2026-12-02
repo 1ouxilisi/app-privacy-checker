@@ -1,5 +1,5 @@
 """
-合规报告自动化模块 v13.0
+合规报告自动化模块
 功能：
 - 多监管框架合规映射（PIPL/网络安全法/数据安全法/GDPR/CCPA）
 - 合规审计报告一键生成
@@ -15,6 +15,7 @@ import json
 import logging
 from datetime import datetime
 from typing import List, Dict, Optional, Tuple
+from scanner.version import __version__
 from enum import Enum
 from collections import defaultdict
 
@@ -270,7 +271,7 @@ class ComplianceReportGenerator:
         report = {
             "report_type": "compliance_audit",
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tool_version": "v13.0",
+            "tool_version": "v" + __version__,
             "app_info": app_info or {
                 "app_name": scan_data.get("app_name", ""),
                 "package_name": scan_data.get("package_name", ""),

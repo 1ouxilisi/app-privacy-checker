@@ -1,5 +1,5 @@
 """
-沙箱动态分析模块 v14.0
+沙箱动态分析模块
 功能：
 - 多沙箱平台支持（Joe Sandbox / VirusTotal / 自定义沙箱）
 - 自动提交APK/IPA进行动态行为分析
@@ -20,6 +20,7 @@ import logging
 import sqlite3
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Tuple, Any
+from scanner.version import __version__
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 from enum import Enum
@@ -532,7 +533,7 @@ class SandboxAnalyzer:
         full_report = {
             "report_type": "sandbox_analysis",
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tool_version": "v14.0",
+            "tool_version": "v" + __version__,
             "file_info": {
                 "file_path": file_path,
                 "file_name": os.path.basename(file_path),

@@ -4,6 +4,7 @@
 """
 import os
 from datetime import datetime
+from scanner.version import __version__
 from scanner.sanitize import sanitize_results, sanitize_string, sanitize_dict
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
@@ -14,9 +15,9 @@ from docx.enum.text import WD_BREAK
 
 
 class ReportGenerator:
-    """Word 报告生成器 v2.0"""
+    """Word 报告生成器"""
 
-    VERSION = "2.0"
+    VERSION = __version__
     TOOL_NAME = "App 隐私合规检测工具"
 
     RISK_COLORS = {
@@ -95,11 +96,11 @@ class ReportGenerator:
         return table
 
     def generate(self, scan_data, results, summary, output_path):
-        # v10.0: 清洗字符串，移除 NULL 字节和控制字符，确保 XML 兼容
+        # 清洗字符串，移除 NULL 字节和控制字符，确保 XML 兼容
         results = sanitize_results(results, max_length=2000)
         summary = sanitize_dict(summary)
         scan_data = sanitize_dict(scan_data) if isinstance(scan_data, dict) else scan_data
-        """生成完整报告 v2.0"""
+        """生成完整报告"""
         basic = scan_data.get("basic_info", {})
         now = datetime.now()
 

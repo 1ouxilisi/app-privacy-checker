@@ -16,6 +16,8 @@ import urllib.parse
 
 PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 os.chdir(PROJECT_ROOT)
+sys.path.insert(0, PROJECT_ROOT)
+from scanner.version import __version__
 
 BASE_URL = "http://127.0.0.1:5000"
 TEST_APK = os.path.join(PROJECT_ROOT, "test_app.apk")
@@ -84,7 +86,7 @@ def test_health_endpoints():
 
     status, data = http_get("/api/v17/health")
     check("健康检查返回200", status == 200)
-    check("版本号为v18.0", data.get("version") == "v18.0", f"实际: {data.get('version')}")
+    check("版本号为v" + __version__, data.get("version") == "v" + __version__, f"实际: {data.get('version')}")
     check("AI功能已启用", data.get("ai", {}).get("enabled") is True)
     check("扫描服务就绪", data.get("scan_service", {}).get("status") == "ready")
 
@@ -228,7 +230,7 @@ def test_web_pages():
 def main():
     global PASS, FAIL
     print("=" * 60)
-    print("  v18.0 一键端到端测试")
+    print(f"  v{__version__} 一键端到端测试")
     print("=" * 60)
 
     # 启动服务

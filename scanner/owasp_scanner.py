@@ -1,5 +1,5 @@
 """
-OWASP Mobile Top 10 检测模块 v7.0
+OWASP Mobile Top 10 检测模块
 基于 OWASP Mobile Top 10 (2024) 标准，将静态扫描结果映射到十大安全风险：
 M1: 不当凭证使用
 M2: 供应链安全不足

@@ -1,5 +1,5 @@
 """
-实时威胁情报模块 v13.0
+实时威胁情报模块
 功能：
 - VirusTotal API 集成（文件哈希/URL/域名查询）
 - 文件哈希计算和查询
@@ -19,6 +19,7 @@ import logging
 import sqlite3
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Tuple, Any
+from scanner.version import __version__
 from urllib.request import urlopen, Request
 from urllib.error import URLError, HTTPError
 from enum import Enum
@@ -514,7 +515,7 @@ class ThreatIntelAnalyzer:
         report = {
             "report_type": "threat_intelligence",
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tool_version": "v13.0",
+            "tool_version": "v" + __version__,
             "file_analysis": file_result,
             "url_analysis": url_results,
             "domain_analysis": domain_results if scan_data else [],

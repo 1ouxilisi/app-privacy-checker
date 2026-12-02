@@ -1,5 +1,5 @@
 """
-动态分析引擎 v12.0
+动态分析引擎
 基于 Frida 的运行时动态分析框架，支持：
 - Frida 设备连接和管理
 - 运行时 API 调用监控（隐私相关 API）
@@ -22,6 +22,7 @@ import time
 import logging
 from datetime import datetime
 from typing import List, Dict, Optional, Any, Callable
+from scanner.version import __version__
 from enum import Enum
 from collections import defaultdict
 
@@ -429,7 +430,7 @@ class DynamicAnalyzer:
         report = {
             "report_type": "dynamic_analysis",
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tool_version": "v12.0",
+            "tool_version": "v" + __version__,
             **results,
         }
         os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)

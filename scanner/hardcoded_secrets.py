@@ -1,5 +1,5 @@
 """
-硬编码敏感信息检测模块 v15.0
+硬编码敏感信息检测模块
 功能：
 - 硬编码密钥/密码/证书/Token检测
 - 多种敏感信息模式匹配（30+种）
@@ -21,6 +21,7 @@ from datetime import datetime
 from typing import List, Dict, Optional, Tuple, Any
 from enum import Enum
 from collections import defaultdict
+from scanner.version import __version__
 
 logger = logging.getLogger(__name__)
 
@@ -461,7 +462,7 @@ class HardcodedSecretDetector:
         return {
             "scan_type": "hardcoded_secrets",
             "scanned_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tool_version": "v15.0",
+            "tool_version": "v" + __version__,
             "directory": dir_path,
             "files_scanned": files_scanned,
             "files_with_secrets": len(files_with_secrets),
@@ -646,7 +647,7 @@ class HardcodedSecretDetector:
         return {
             "report_type": "hardcoded_secrets_detection",
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tool_version": "v15.0",
+            "tool_version": "v" + __version__,
             "total_findings": len(self.findings),
             "by_severity": dict(severity_counts),
             "by_type": dict(self.scan_stats),

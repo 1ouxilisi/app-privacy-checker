@@ -1,5 +1,5 @@
 """
-运行时应用自我保护(RASP)模块 v15.0
+运行时应用自我保护(RASP)模块
 功能：
 - 运行时行为监控规则定义
 - 应用行为基线建立和学习
@@ -18,6 +18,7 @@ import hashlib
 import logging
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Tuple, Any, Callable
+from scanner.version import __version__
 from enum import Enum
 from collections import defaultdict, deque
 
@@ -483,7 +484,7 @@ import java.util.Map;
 
 /**
  * RASP - Runtime Application Self-Protection
- * 自动生成 by App隐私合规检测工具 v15.0
+ * 自动生成 by App隐私合规检测工具 v{__version__}
  */
 public class RASPManager {{
     private static final String TAG = "RASP";
@@ -590,7 +591,7 @@ public class RASPManager {{
         return f"""//
 //  RASPManager.swift
 //  Runtime Application Self-Protection
-//  自动生成 by App隐私合规检测工具 v15.0
+//  自动生成 by App隐私合规检测工具 v{__version__}
 //
 
 import Foundation
@@ -703,7 +704,7 @@ public struct RASPResult {{
         return {
             "report_type": "rasp_protection",
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tool_version": "v15.0",
+            "tool_version": "v" + __version__,
             "protection_stats": stats,
             "active_rules": [
                 {"id": r.rule_id, "name": r.name, "hook_point": r.hook_point,

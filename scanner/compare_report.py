@@ -4,12 +4,13 @@
 """
 import os
 from datetime import datetime
+from scanner.version import __version__
 
 
 class CompareReportGenerator:
     """批量对比报告生成器"""
 
-    VERSION = "3.0"
+    VERSION = __version__
 
     def generate(self, scan_results, output_path):
         """

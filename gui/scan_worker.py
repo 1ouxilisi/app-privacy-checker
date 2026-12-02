@@ -1,5 +1,5 @@
 """
-扫描工作线程 v3.0
+扫描工作线程
 支持 Android APK 和 iOS IPA，在后台线程执行扫描
 """
 import os

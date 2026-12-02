@@ -1,5 +1,5 @@
 """
-v18.0 Web集成启动器 - 产品化收敛版
+v18.3 Web集成启动器 - 产品化收敛版
 自动注册所有安全蓝图，提供角色化首页和统一扫描入口
 使用方式：python app_web_v17.py
 """
@@ -15,6 +15,9 @@ if PROJECT_ROOT not in sys.path:
 
 from flask import Flask, render_template, request, redirect, url_for, jsonify
 from werkzeug.utils import secure_filename
+from scanner.version import __version__
+
+TOOL_VERSION = "v" + __version__
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 # 抑制 androguard 内部 DEBUG/INFO 噪音
@@ -41,7 +44,7 @@ os.makedirs(os.path.join(PROJECT_ROOT, 'reports'), exist_ok=True)
 
 blueprints_registered = []
 
-# v18.0 真实扫描服务
+# v18.3 真实扫描服务
 try:
     from scanner.web_scan_service import get_web_scan_service
     scan_service = get_web_scan_service()
@@ -67,7 +70,7 @@ def index():
         {'id': 'developer', 'name': '开发者', 'desc': '快速扫描、修复建议、CI/CD集成、增量扫描', 'icon': 'code'},
         {'id': 'manager', 'name': '管理者', 'desc': '数据看板、风险汇总、趋势分析、团队管理', 'icon': 'chart'},
     ]
-    return render_template('v17_dashboard.html', roles=roles, blueprints=blueprints_registered, version='v18.0', year=datetime.now().year)
+    return render_template('v17_dashboard.html', roles=roles, blueprints=blueprints_registered, version=TOOL_VERSION, year=datetime.now().year)
 
 
 @app.route('/role/<role_name>')
@@ -81,12 +84,12 @@ def role_dashboard(role_name):
     if role_name not in valid_roles:
         return redirect(url_for('index'))
     role_info = valid_roles[role_name]
-    return render_template(f'v17_role_{role_name}.html', role=role_name, role_name=role_info['name'], features=role_info['features'], version='v18.0')
+    return render_template(f'v17_role_{role_name}.html', role=role_name, role_name=role_info['name'], features=role_info['features'], version=TOOL_VERSION)
 
 
 @app.route('/scan', methods=['GET', 'POST'])
 def unified_scan():
-    """v18.0 统一扫描入口 - 接入真实扫描引擎"""
+    """v18.3 统一扫描入口 - 接入真实扫描引擎"""
     if request.method == 'POST':
         if 'file' not in request.files:
             return jsonify({"error": "未选择文件"}), 400
@@ -105,19 +108,19 @@ def unified_scan():
             else:
                 scan_id = datetime.now().strftime('%Y%m%d_%H%M%S')
                 return jsonify({"scan_id": scan_id, "filename": filename, "status": "queued", "message": "扫描服务未启用，使用模拟模式", "real_scan": False})
-    return render_template('v17_unified_scan.html', version='v18.0')
+    return render_template('v17_unified_scan.html', version=TOOL_VERSION)
 
 
 @app.route('/scan/<scan_id>')
 def scan_result(scan_id):
-    """扫描结果页面 - v18.0 接入真实数据"""
+    """扫描结果页面 - v18.3 接入真实数据"""
     task_status = None
     result_data = None
     if SCAN_SERVICE_ENABLED and scan_service:
         task_status = scan_service.get_task_status(scan_id)
         if task_status and task_status['status'] == 'completed':
             result_data = scan_service.get_task_result(scan_id)
-    return render_template('v17_scan_result.html', scan_id=scan_id, version='v18.0', task_status=task_status, result_data=result_data)
+    return render_template('v17_scan_result.html', scan_id=scan_id, version=TOOL_VERSION, task_status=task_status, result_data=result_data)
 
 
 @app.route('/api/v17/scan/<scan_id>/status')
@@ -161,7 +164,7 @@ def download_report(scan_id, report_type):
 
 @app.route('/api/v17/health')
 def api_health():
-    return jsonify({"status": "healthy", "version": "v18.0", "timestamp": datetime.now().isoformat(), "blueprints_registered": blueprints_registered, "scan_service": {"enabled": SCAN_SERVICE_ENABLED, "status": "ready" if SCAN_SERVICE_ENABLED else "disabled"}, "ai": {"enabled": True, "features": ["智能分析", "误报过滤", "风险优先级", "整改计划", "高管摘要"]}})
+    return jsonify({"status": "healthy", "version": TOOL_VERSION, "timestamp": datetime.now().isoformat(), "blueprints_registered": blueprints_registered, "scan_service": {"enabled": SCAN_SERVICE_ENABLED, "status": "ready" if SCAN_SERVICE_ENABLED else "disabled"}, "ai": {"enabled": True, "features": ["智能分析", "误报过滤", "风险优先级", "整改计划", "高管摘要"]}})
 
 
 @app.route('/api/v17/stats')
@@ -180,7 +183,7 @@ def api_stats():
         perf_stats = opt.get_performance_stats()
     except Exception as e:
         perf_stats = {"error": str(e)}
-    return jsonify({"version": "v18.0", "vulnerability_db": vuln_stats, "performance": perf_stats, "blueprints": blueprints_registered,
+    return jsonify({"version": TOOL_VERSION, "vulnerability_db": vuln_stats, "performance": perf_stats, "blueprints": blueprints_registered,
                     "ai_enabled": True, "ai_features": ["智能分析", "误报过滤", "风险优先级", "整改计划", "高管摘要"]})
 
 
@@ -256,7 +259,7 @@ if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     debug_mode = os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'
     logger.info("=" * 60)
-    logger.info("App隐私合规检测工具 v18.0 AI智能分析版")
+    logger.info(f"App隐私合规检测工具 {TOOL_VERSION} AI智能分析版")
     logger.info(f"已注册蓝图: {', '.join(blueprints_registered)}")
     logger.info(f"AI功能: 智能分析 + 误报过滤 + 风险优先级 + 整改计划")
     logger.info(f"Debug模式: {'开启' if debug_mode else '关闭'}")

@@ -5,12 +5,13 @@ HTML 交互式报告生成器
 import os
 import json
 from datetime import datetime
+from scanner.version import __version__
 
 
 class HTMLReportGenerator:
     """HTML 交互式报告生成器"""
 
-    VERSION = "3.0"
+    VERSION = __version__
 
     def generate(self, scan_data, results, summary, output_path):
         """生成 HTML 报告"""

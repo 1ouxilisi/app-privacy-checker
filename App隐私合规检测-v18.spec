@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-# v18.0 Web版 PyInstaller 打包配置
+# v18.3 Web版 PyInstaller 打包配置
 # 用法: pyinstaller App隐私合规检测-v18.spec
 
 a = Analysis(

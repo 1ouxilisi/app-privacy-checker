@@ -1,11 +1,12 @@
 """
-v18.0 场景化报告打包器
+v18.3 场景化报告打包器
 监管版/开发版/管理版 3种场景化报告包
 """
 import os
 import json
 from datetime import datetime
 from typing import Dict, List
+from scanner.version import __version__
 
 
 class ReportPackager:
@@ -25,7 +26,7 @@ class ReportPackager:
             "package_name": "监管版报告包",
             "scan_id": scan_id,
             "generated_at": datetime.now().isoformat(),
-            "version": "v18.0",
+            "version": "v" + __version__,
             "contents": {
                 "compliance_summary": compliance,
                 "permissions": scan_result.get('permissions', []),
@@ -57,7 +58,7 @@ class ReportPackager:
             "package_name": "开发版报告包",
             "scan_id": scan_id,
             "generated_at": datetime.now().isoformat(),
-            "version": "v18.0",
+            "version": "v" + __version__,
             "contents": {
                 "vulnerabilities": vulns,
                 "fixes": self._generate_fixes(vulns),
@@ -87,7 +88,7 @@ class ReportPackager:
             "package_name": "管理版报告包",
             "scan_id": scan_id,
             "generated_at": datetime.now().isoformat(),
-            "version": "v18.0",
+            "version": "v" + __version__,
             "contents": {
                 "risk_overview": self._generate_risk_overview(scan_result),
                 "trend_analysis": {"current_score": scan_result.get('score', 0), "trend": "stable"},

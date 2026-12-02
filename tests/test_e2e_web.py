@@ -1,5 +1,5 @@
 """
-v18.0 E2E集成测试
+v18.3 E2E集成测试
 覆盖：Web启动、蓝图注册、路由访问、扫描流程、报告生成、API端点、错误处理、真实扫描服务
 """
 import os
@@ -8,6 +8,7 @@ import json
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from scanner.version import __version__
 
 
 class TestWebStartup:
@@ -33,7 +34,7 @@ class TestWebStartup:
         assert resp.status_code == 200
         data = json.loads(resp.data)
         assert data['status'] == 'healthy'
-        assert data['version'] == 'v18.0'
+        assert data['version'] == 'v' + __version__
         assert data['scan_service']['enabled'] is True
 
 
@@ -167,7 +168,7 @@ class TestAPIEndpoints:
         resp = client.get('/api/v17/stats')
         assert resp.status_code == 200
         data = json.loads(resp.data)
-        assert data['version'] == 'v18.0'
+        assert data['version'] == 'v' + __version__
 
     def test_report_endpoint_regulatory(self, client):
         resp = client.get('/report/test123/regulatory')

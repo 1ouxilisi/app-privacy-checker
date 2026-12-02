@@ -146,7 +146,7 @@ def replace_numbers(files, old, new):
         for a, b in pairs:
             t = t.replace(a, b)
         if t != o:
-            io.open(p, "w", encoding="utf-8", newline="").write(t)
+            io.open(p, "w", encoding="utf-8").write(t)
             changed.append(p)
     return changed
 
@@ -176,7 +176,7 @@ def main():
         print("\n加 --write 才会真正写盘并替换文档中的数字。")
         return 0
 
-    io.open(out, "w", encoding="utf-8", newline="").write(json.dumps(nums, ensure_ascii=False, indent=2))
+    io.open(out, "w", encoding="utf-8").write(json.dumps(nums, ensure_ascii=False, indent=2))
     print("\n已写入", out)
 
     files = []

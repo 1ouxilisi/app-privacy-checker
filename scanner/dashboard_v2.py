@@ -1,5 +1,5 @@
 """
-扫描结果数据看板 v11.0
+扫描结果数据看板
 生成可视化数据大屏，包含：
 - 总览卡片（扫描数/高风险/中风险/低风险/合规评分）
 - 趋势图（最近30天扫描趋势）
@@ -12,6 +12,7 @@ import os
 import json
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
+from scanner.version import __version__
 from collections import defaultdict, Counter
 
 
@@ -257,7 +258,7 @@ class DashboardGeneratorV2:
     </div>
 
     <div class="footer">
-        <p>App 隐私合规检测工具 v11.0 | 数据看板 | 仅供参考，不构成法律意见</p>
+        <p>App 隐私合规检测工具 v{__version__} | 数据看板 | 仅供参考，不构成法律意见</p>
     </div>
 
     <script>

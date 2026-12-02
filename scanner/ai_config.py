@@ -9,6 +9,7 @@ import sys
 import json
 import logging
 from typing import Dict, Optional
+from scanner.version import __version__
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG_PATH = os.path.join(PROJECT_ROOT, "config", "ai_config.json")
@@ -48,7 +49,7 @@ class AIConfig:
         },
         "cache_enabled": True,
         "cache_ttl_hours": 24,
-        "version": "v18.0"
+        "version": "v" + __version__
     }
 
     def __init__(self, config_path: str = None):

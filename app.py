@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-App 隐私合规检测工具 v2.0 - GUI 启动入口
+App 隐私合规检测工具 - GUI 启动入口
 """
 import sys
 import os

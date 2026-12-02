@@ -1,7 +1,7 @@
 """
-统一安全扫描聚合器 v15.0
+统一安全扫描聚合器
 功能：
-- 整合v15全部6大安全能力
+- 整合全部6大安全能力
 - 一键执行全维度安全扫描
 - 统一的安全评分和风险评级
 - 多维度安全报告生成
@@ -16,6 +16,7 @@ import logging
 import hashlib
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Tuple, Any
+from scanner.version import __version__
 from enum import Enum
 from collections import defaultdict
 
@@ -179,7 +180,7 @@ class SecurityAggregator:
         report = {
             "scan_type": "full_security_scan",
             "scanned_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "tool_version": "v15.0",
+            "tool_version": "v" + __version__,
             "dimensions_scanned": total_dimensions,
             "dimensions_completed": completed,
             "overall_security_score": overall_score,

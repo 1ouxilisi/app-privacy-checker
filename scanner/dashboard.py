@@ -1,16 +1,17 @@
 """
-数据仪表盘生成器 v4.0
+数据仪表盘生成器
 基于历史扫描数据生成可视化仪表盘 HTML
 """
 import os
 from datetime import datetime, timedelta
 from collections import Counter
+from scanner.version import __version__
 
 
 class DashboardGenerator:
     """数据仪表盘生成器"""
 
-    VERSION = "4.0"
+    VERSION = __version__
 
     def generate(self, history_manager, output_path, app_filter=None):
         """
