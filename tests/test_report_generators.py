@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+报告生成器活链路回归。
+
+根目录早期手工脚本 test_word.py / test_pdf.py 分别直接调用
+`ReportGenerator`（Word，CLI 与 GUI 均在用）和 `PDFReportGenerator`
+（GUI 在用），旧脚本依赖真实扫描产物、只人工打印文件大小。现有回归只覆盖
+`ExportManager` 的 reportlab PDF 路径，这两条独立生成链路未被断言。这里用
+最小结果集把两条链路各跑一遍，校验产物存在、非空、格式头正确，且结果里混入
+非法字符时生成器内部清洗后不抛异常。
+"""
+import os
+import sys
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from scanner.report_gen import ReportGenerator  # noqa: E402
+from scanner.pdf_report import PDFReportGenerator  # noqa: E402
+
+SCAN_DATA = {
+    "platform": "android",
+    "basic_info": {"app_name": "示例App", "package_name": "com.example.demo", "version_name": "1.0.0"},
+    "app_name": "示例App",
+    "package_name": "com.example.demo",
+    "version_name": "1.0.0",
+}
+RESULTS = [
+    {"id": "PERM-001", "name": "申请定位权限", "type": "permission", "risk_level": "medium",
+     "risk_level_cn": "中风险", "match_count": 1, "description": "声明了定位权限\x00",
+     "legal_basis": "《个人信息保护法》第十三条", "suggestion": "确认定位为必要功能"},
+    {"id": "NET-001", "name": "HTTP 明文 URL", "type": "string", "risk_level": "low",
+     "risk_level_cn": "低风险", "match_count": 3, "description": "存在 HTTP 地址\x1f",
+     "legal_basis": "《网络安全法》第二十一条", "suggestion": "升级为 HTTPS"},
+]
+SUMMARY = {"total": 2, "high": 0, "medium": 1, "low": 1, "info": 0,
+           "by_type": {"permission": 1, "string": 1}}
+
+
+@pytest.mark.unit
+def test_word_docx_generated(tmp_path):
+    out = os.path.join(str(tmp_path), "report.docx")
+    result = ReportGenerator().generate(SCAN_DATA, RESULTS, SUMMARY, out)
+    assert result and os.path.exists(out)
+    assert os.path.getsize(out) > 1000
+    with open(out, "rb") as f:
+        assert f.read(4) == b"PK\x03\x04"
+
+
+@pytest.mark.unit
+def test_pdf_report_generator_generated(tmp_path):
+    out = os.path.join(str(tmp_path), "report.pdf")
+    result = PDFReportGenerator().generate(SCAN_DATA, RESULTS, SUMMARY, out)
+    assert result and os.path.exists(out)
+    assert os.path.getsize(out) > 1000
+    with open(out, "rb") as f:
+        assert f.read(4) == b"%PDF"

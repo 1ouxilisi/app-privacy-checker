@@ -89,6 +89,12 @@ class TestUserStats:
         user = manager.get_user(reg["user_id"])
         assert user["scan_count"] == 1
 
+    def test_get_user_returns_email_and_admin(self, manager):
+        reg = manager.register("testuser", "password123", "test@example.com")
+        user = manager.get_user(reg["user_id"])
+        assert user["email"] == "test@example.com"
+        assert user["is_admin"] is False
+
     def test_stats_aggregate(self, manager):
         first = manager.register("user1", "password123")
         manager.register("user2", "password456")
