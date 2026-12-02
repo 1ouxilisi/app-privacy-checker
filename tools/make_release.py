@@ -123,7 +123,7 @@ v{version} 源码包。证书、扫描缓存、样本安装包、内部商业文
 
        python -m pytest -q
 
-   预期 92 passed / 2 skipped。
+   预期 0 failed（少量 skipped 属正常，数量随提交略有变化）。
 
 - 需要 HTTPS 就在本机另行生成自签证书，或用 HTTP 本地跑。
 - 扫描报告与样本安装包不在包内，用你自己的安装包跑。
