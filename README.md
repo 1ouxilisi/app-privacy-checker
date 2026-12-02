@@ -197,12 +197,32 @@ python tools/check_numbers.py        # 退出码非 0 = 有文档还在写旧数
 python tools/audit_coverage.py       # 写 docs/覆盖与误报独立复核.md，约 1 分钟
 ```
 
-两件事都不复用规则引擎的匹配结果：SDK 规则直接拿类路径指纹去 17 个 APK 的 DEX 字节流里搜，
+两件事都不复用规则引擎的匹配结果：SDK 规则直接拿类路径指纹去 18 个 APK 的 DEX 字节流里搜，
 权限直接读 `AndroidManifest`。产出：
 
 - SDK 50 条规则分成"已覆盖且可复核 / 漏标 / 缺样本"三类，**缺样本的那批对外只能按"未验证"表述**；
 - 只命中点号包名（如 `com.facebook.katana`）、没有类描述符的，单独列出来，不当集成证据；
 - 误报分母三重验证：`must_not_find` 在样本里确实没有、在 DEX/Manifest 里搜不到、引擎也没报。
+
+### 基准真值的逐条复核
+
+```bash
+python tools/audit_expected.py --all   # 写 docs/基准真值复核_全样本.md，约 20 秒
+```
+
+逐条核每个样本的 `must_find`：权限查 `AndroidManifest` 声明，SDK 查 DEX 里的类描述符
+（只认 `com/x/y/` 形态），行为/隐私/网络类查报告给出的命中物能否在 DEX 原始字节里定位。
+只要有一条锚定不到原始字节，就说明这条"该检出"站不住，召回率也就没有意义。
+
+**2026-12-02 降级了 13 条**：keepassdx 4（BEH-009/010、COMP-002、DATA-006）、mullvad 2
+（BEH-013、DATA-007）、test_app 7（BEH-008/010/012、COMP-002、DATA-001/007、NET-004）。
+这些命中锚定的是 App 自己写的封装类同名方法（`ClipboardHelperKt->getClipboardText`、
+`Apk->getDownloadUrl`、`Lmd5;->create`），不是系统框架 API，留在 `must_find` 里等于把
+"自己写了个同名方法"算成"调用了系统 API"，会虚增召回。已移入 `optional`：must_find
+139 → **126**（全部为可复核硬证据），发现数、误报分母不变，召回仍 100%。
+
+`benchmark.py --no-scan` 现在会复用上一轮的实测耗时（否则复评会把报告里的耗时写成 0），
+所以改完 expected 只需 `python benchmark.py --no-scan` 复评，不必重扫 20 分钟。
 
 ### 打包 EXE
 ```bash
