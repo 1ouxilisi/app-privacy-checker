@@ -1,9 +1,16 @@
 # App隐私合规检测系统 v19.0 - 核心依赖
 # 安装命令: pip install -r requirements.txt
+# 开发/测试/打包工具见 requirements-dev.txt（不在生产依赖内）
 
 # Web框架
 Flask>=2.3.0
 Werkzeug>=2.3.0
+
+# 桌面 GUI 框架（启动桌面端时必需；CLI/Web 路径不需要）
+PySide6>=6.5.0
+
+# 日志（androguard 4.x 配套，核心扫描与主程序使用）
+loguru>=0.7.0
 
 # APK/IPA扫描核心
 androguard>=3.4.0
@@ -26,3 +33,7 @@ gunicorn>=21.2.0
 # 可选依赖（异步任务/分布式，不需要可以不装）
 # celery>=5.3.0
 # redis>=5.0.0
+
+# 可选软依赖（代码内 try/except 降级，缺失不影响主流程）
+# psutil>=5.9.0   # tools/stability_check.py 子进程峰值内存采样
+# frida>=16.0.0   # scanner/dynamic_analyzer.py 动态分析

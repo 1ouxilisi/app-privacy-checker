@@ -1,0 +1,11 @@
+# 开发 / 测试 / 打包依赖
+# 在运行时依赖之上安装：pip install -r requirements-dev.txt
+# 生产部署只需 requirements.txt，本文件不随分发包携带。
+
+-r requirements.txt
+
+# 测试运行器（pytest tests）
+pytest>=7.0.0
+
+# 桌面端打包（build.bat 生成可执行文件时使用）
+pyinstaller>=5.13.0
