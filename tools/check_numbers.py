@@ -81,6 +81,30 @@ def norm(v):
     return v
 
 
+def check_rule_version():
+    """基准快照对应哪版规则？当前冻结的又是哪版？对不上说明数字已经过期。
+
+    文档里的数字本身自洽不代表它们还成立——规则被解冻改过一次，17 个样本的检出
+    就会变。这道检查把"数字 ↔ 规则版本"钉在一起。
+    """
+    snap_p = os.path.join(BENCH_DIR, "benchmark_snapshot.json")
+    if not os.path.exists(snap_p):
+        return []
+    snap = json.load(io.open(snap_p, encoding="utf-8"))
+    want = str(snap.get("rule_lock_combined") or "")[:16]
+    if not want:
+        return []
+    lock_p = os.path.join(ROOT, "rules", ".rule_lock.json")
+    if not os.path.exists(lock_p):
+        return [("<rules>", 0, "规则版本",
+                 "规则当前未冻结（没有 .rule_lock.json），基准快照对应 %s…" % want)]
+    cur = str(json.load(io.open(lock_p, encoding="utf-8")).get("combined") or "")[:16]
+    if cur != want:
+        return [("<rules>", 0, "规则版本",
+                 "基准快照对应 %s…，当前冻结 %s…：规则已变，17 样本要重跑，数字才能继续用" % (want, cur))]
+    return []
+
+
 def check(path, nums):
     if not os.path.exists(path):
         return [("MISSING", path, "-", "-")]
@@ -112,6 +136,7 @@ def main():
                                     "scanner_modules", "code_lines")}, ensure_ascii=False))
 
     problems = []
+    problems.extend(check_rule_version())
     for p in CURRENT:
         problems.extend(check(p, nums))
 

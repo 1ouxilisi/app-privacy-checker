@@ -171,6 +171,10 @@ python tools/check_numbers.py        # 退出码非 0 = 有文档还在写旧数
 样本数、合计发现数、误报分母、模块数与代码行数，对不上就列出来。历史章节
 （`04_口径修订记录.md`、`检测能力对照表.md`、`性能基线报告.md`）按设计跳过。
 
+它还会比对**规则版本**：`benchmark_snapshot.json` 记着这轮数字对应的
+`rule_lock_combined`，与 `rules/.rule_lock.json` 当前冻结值不一致（或规则处于解冻状态）就报
+冲突——文档里的数字互相自洽，并不代表它们还成立。
+
 `benchmark.py` 现在也是安全的：整体跑会先把上一版报告备份到 `history/`，`--sample <name>`
 只写 `benchmark_report__<name>.md`、不碰整体口径文件，且带 `.run.lock` 互斥——两个会话同时跑
 不会再互相覆盖成"样本数 1"。
