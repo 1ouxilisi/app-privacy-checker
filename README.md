@@ -1,4 +1,4 @@
-# App 隐私合规检测工具 v18.3
+# App 隐私合规检测工具 v19.0
 
 一款面向企业和开发者的 **App 隐私合规自动化检测工具**，支持 Android APK 和 iOS IPA 双平台静态扫描，119 条检测规则，6 种报告格式（另支持 Markdown），静态代码与配置分析，隐私政策智能分析，重打包检测，数据仪表盘。
 
@@ -149,7 +149,7 @@ python tools/verify_evidence.py --apk app.apk --report 报告.json --out verify.
 ```bash
 python tools/rule_lock.py status     # 规则是否变动，漂移则退出码 1；同时打印口令状态
 python tools/rule_lock.py setpass    # 首次：在终端里交互设置解锁口令（只存 PBKDF2 哈希）
-python tools/rule_lock.py freeze --note "v18.3 终版"
+python tools/rule_lock.py freeze --note "v19.0 终版"
 python tools/rule_lock.py unfreeze --pass '***' --reason "为什么要改"
 ```
 

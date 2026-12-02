@@ -7,7 +7,7 @@
 本工具把"冻结"做成可验证的事实，而不是口头约定。
 
 用法：
-    python tools/rule_lock.py freeze --note "v18.3 终版"
+    python tools/rule_lock.py freeze --note "v19.0 终版"
     python tools/rule_lock.py status          # 漂移则退出码 1
     python tools/rule_lock.py unfreeze --reason "为什么必须改" [--note "改了什么"]
 

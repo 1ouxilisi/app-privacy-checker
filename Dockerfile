@@ -1,4 +1,4 @@
-# App 隐私合规检测工具 v18.3 - Dockerfile
+# App 隐私合规检测工具 v19.0 - Dockerfile
 # 多阶段构建，减小镜像体积
 
 # 阶段1: 构建阶段

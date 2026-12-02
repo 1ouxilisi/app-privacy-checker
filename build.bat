@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 echo ============================================================
-echo   App 隐私合规检测工具 v18.3 - PyInstaller 打包脚本
+echo   App 隐私合规检测工具 v19.0 - PyInstaller 打包脚本
 echo ============================================================
 echo.
 
@@ -31,8 +31,8 @@ echo [信息] 生成版本信息...
 (
 echo VSVersionInfo(
 echo   ffi=FixedFileInfo(
-echo     filevers=(18, 3, 0, 0),
-echo     prodvers=(18, 3, 0, 0),
+echo     filevers=(19, 0, 0, 0),
+echo     prodvers=(19, 0, 0, 0),
 echo     mask=0x3f,
 echo     flags=0x0,
 echo     OS=0x40004,
@@ -47,12 +47,12 @@ echo       StringTable(
 echo         u'080404B0',
 echo         [StringStruct(u'CompanyName', u'App Privacy Checker'),
 echo         StringStruct(u'FileDescription', u'App 隐私合规检测工具'),
-echo         StringStruct(u'FileVersion', u'18.3.0.0'),
+echo         StringStruct(u'FileVersion', u'19.0.0.0'),
 echo         StringStruct(u'InternalName', u'AppPrivacyChecker'),
 echo         StringStruct(u'LegalCopyright', u'Copyright (C) 2026'),
 echo         StringStruct(u'OriginalFilename', u'App隐私合规检测.exe'),
 echo         StringStruct(u'ProductName', u'App 隐私合规检测工具'),
-echo         StringStruct(u'ProductVersion', u'18.3.0.0')])
+echo         StringStruct(u'ProductVersion', u'19.0.0.0')])
 echo       ]),
 echo     VarFileInfo([VarStruct(u'Translation', [2052, 1200])])
 echo   ]

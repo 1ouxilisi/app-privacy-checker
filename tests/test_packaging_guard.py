@@ -56,4 +56,4 @@ def test_version_module_is_loaded_and_parseable():
     sys.path.insert(0, PROJECT_ROOT)
     from scanner.version import __version__
 
-    assert re.fullmatch(r"\d+\.\d+", __version__), "对外版本号格式应为 主.次，例如 18.3"
+    assert re.fullmatch(r"\d+\.\d+", __version__), "对外版本号格式应为 主.次，例如 19.0"
