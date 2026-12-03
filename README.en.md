@@ -2,7 +2,7 @@
 
 A local-first static analysis tool that scans Android APK and iOS IPA packages for privacy-compliance issues: permissions, third-party SDK fingerprints, sensitive behaviors, exported components, network/data exposure, and privacy-policy compliance. It ships a Flask web UI, a PySide6 desktop GUI, and a command-line interface with CI/CD exit codes.
 
-> Verified locally: 730 test cases pass (pytest 9.2, Python 3.13). Snapshot numbers come from `docs/numbers.json`; run `tools/check_numbers.py` before quoting any figure externally.
+> Verified locally: 733 test cases pass (pytest 9.2, Python 3.13). Snapshot numbers come from `docs/numbers.json`; run `tools/check_numbers.py` before quoting any figure externally.
 
 ## Features
 
@@ -42,7 +42,7 @@ positives return).
 | Network & data | 14 | Plaintext HTTP, hard-coded secrets, data storage |
 | Privacy compliance | 15 | Cross-border data, AI algorithms, personalization, profiling |
 
-Risk levels: high 24 / medium 64 / low 31.
+Risk levels: high 17 / medium 71 / low 31.
 
 ### Reports
 Word, HTML, PDF, JSON, CSV, Excel (three sheets: summary / detail / remediation list), plus Markdown via `--format markdown`.
@@ -140,9 +140,9 @@ Across four commercial packages (Anjuke, Zhihu, JD, Alipay), **234/234** finding
 
 From `docs/numbers.json` (frozen rule snapshot):
 
-- 119 rules — high 24 / medium 64 / low 31
-- 55 scanner modules, 135 Python files, 33,981 lines
-- 730 tests passing; 20 benchmark samples; 100% recall; 560 findings
+- 119 rules — high 17 / medium 71 / low 31
+- 55 scanner modules, 135 Python files, 34,074 lines
+- 733 tests passing; 20 benchmark samples; 100% recall; 560 findings
 
 ## Rule freeze and number consistency
 

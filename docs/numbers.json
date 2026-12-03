@@ -1,14 +1,14 @@
 {
   "rules_total": 119,
-  "rule_high": 24,
-  "rule_medium": 64,
+  "rule_high": 17,
+  "rule_medium": 71,
   "rule_low": 31,
   "rule_info": 0,
   "sdk_rules": 50,
   "scanner_modules": 55,
   "py_files": 135,
-  "code_lines": 33981,
-  "tests": 730,
+  "code_lines": 34074,
+  "tests": 733,
   "bench_samples": 20,
   "bench_recall": 100.0,
   "bench_findings": 560

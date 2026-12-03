@@ -154,6 +154,9 @@ class RuleEngine:
     _IDENT = re.compile(r"[/:_.$>@-]")
     # 纯 Base64 长串（无路径/方法分隔符）：编码产物，不是可解读的合规证据
     _B64 = re.compile(r"^[A-Za-z0-9+/=_-]{40,}$")
+    # 运行时权限申请入口：Activity.requestPermissions、ActivityCompat.requestPermissions、
+    # Fragment.requestPermissions 都命中，避免逐个签名列举漏掉变体。
+    _REQUEST_PERM = re.compile(r"requestPermissions", re.IGNORECASE)
 
     def __init__(self, rules_dir):
         self.rules_dir = rules_dir
@@ -491,6 +494,24 @@ class RuleEngine:
                 if not note:
                     note = ("第三方 SDK 集成事实：包内存在该类，未定位到应用自有代码"
                             "调用其敏感接口；按 SDK 清单处理，需在隐私政策披露并核对采集范围")
+            # 权限声明只说"清单里写了这个权限"，不证明运行时会申请，更不证明采集了数据。
+            # 高风险位留给能落到代码的条目：只有应用自有代码里存在 requestPermissions
+            # 调用点，才保留高风险；否则封顶中风险并写明"仅清单声明"。
+            # 判断是进程级粗粒度：能证明"应用会运行时申请权限"，不能证明申请的就是
+            # 这一条，所以措辞不写死一一对应关系。
+            if rule_type == "permission" and risk_level in ("high", "medium"):
+                req_sites = self._runtime_permission_requests(scan_data)
+                if req_sites:
+                    if not note:
+                        top = ", ".join(c.strip("L;").replace("/", ".") for c in req_sites[:2])
+                        note = ("清单声明该权限，且应用自有代码存在运行时权限申请调用（%s），"
+                                "按应用行为定级；仍需核对实际采集范围是否与声明一致" % top)
+                else:
+                    risk_level = "medium" if risk_level == "high" else risk_level
+                    if not note:
+                        note = ("权限声明事实：仅 AndroidManifest 声明该权限，"
+                                "未在应用自有代码中找到 requestPermissions 运行时申请调用；"
+                                "按清单事实处理，需核对是否实际申请、采集")
             return {
                 "id": rule_id,
                 "name": rule_name,
@@ -512,6 +533,26 @@ class RuleEngine:
                 "dropped_items": len(matched_items) - len(kept),
             }
         return None
+
+    # ---- 运行时权限申请证据 ---------------------------------------------
+    def _runtime_permission_requests(self, scan_data):
+        """应用自有代码里调用过 requestPermissions 的类（去重排序）。
+
+        只认应用自有类：SDK / 依赖库里的申请由其清单合并带入，说明不了应用
+        自己的行为。返回空表示"没找到运行时申请"，据此把纯声明型权限规则
+        封顶中风险。
+        """
+        call_sites = (scan_data or {}).get("call_sites") or {}
+        if not call_sites:
+            return []
+        found = set()
+        for target, callers in call_sites.items():
+            if not callers or not self._REQUEST_PERM.search(str(target)):
+                continue
+            for c in callers:
+                if self._caller_kind(c) == "app":
+                    found.add(c)
+        return sorted(found)
 
     # ---- v18.1 证据分级 -------------------------------------------------
     def _is_lib(self, item):

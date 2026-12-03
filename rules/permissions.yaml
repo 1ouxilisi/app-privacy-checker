@@ -3,7 +3,7 @@ rules:
   - id: PERM-001
     name: 申请读取通讯录权限
     type: permission
-    risk: high
+    risk: medium
     description: 应用申请了读取通讯录权限，可能收集用户联系人信息，属于高度敏感个人信息。
     legal_basis: 《个人信息保护法》第二十八条 - 敏感个人信息处理需取得单独同意；《App违法违规收集使用个人信息行为认定方法》
     suggestion: 如非核心功能必需，应移除该权限；如确需使用，必须在隐私政策中明确说明用途并取得用户单独同意，且遵循最小必要原则。
@@ -13,7 +13,7 @@ rules:
   - id: PERM-002
     name: 申请写入通讯录权限
     type: permission
-    risk: high
+    risk: medium
     description: 应用申请了写入通讯录权限，可能修改用户联系人数据。
     legal_basis: 《个人信息保护法》第二十八条
     suggestion: 如非核心功能必需，应移除该权限；如确需使用，必须明确告知用户并取得单独同意。
@@ -23,7 +23,7 @@ rules:
   - id: PERM-003
     name: 申请读取短信权限
     type: permission
-    risk: high
+    risk: medium
     description: 应用申请了读取短信权限，可能收集用户短信内容，属于高度敏感个人信息。
     legal_basis: 《个人信息保护法》第二十八条；《App违法违规收集使用个人信息行为认定方法》
     suggestion: 强烈建议移除该权限。短信验证码功能应使用 SMS Retriever API 或短信广播接收器，无需读取全部短信。
@@ -33,7 +33,7 @@ rules:
   - id: PERM-004
     name: 申请发送短信权限
     type: permission
-    risk: high
+    risk: medium
     description: 应用申请了发送短信权限，可能在用户不知情时发送短信，存在资费消耗风险。
     legal_basis: 《App违法违规收集使用个人信息行为认定方法》；工信部《关于开展APP侵害用户权益专项整治工作的通知》
     suggestion: 如非核心功能（如短信分享）必需，应移除该权限；使用时必须明确告知用户并由用户主动触发。
@@ -53,7 +53,7 @@ rules:
   - id: PERM-006
     name: 申请后台定位权限
     type: permission
-    risk: high
+    risk: medium
     description: 应用申请了后台定位权限，可在用户不使用应用时持续获取位置信息，存在严重隐私风险。
     legal_basis: 《个人信息保护法》第二十八条；《App违法违规收集使用个人信息行为认定方法》- 后台收集个人信息
     suggestion: 除非是导航、运动记录等必须后台运行的应用，否则应移除该权限；使用时必须取得用户单独同意并显著告知。
@@ -73,7 +73,7 @@ rules:
   - id: PERM-008
     name: 申请录音权限
     type: permission
-    risk: high
+    risk: medium
     description: 应用申请了录音权限，可录制环境声音，存在严重隐私风险。
     legal_basis: 《个人信息保护法》第二十八条
     suggestion: 如非语音输入、通话录音等核心功能，应移除；使用时必须明确告知并取得用户单独同意，不得后台静默录音。
@@ -133,7 +133,7 @@ rules:
   - id: PERM-014
     name: 申请安装应用权限
     type: permission
-    risk: high
+    risk: medium
     description: 应用申请了安装其他应用的权限，存在静默安装恶意软件的风险。
     legal_basis: 工信部《关于开展APP侵害用户权益专项整治工作的通知》
     suggestion: 除非是应用商店类应用，否则应移除该权限；应用更新应通过官方应用商店进行。

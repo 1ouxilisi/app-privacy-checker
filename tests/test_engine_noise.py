@@ -168,3 +168,42 @@ def test_summarize_groups_by_level_and_type(engine):
     assert summary["low"] == 1
     assert summary["info"] == 1
     assert summary["by_type"] == {"permission": 2, "sdk": 1, "behavior": 1, "network": 1}
+
+@pytest.mark.unit
+def test_permission_declaration_capped_at_medium(engine):
+    """只在清单里声明权限、代码里没有运行时申请：最高中风险。"""
+    scan_data = {
+        "basic_info": {"package_name": "com.example.noted"},
+        "permissions": ["android.permission.READ_CONTACTS",
+                        "android.permission.RECORD_AUDIO"],
+        "all_classes": [],
+        "all_methods": [],
+        "call_sites": {},
+        "ref_sites": {},
+    }
+    results = engine.run(scan_data)
+    hit = [r for r in results if r["id"] in ("PERM-001", "PERM-008")]
+    assert len(hit) == 2, "两条声明型权限规则都应命中"
+    for r in hit:
+        assert r["risk_level"] == "medium", f"{r['id']} 声明型权限不应占高风险位"
+        assert "仅 AndroidManifest 声明" in (r.get("evidence_note") or "")
+
+
+@pytest.mark.unit
+def test_runtime_request_sites_only_count_app_owned_code(engine):
+    """运行时申请调用点只认应用自有类，SDK 里的申请不算应用行为。"""
+    scan_data = {
+        "basic_info": {"package_name": "com.example.noted"},
+        "permissions": [],
+        "all_classes": [],
+        "all_methods": [],
+        "call_sites": {
+            "Landroid/app/Activity;->requestPermissions([Ljava/lang/String;I)V": [
+                "Lcom/example/noted/MainActivity;",
+                "Lcom/bytedance/sdk/openadsdk/TTAdSdk;",
+            ],
+        },
+        "ref_sites": {},
+    }
+    sites = engine._runtime_permission_requests(scan_data)
+    assert sites == ["Lcom/example/noted/MainActivity;"], sites

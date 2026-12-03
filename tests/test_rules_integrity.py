@@ -102,6 +102,19 @@ def test_sdk_rules_never_high():
     assert not bad, "SDK 集成规则被写成高风险：%s" % "；".join(bad)
 
 
+def test_permission_declaration_rules_never_high():
+    """纯权限声明规则不得占高风险位。
+
+    "Manifest 里声明了 READ_CONTACTS"只说明清单写了这个权限，证明不了运行时
+    会申请、更证明不了采集了数据。高风险位只留给能落到代码的条目：
+    permission_absence（代码调了 API 却未声明）仍可判高，声明型规则一律中风险。
+    """
+    rules = _load_all_rules()
+    bad = [f"{r.get('id')} {r.get('name')}" for r in rules
+           if r.get("type") == "permission" and r.get("risk") == "high"]
+    assert not bad, "权限声明规则被写成高风险：%s" % "；".join(bad)
+
+
 @pytest.mark.unit
 def test_rule_count_report():
     """仅打印当前规则总数，便于和对外文档口径核对。"""
