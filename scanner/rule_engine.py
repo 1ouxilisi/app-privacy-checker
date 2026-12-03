@@ -95,6 +95,18 @@ class RuleEngine:
         "com/byazt/", "com/jd/ad/",
     )
 
+    # 同厂商随包 SDK：包名和 App 落在同一个厂商根域下（如 com/netease/cloudmusic
+    # 与 com/netease/avsdk），命名空间前缀判定会把 SDK 代码当成"应用自有"。
+    # 这些前缀命中后按"随包 SDK"处理：高降中，报告写明来源，不写成 App 自己干的。
+    # 实测依据：网易云音乐 9.6.40 的录音线程与空实现证书校验都落在这里。
+    VENDOR_SDK_PREFIXES = (
+        "com/netease/avsdk/",    # 网易云信音视频
+        "com/netease/nim/",      # 网易云信 IM
+        "com/netease/cloud/",    # 网易数帆 NOS / 易盾
+        "com/netease/lynx/",     # 跨端渲染引擎
+        "com/netease/art/",      # 美术资源库
+    )
+
     # Android/JDK 框架系统类前缀（androidx / support 属兼容库，归入第三方库侧，不在此列）
     # javax/net/ssl/ 是平台自带的 TLS 证书校验接口，命中它同样是"调用系统 API"
     SYSTEM_PREFIXES = ("Landroid/", "Lcom/android/", "Ljavax/net/ssl/")
@@ -358,14 +370,17 @@ class RuleEngine:
             # 有调用点索引时，证据强度按"谁在调"重新定级：
             #   应用自有类调用 -> strong，保持原风险等级
             #   只有框架/依赖库调用 -> weak，高/中风险统一降为线索（下方统一降级）
-            app_callers, lib_callers, unknown_callers, foreign_callers = [], [], [], []
+            app_callers, lib_callers, sdk_callers, unknown_callers, foreign_callers = [], [], [], [], []
             if rule_type == "api" and api_callers:
                 for callers in api_callers.values():
                     for c in callers:
                         kind = self._caller_kind(c)
                         if kind == "app":
                             app_callers.append(c)
-                        elif kind in ("unknown", "sdk"):
+                        elif kind == "sdk":
+                            # 采集型 / 同厂商随包 SDK：单独一路，报告里必须写清是谁在调
+                            sdk_callers.append(c)
+                        elif kind == "unknown":
                             unknown_callers.append(c)
                         elif kind == "foreign":
                             foreign_callers.append(c)
@@ -373,6 +388,7 @@ class RuleEngine:
                             lib_callers.append(c)
                 app_callers = sorted(set(app_callers))
                 lib_callers = sorted(set(lib_callers))
+                sdk_callers = sorted(set(sdk_callers))
                 unknown_callers = sorted(set(unknown_callers))
                 foreign_callers = sorted(set(foreign_callers))
                 tls_related = (rule_id == "NET-003"
@@ -420,11 +436,18 @@ class RuleEngine:
                                 "类名被压缩不影响行为定性，保留原风险等级"
                                 % (top, identified[1]))
                     elif all(self._caller_kind(c) == "sdk" for c in unknown_callers):
-                        note = ("调用方为应用打包的第三方采集 SDK（%s），需确认是否启用及采集范围"
-                                % top)
+                        note = ("调用方为应用打包的第三方 SDK（%s，含同厂商随包 SDK），"
+                                "需确认是否启用及采集范围" % top)
                     else:
                         note = ("调用方为混淆后的类名（%s），无法确认是应用自有代码，"
                                 "建议结合反混淆或运行时验证" % top)
+                elif sdk_callers:
+                    # 采集型 / 同厂商随包 SDK 在调：问题真实存在，但责任不在 App 主包。
+                    # 高降中，并把 SDK 类名留在库里，客户能自己核对。
+                    evidence = "partial"
+                    top = ", ".join(c.strip("L;").replace("/", ".") for c in sdk_callers[:3])
+                    note = ("调用方为应用打包的第三方 SDK（%s，含同厂商随包 SDK），"
+                            "需确认是否启用及采集范围" % top)
                 elif foreign_callers:
                     # 调用方在应用命名空间之外、又不在已知库台账里：
                     # 多半是未登记的第三方 SDK，按"待确认"处理而不是直接降为线索。
@@ -472,7 +495,9 @@ class RuleEngine:
                 "evidence_note": note,
                 "evidence_source": api_domain,
                 "call_sites": app_callers[:5],
-                "library_call_sites": lib_callers[:5],
+                # 依赖库与随包 SDK 都放进证据列：报告要能指名道姓，
+                # 只写"仅依赖库"而不写是哪个 SDK，客户无从核对。
+                "library_call_sites": (lib_callers + sdk_callers)[:5],
                 "dropped_items": len(matched_items) - len(kept),
             }
         return None
@@ -533,6 +558,33 @@ class RuleEngine:
                 return vendor if len(parts) == len(vparts) else "/".join(parts[:len(vparts) + 1])
         return "/".join(parts[:2]) if len(parts) >= 2 else parts[0]
 
+    # 顶级域。包名首段不在其中，说明首段本身就是公司域（ctrip.android.view）。
+    TLD_LIKE = frozenset((
+        "com", "org", "net", "io", "cn", "co", "cc", "me", "tv", "info", "biz",
+        "xyz", "gov", "edu", "app", "dev", "ai", "top", "vip", "shop", "site",
+        "club", "online", "store", "tech", "link", "work", "live", "fun", "pro",
+        "hk", "tw", "jp", "us", "uk", "de", "ru", "in", "sg", "au", "kr",
+    ))
+
+    @classmethod
+    def _app_package_root(cls, pkg):
+        """应用自身命名空间根：按包名形态取，而不是一律取前两段。
+
+        两种形态：
+          - 标准域包名 com.netease.cloudmusic / com.douban.frodo → 前两段（com/netease）
+          - 自有域包名 ctrip.android.view / meituan.android.movie → 首段（ctrip），
+            这类工程把代码散在 ctrip/business、ctrip/android 下，取前两段会把
+            自有代码判成第三方（实测携程 CtripImageLoader）。
+        同厂商随包 SDK 不靠"收窄根域"处理，而是走 VENDOR_SDK_PREFIXES 台账，
+        否则会连带把自家兄弟模块误降。
+        """
+        parts = [p for p in str(pkg or "").replace(".", "/").split("/") if p]
+        if not parts:
+            return ""
+        if parts[0].lower() not in cls.TLD_LIKE:
+            return parts[0]
+        return cls._namespace_root(pkg)
+
     def _derive_app_scope(self, scan_data):
         """从清单推导应用自身命名空间：包名 + 主 Activity + 四大组件。
 
@@ -541,7 +593,7 @@ class RuleEngine:
         """
         basic = (scan_data or {}).get("basic_info") or {}
         pkg = str(basic.get("package_name") or "").strip()
-        pkg_root = self._namespace_root(pkg) if pkg else ""
+        pkg_root = self._app_package_root(pkg) if pkg else ""
         roots = {pkg_root} if pkg_root else set()
 
         # 统计各命名空间在清单里声明了多少组件：应用自己的界面/服务通常成片出现，
@@ -666,8 +718,13 @@ class RuleEngine:
         if not caller:
             return "lib"
         c = str(caller)
+        body = c[1:] if c.startswith("L") else c
         # 采集型 SDK 优先：它们自己就会读设备信息，不能算应用自有代码
         if c.startswith(self.COLLECTOR_PREFIXES) or c.lstrip("L").startswith(self.COLLECTOR_PREFIXES):
+            return "sdk"
+        # 同厂商随包 SDK：与 App 同根域，但不是 App 写的代码。
+        # 必须先于"应用命名空间"判定，否则 com/netease/avsdk 会被 com/netease 吞掉。
+        if body.startswith(self.VENDOR_SDK_PREFIXES):
             return "sdk"
         # 应用自身命名空间内的代码一定是自己的，优先于任何库白名单
         if self._in_app_namespace(c):

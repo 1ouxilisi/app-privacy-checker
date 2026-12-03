@@ -372,3 +372,41 @@ def test_empty_trust_manager_inside_library_downgrades(engine):
     assert res["evidence"] == "partial"
     assert res["call_sites"] == []
     assert "第三方库" in (res.get("evidence_note") or "")
+
+
+@pytest.mark.unit
+def test_vendor_sdk_namespace_is_not_app_code(engine):
+    """同厂商随包 SDK：com/netease/cloudmusic 与 com/netease/avsdk 同根，但后者不是 App 代码。
+
+    实测网易云音乐 9.6.40：录音线程在 com.netease.avsdk、空实现证书校验在
+    com.netease.cloud.nos，都被两级根域 com/netease 吞成"应用自有"，
+    报告因此写成"应用自己关掉了证书校验"——客户一查类名就不认账。
+    """
+    data = _scan_pkg("com.netease.cloudmusic",
+                     {API: {"Lcom/netease/avsdk/audio/NeAVAudioRecord;"}})
+    res = engine._match_rule(RULE, data)
+    assert res["evidence"] == "partial"
+    assert res["risk_level"] == "medium", "同厂商 SDK 的采集不能保留高风险"
+    assert res["call_sites"] == []
+    assert res["library_call_sites"] == ["Lcom/netease/avsdk/audio/NeAVAudioRecord;"]
+
+
+@pytest.mark.unit
+def test_vendor_root_still_keeps_sibling_product_code_app(engine):
+    """com/netease/cloud 是 SDK，但 com/netease/cloudmusic 自己的代码不能被连带降级。"""
+    data = _scan_pkg("com.netease.cloudmusic",
+                     {API: {"Lcom/netease/cloudmusic/social/fragment/RelativePeopleFragment;"}})
+    res = engine._match_rule(RULE, data)
+    assert res["evidence"] == "strong"
+    assert res["risk_level"] == "high"
+    assert res["call_sites"] == ["Lcom/netease/cloudmusic/social/fragment/RelativePeopleFragment;"]
+
+
+@pytest.mark.unit
+def test_own_company_domain_outside_package_prefix_stays_app(engine):
+    """携程这类自有域包名（ctrip.android.view），代码在 ctrip/business/* 仍是自有代码。"""
+    data = _scan_pkg("ctrip.android.view",
+                     {API: {"Lctrip/business/imageloader/CtripImageLoader$1;"}})
+    res = engine._match_rule(RULE, data)
+    assert res["evidence"] == "strong"
+    assert res["call_sites"] == ["Lctrip/business/imageloader/CtripImageLoader$1;"]
