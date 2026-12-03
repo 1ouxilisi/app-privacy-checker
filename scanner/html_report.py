@@ -229,6 +229,7 @@ body {{
 .issue-body .label {{ font-weight: bold; color: #555; }}
 .issue-body .legal {{ color: #667eea; }}
 .issue-body .suggestion {{ color: #2e7d32; }}
+.issue-body .evidence-note {{ color: #666; }}
 .issue-body .evidence {{
     background: #f0f0f0;
     padding: 8px 12px;
@@ -390,6 +391,7 @@ function renderIssues() {{
                 <p><span class="label">问题描述：</span>${{r.description}}</p>
                 ${{r.legal_basis ? `<p class="legal"><span class="label">法规依据：</span>${{r.legal_basis}}</p>` : ''}}
                 ${{r.matched_items && r.matched_items.length ? `<p><span class="label">检测证据：</span></p>${{r.matched_items.slice(0,8).map(e => `<div class="evidence">${{e}}</div>`).join('')}}` : ''}}
+                ${{r.evidence_note ? `<p class="evidence-note"><span class="label">证据说明：</span>${{r.evidence_note}}</p>` : ''}}
                 ${{r.suggestion ? `<p class="suggestion"><span class="label">整改建议：</span>${{r.suggestion}}</p>` : ''}}
             </div>
         </div>

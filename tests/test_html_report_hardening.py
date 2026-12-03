@@ -85,6 +85,22 @@ def test_html_report_packer_limited_degrades(tmp_path):
     assert "静态结论不完整" in html
 
 
+def test_html_report_renders_evidence_note(tmp_path):
+    gen = HTMLReportGenerator()
+    results = [{
+        "id": "P-2", "name": "读取通讯录", "risk_level": "medium",
+        "risk_level_cn": "中", "description": "引用通讯录",
+        "evidence_note": "调用方为混淆类名，无法确认属于应用自有代码",
+        "matched_items": ["android.provider.Contacts"],
+    }]
+    out = tmp_path / "note.html"
+    gen.generate(_scan_data(), results,
+                 {"high": 0, "medium": 1, "low": 0, "info": 0, "total": 1}, str(out))
+    html = out.read_text(encoding="utf-8")
+    assert "证据说明" in html
+    assert "混淆类名" in html
+
+
 def test_html_report_percentage_edges():
     gen = HTMLReportGenerator()
     assert gen._pct(1, 0) == 0          # 总数为 0 不计算比例
