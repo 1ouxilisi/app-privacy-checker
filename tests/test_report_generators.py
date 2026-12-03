@@ -51,6 +51,23 @@ def test_word_docx_generated(tmp_path):
 
 
 @pytest.mark.unit
+def test_word_docx_carries_priority_section(tmp_path):
+    """Word 报告要能在正文里回答「先改哪条」：小节标题 + 逐条优先级。"""
+    from docx import Document
+
+    out = os.path.join(str(tmp_path), "report_prio.docx")
+    data = dict(SCAN_DATA, packer={"static_complete": True})
+    results = [dict(RESULTS[0], id="BEH-005", risk_level="high", risk_level_cn="高风险",
+                    call_sites=["Lcom/example/demo/A;"])]
+    summary = {"total": 1, "high": 1, "medium": 0, "low": 0, "info": 0}
+    ReportGenerator().generate(data, results, summary, out)
+
+    texts = [p.text for p in Document(out).paragraphs]
+    assert any("整改顺序" in t for t in texts), texts[:20]
+    assert any(t.startswith("整改优先级：P0") for t in texts)
+
+
+@pytest.mark.unit
 def test_pdf_report_generator_generated(tmp_path):
     out = os.path.join(str(tmp_path), "report.pdf")
     result = PDFReportGenerator().generate(SCAN_DATA, RESULTS, SUMMARY, out)

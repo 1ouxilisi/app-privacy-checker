@@ -7,7 +7,7 @@ import json
 import html as html_lib
 from datetime import datetime
 from scanner.version import __version__
-from scanner import permission_view
+from scanner import permission_view, priority
 
 
 class HTMLReportGenerator:
@@ -21,8 +21,7 @@ class HTMLReportGenerator:
         platform = scan_data.get("platform", "android")
         platform_label = "Android" if platform == "android" else "iOS"
 
-        # 准备数据
-        results_json = json.dumps(results, ensure_ascii=False)
+        # 准备数据（results_json 在下面带上优先级后统一序列化）
         summary_json = json.dumps(summary, ensure_ascii=False)
         basic_json = json.dumps(basic, ensure_ascii=False)
         permissions = scan_data.get("permissions", [])
@@ -32,6 +31,18 @@ class HTMLReportGenerator:
         pkg = str(basic.get("package_name") or scan_data.get("package_name") or "")
         perm_rows = permission_view.permission_rows(results or [], pkg)
         perm_section = self._permission_section(perm_rows)
+
+        # 整改顺序：风险等级说"多严重"，客户问的是"先改哪"。只按两件已定事实排序，不新增判定
+        packer_info = scan_data.get("packer") or {}
+        packer_limited = packer_info.get("static_complete") is False
+        prio_rows = priority.assign(results or [], packer_limited=packer_limited)
+        prio_section = self._priority_section(prio_rows)
+        prio_by_id = {row["id"]: row for row in prio_rows}
+        results_view = [dict(r, priority=(prio_by_id.get(r.get("id")) or {}).get("priority"),
+                             priority_reason=(prio_by_id.get(r.get("id")) or {}).get("reason"),
+                             priority_action=(prio_by_id.get(r.get("id")) or {}).get("action"))
+                        for r in (results or [])]
+        results_json = json.dumps(results_view, ensure_ascii=False)
 
         # 风险等级统计
         high = summary.get("high", 0)
@@ -292,6 +303,20 @@ body {{
 .perm-level.lv2 {{ background: #e3f2fd; color: #0d47a1; }}
 .perm-level.lv3 {{ background: #fff3e0; color: #8a4b00; }}
 
+/* 整改优先级徽标 */
+.prio-badge {{
+    display: inline-block;
+    margin-right: 8px;
+    padding: 1px 7px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+}}
+.prio-P0 {{ background: #fdecea; color: #b3261e; }}
+.prio-P1 {{ background: #fff4e5; color: #8a5300; }}
+.prio-P2 {{ background: #f2f2f2; color: #777; }}
+
 /* 页脚 */
 .footer {{    text-align: center;
     padding: 20px;
@@ -344,6 +369,8 @@ body {{
     </div>
     <div class="verdict {verdict_class}">总体评价：{verdict}</div>
 </div>
+
+{prio_section}
 
 <!-- 应用基本信息 -->
 <div class="card">
@@ -415,18 +442,21 @@ function renderIssues() {{
     }}
 
     const order = {{high:0, medium:1, low:2, info:3}};
-    filtered.sort((a,b) => (order[a.risk_level]||9) - (order[b.risk_level]||9));
+    const prank = {{P0:0, P1:1, P2:2}};
+    filtered.sort((a,b) => ((prank[a.priority]||9) - (prank[b.priority]||9)) || ((order[a.risk_level]||9) - (order[b.risk_level]||9)));
 
     list.innerHTML = filtered.map((r, i) => `
         <div class="issue-item" data-risk="${{r.risk_level}}">
             <div class="issue-header" onclick="this.parentElement.classList.toggle('open')">
                 <span class="issue-badge badge-${{r.risk_level}}">${{r.risk_level_cn}}</span>
+                ${{r.priority ? `<span class="prio-badge prio-${{r.priority}}">${{r.priority}}</span>` : ''}}
                 <span class="issue-title">${{r.name}}</span>
                 <span class="issue-id">${{r.id}}</span>
                 <span class="issue-toggle">▶</span>
             </div>
             <div class="issue-body">
                 <p><span class="label">问题描述：</span>${{r.description}}</p>
+                ${{r.priority_reason ? `<p><span class="label">整改顺序：</span>${{r.priority_reason}}${{r.priority_action ? '，' + r.priority_action : ''}}</p>` : ''}}
                 ${{r.legal_basis ? `<p class="legal"><span class="label">法规依据：</span>${{r.legal_basis}}</p>` : ''}}
                 ${{r.matched_items && r.matched_items.length ? `<p><span class="label">检测证据：</span></p>${{r.matched_items.slice(0,8).map(e => `<div class="evidence">${{e}}</div>`).join('')}}` : ''}}
                 ${{r.evidence_note ? `<p class="evidence-note"><span class="label">证据说明：</span>${{r.evidence_note}}</p>` : ''}}
@@ -473,6 +503,66 @@ renderSuggestions();
 
         print(f"[信息] HTML 报告已生成: {output_path}")
         return output_path
+
+    def _priority_section(self, rows):
+        """整改顺序：P0 逐条列出，P1/P2 只报数。
+
+        客户拿到 353 项后第一个问题是「先改哪条」。风险等级答不了这个——
+        这里只看两件已定事实：调用点是否在自有代码里、规则给的风险等级。
+        """
+        if not rows:
+            return ""
+
+        stat = priority.counts(rows)
+        p0 = [r for r in rows if r["priority"] == "P0"]
+
+        head = """<div class="card">
+    <h2>整改顺序（P0 %d / P1 %d / P2 %d）</h2>
+    <p style="font-size:13px;color:#666;margin:-4px 0 14px">
+        风险等级说的是「有多严重」，这一节说的是「先动哪」。排序只用两件已经确定的事实：
+        调用点是否落在应用自有代码里、规则本身给的风险等级——不新增任何判定。
+        <b style="font-weight:500">P0</b> 是高风险且能指到具体调用，改掉就消除；
+        <b style="font-weight:500">P1</b> 要么得先确认调用方是谁，要么是中风险但有明确落点；
+        <b style="font-weight:500">P2</b> 归不到自有代码或本身是存在性判断，列入清单随版本清理。
+    </p>""" % (stat.get("P0", 0), stat.get("P1", 0), stat.get("P2", 0))
+
+        if p0:
+            body = []
+            for r in p0:
+                where = r.get("where") or "—"
+                action = str(r.get("action") or "")
+                # 左列已经给了类名，动作不必再重复一遍全限定名
+                if where != "—" and action.startswith("改 "):
+                    action = "改这里的调用"
+                body.append(
+                    "<tr><td>%s</td><td>%s</td><td class='mono'>%s</td><td>%s</td></tr>" % (
+                        html_lib.escape(str(r.get("id"))),
+                        html_lib.escape(str(r.get("name"))),
+                        html_lib.escape(where),
+                        html_lib.escape(action),
+                    ))
+            table = """
+    <table class="perm-table">
+        <thead><tr><th>编号</th><th>问题</th><th>证据落点</th><th>动作</th></tr></thead>
+        <tbody>
+            %s
+        </tbody>
+    </table>
+""" % "\n            ".join(body)
+        else:
+            table = """
+    <p style="font-size:13px;color:#444">没有 P0：高风险项为 0，或高风险项的调用方还没落到自有代码。
+    直接看下面的 P1 条目（共 %d 条），它们都能指到一个具体位置。</p>
+""" % stat.get("P1", 0)
+
+        note = """
+    <p style="font-size:12.5px;color:#888;margin-top:10px">
+        P1 / P2 的逐条归类标在下方每条命中的徽标上，可按「全部」筛选后对照。
+        排序不改变任何风险等级，报告前几页的统计口径与这里一致。
+    </p>
+</div>
+"""
+        return head + table + note
 
     def _permission_section(self, rows):
         """权限申请点对照表：把「声明了」推进到「谁在申请、证据到哪一级」。

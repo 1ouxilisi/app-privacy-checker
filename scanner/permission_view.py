@@ -7,6 +7,11 @@
 """
 from __future__ import annotations
 
+import re
+
+# 只看像类名的片段：字母数字下划线美元点和斜杠，不含空格与中文
+_CLASSY = re.compile(r"^[A-Za-z0-9_.$/;]+$")
+
 # 五级证据，按"能说多硬"从强到弱排
 LEVEL_ORDER = ("方法级精确", "类内引用", "混淆或 SDK 申请点", "仅清单声明", "未分级")
 LEVEL_RANK = {name: i for i, name in enumerate(LEVEL_ORDER)}
@@ -44,20 +49,28 @@ def clean_class(raw):
 
 
 def classes_from_note(note):
-    """第三档的类名只写在措辞里：『已定位到 X 的运行时申请点（a.b.C, d.E）』。
+    """从证据说明的措辞里抠出类名。
 
-    引擎没把这类调用方放进 call_sites（有意为之：call_sites 只放应用自有代码），
-    所以这里从措辞里取，避免对照表出现一行「—」却看不到任何定位。
+    引擎把"归不到自有代码"的调用方写在句子里而不是 call_sites（有意为之：
+    call_sites 只放应用自有代码），三种措辞都要认：
+
+        …的运行时申请点（a.b.C, d.E）        # 权限类
+        调用方为混淆后的类名（n2e, es3）      # 行为类，R8 短名
+        调用方为应用打包的第三方 SDK（com.x.Y，含同厂商随包 SDK）
+
+    最后一种括号里还会跟一句中文说明，所以只留看起来像类名的片段。
     """
-    marker = "运行时申请点（"
-    idx = note.find(marker)
-    if idx < 0:
-        return []
-    tail = note[idx + len(marker):]
-    end = tail.find("）")
-    if end < 0:
-        return []
-    return [c.strip() for c in tail[:end].split(",") if c.strip()]
+    for marker in ("运行时申请点（", "调用点（", "混淆后的类名（", "第三方 SDK（"):
+        idx = note.find(marker)
+        if idx < 0:
+            continue
+        tail = note[idx + len(marker):]
+        end = tail.find("）")
+        if end < 0:
+            continue
+        parts = re.split(r"[,，]", tail[:end])
+        return [p.strip() for p in parts if _CLASSY.match(p.strip() or "")]
+    return []
 
 
 def origin(cls, pkg=""):

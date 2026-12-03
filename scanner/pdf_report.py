@@ -14,6 +14,7 @@ import sys
 from datetime import datetime
 from typing import List, Dict, Optional
 from scanner.version import __version__
+from scanner import priority
 
 try:
     from reportlab.lib.pagesizes import A4
@@ -300,6 +301,42 @@ class PDFReportGenerator:
             styles["body"]
         ))
         story.append(Spacer(1, 0.5 * cm))
+
+        # 整改顺序：风险等级说"多严重"，这一节说"先动哪"
+        _pk = scan_data.get("packer") or {}
+        prio_rows = priority.assign(results, packer_limited=_pk.get("static_complete") is False)
+        prio_stat = priority.counts(prio_rows)
+        story.append(Paragraph(
+            "整改顺序：P0 <b>%d</b> 条 / P1 <b>%d</b> 条 / P2 <b>%d</b> 条"
+            % (prio_stat.get("P0", 0), prio_stat.get("P1", 0), prio_stat.get("P2", 0)),
+            styles["body"]))
+        story.append(Paragraph(
+            "排序只用两件已确定的事实：调用点是否落在应用自有代码里、规则本身给的风险等级，"
+            "不新增任何判定。P0 = 高风险且能指到具体调用；P1 = 需先确认调用方，或中风险但有明确落点；"
+            "P2 = 归不到自有代码或属存在性判断。",
+            styles["body"]))
+        p0_rows = [r for r in prio_rows if r["priority"] == "P0"]
+        if p0_rows:
+            data = [["编号", "问题", "证据落点"]]
+            for r in p0_rows[:8]:
+                data.append([str(r.get("id")), str(r.get("name")), str(r.get("where") or "-")])
+            tbl = Table(data, colWidths=[2.6 * cm, 6 * cm, 8 * cm])
+            tbl.setStyle(TableStyle([
+                ("FONTNAME", (0, 0), (-1, -1), self._font_name),
+                ("FONTSIZE", (0, 0), (-1, -1), 9),
+                ("BACKGROUND", (0, 0), (-1, 0), HexColor("#B3261E")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), white),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("GRID", (0, 0), (-1, -1), 0.5, HexColor("#BDC3C7")),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ]))
+            story.append(tbl)
+        else:
+            story.append(Paragraph(
+                "本包没有 P0：高风险项为 0，或高风险项的调用方还没落到自有代码，"
+                "先看 P1 条目（共 %d 条）。" % prio_stat.get("P1", 0), styles["body"]))
+        story.append(Spacer(1, 0.3 * cm))
 
         # ========== 二、检测结果详情 ==========
         story.append(Paragraph("二、检测结果详情", styles["heading1"]))

@@ -136,6 +136,39 @@ def test_html_report_permission_section_absent_without_permission(tmp_path):
     assert "<h2>权限申请点对照表" not in out.read_text(encoding="utf-8")
 
 
+def test_html_report_priority_section_lists_p0(tmp_path):
+    """有高风险且指到调用点时，整改顺序卡片要把这条列出来，并带上类名。"""
+    gen = HTMLReportGenerator()
+    results = [
+        {"id": "BEH-005", "name": "检测到通讯录读取", "risk_level": "high",
+         "risk_level_cn": "高", "description": "读取通讯录", "type": "api",
+         "call_sites": ["Lcom/demo/app/ContactSync;"], "matched_items": ["getContacts"]},
+        {"id": "SDK-001", "name": "集成某广告 SDK", "risk_level": "medium",
+         "risk_level_cn": "中", "description": "SDK 指纹", "type": "sdk",
+         "matched_items": ["com.ad.sdk"]},
+    ]
+    out = tmp_path / "prio.html"
+    gen.generate(_scan_data(), results,
+                 {"high": 1, "medium": 1, "low": 0, "info": 0, "total": 2}, str(out))
+    html = out.read_text(encoding="utf-8")
+    assert "整改顺序（P0 1 / P1 0 / P2 1）" in html
+    assert "com.demo.app.ContactSync" in html
+    assert '"priority": "P0"' in html          # 逐条徽标用的数据也带上了优先级
+
+
+def test_html_report_priority_section_without_p0(tmp_path):
+    gen = HTMLReportGenerator()
+    results = [{"id": "SDK-001", "name": "集成某广告 SDK", "risk_level": "medium",
+                "risk_level_cn": "中", "description": "SDK 指纹", "type": "sdk",
+                "matched_items": ["com.ad.sdk"]}]
+    out = tmp_path / "prio2.html"
+    gen.generate(_scan_data(), results,
+                 {"high": 0, "medium": 1, "low": 0, "info": 0, "total": 1}, str(out))
+    html = out.read_text(encoding="utf-8")
+    assert "没有 P0" in html
+    assert "P0 0 / P1 0 / P2 1" in html
+
+
 def test_html_report_percentage_edges():
     gen = HTMLReportGenerator()
     assert gen._pct(1, 0) == 0          # 总数为 0 不计算比例

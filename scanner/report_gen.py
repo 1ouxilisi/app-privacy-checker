@@ -5,6 +5,7 @@
 import os
 from datetime import datetime
 from scanner.version import __version__
+from scanner import priority
 from scanner.sanitize import sanitize_results, sanitize_string, sanitize_dict
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
@@ -226,6 +227,33 @@ class ReportGenerator:
                 color=RGBColor(0x7A, 0x2E, 0x0E))
         self.doc.add_paragraph()
 
+        # 整改顺序：同级风险照样分先后，客户第一个问题永远是"先改哪条"
+        prio_rows = priority.assign(results, packer_limited=_limited)
+        prio_stat = priority.counts(prio_rows)
+        prio_by_id = {row["id"]: row for row in prio_rows}
+        self.add_heading("整改顺序（P0 %d / P1 %d / P2 %d）" % (
+            prio_stat.get("P0", 0), prio_stat.get("P1", 0), prio_stat.get("P2", 0)), level=2)
+        self.add_paragraph(
+            "风险等级说的是有多严重，这一节说的是先动哪。排序只用两件已确定的事实："
+            "调用点是否落在应用自有代码里、规则本身给的风险等级，不新增任何判定。"
+            "P0 = 高风险且能指到具体调用；P1 = 需先确认调用方，或中风险但有明确落点；"
+            "P2 = 归不到自有代码或属存在性判断，列入清单随版本清理。")
+        p0_rows = [r for r in prio_rows if r["priority"] == "P0"]
+        if p0_rows:
+            rows = []
+            for r in p0_rows:
+                where = r.get("where") or "-"
+                action = str(r.get("action") or "")
+                if where != "-" and action.startswith("改 "):
+                    action = "改这里的调用"
+                rows.append([str(r.get("id")), str(r.get("name")), where, action])
+            self.add_table(["编号", "问题", "证据落点", "动作"], rows)
+        else:
+            self.add_paragraph(
+                "没有 P0：高风险项为 0，或高风险项的调用方还没落到自有代码。"
+                "直接看 P1 条目（共 %d 条），它们都能指到一个具体位置。" % prio_stat.get("P1", 0))
+        self.doc.add_paragraph()
+
         # 三、详细检测结果
         self.add_heading("三、详细检测结果", level=1)
 
@@ -240,6 +268,10 @@ class ReportGenerator:
             self.add_heading(f"{idx}. [{r.get('risk_level_cn','')}] {r.get('name','')}", level=2)
 
             self.add_paragraph(f"规则编号：{r.get('id','')}")
+            _p = prio_by_id.get(r.get("id"))
+            if _p:
+                self.add_paragraph(
+                    "整改优先级：%s —— %s，%s" % (_p["priority"], _p["reason"], _p["action"]))
             self.add_paragraph(f"风险等级：{r.get('risk_level_cn','')}", color=risk_color, bold=True)
             self.add_paragraph(f"问题描述：{r.get('description','')}")
 
