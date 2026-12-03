@@ -7,8 +7,8 @@
   "sdk_rules": 50,
   "scanner_modules": 55,
   "py_files": 133,
-  "code_lines": 33528,
-  "tests": 706,
+  "code_lines": 33543,
+  "tests": 707,
   "bench_samples": 18,
   "bench_recall": 100.0,
   "bench_findings": 396

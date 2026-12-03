@@ -163,3 +163,18 @@ def test_on_event_callback_invoked_with_result():
     result = engine.process_event("http_request", {"url": "https://x"})
     assert len(captured) == 1
     assert captured[0] is result
+
+
+def test_baseline_end_then_start_learning_toggles_phase_and_clears_patterns():
+    baseline = BehaviorBaseline()
+    baseline.record_event("read_contacts", {"a": 1})
+    assert baseline.get_baseline_summary()["behavior_patterns_count"] == 1
+
+    baseline.end_learning()
+    assert baseline.learning_phase is False
+
+    baseline.start_learning()
+    assert baseline.learning_phase is True
+    assert baseline.learning_start is not None
+    # start_learning 清空行为模式表；历史事件计数（event_history）保留不归零
+    assert baseline.get_baseline_summary()["behavior_patterns_count"] == 0
