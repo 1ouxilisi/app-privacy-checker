@@ -52,6 +52,11 @@ _TYPE_REF_OPS = frozenset((0x1c, 0x1f, 0x20, 0x22, 0x23, 0x24, 0x25))
 # 带 field_idx 的指令：iget/iput(0x52-0x5f) 与 sget/sput(0x60-0x6d)
 _FIELD_REF_OPS = frozenset(list(range(0x52, 0x5e)) + list(range(0x60, 0x6e)))
 
+# 带 string_idx 的指令：const-string(0x1a) / const-string/jumbo(0x1b)
+_CONST_STRING_OPS = frozenset((0x1a, 0x1b))
+# 运行时权限申请入口：只要方法体里出现这些调用，就说明这个应用会真的弹权限框
+_PERM_REQUEST_HINTS = ("->requestPermissions", "->requestPermission(")
+
 # 敏感基类：继承/实现它们，类名被混淆也能判定性质。
 #   javax/net/ssl/*  -> 自定义证书校验（TrustManager）
 #   android/webkit/* -> WebView 客户端实现（JS 桥、URL 拦截）
@@ -207,6 +212,31 @@ class _Dex(object):
                 hit.add(i)
         return hit
 
+    def permission_string_ids(self, prefix="android.permission."):
+        """字符串表里所有权限名的下标 -> 权限名。
+
+        只收 android.permission.* 前缀：一张字符串表动辄几十万条，
+        全量留在内存没有意义；权限名总共也就几十条。
+        """
+        out = {}
+        for i in range(self._str_n):
+            try:
+                s = self._string(i)
+            except Exception:
+                continue
+            if s.startswith(prefix):
+                out[i] = s
+        return out
+
+    def request_permission_method_ids(self):
+        """方法引用里 requestPermissions 的下标集合（每个 DEX 只算一遍）"""
+        hit = set()
+        for i in range(self._meth_n):
+            ref = self.method_ref(i)
+            if ref and any(h in ref for h in _PERM_REQUEST_HINTS):
+                hit.add(i)
+        return hit
+
     def iter_methods(self):
         """yield (class_desc, method_name, code_off)"""
         buf = self.buf
@@ -285,12 +315,14 @@ class _Dex(object):
                 return False
         return True
 
-    def instructions(self, code_off, match_ids=None, type_hits=None, field_hits=None):
-        """遍历一个 code_item 的指令，产出 ("i"|"t"|"f", 下标)。
+    def instructions(self, code_off, match_ids=None, type_hits=None, field_hits=None,
+                     str_ids=None):
+        """遍历一个 code_item 的指令，产出 ("i"|"t"|"f"|"s", 下标)。
 
         * "i"：invoke 的 method_idx，只有匹配 match_ids（或 match_ids 为 None）时才产出
         * "t"：type_idx，只有落在 type_hits 里才产出
         * "f"：field_idx，只有落在 field_hits 里才产出
+        * "s"：const-string 的 string_idx，只有落在 str_ids 里才产出
         """
         buf = self.buf
         try:
@@ -331,6 +363,10 @@ class _Dex(object):
                         yield "i", idx
                 i += _INSN_LEN[op]
                 continue
+            if str_ids and op in _CONST_STRING_OPS and i + 1 < total:
+                sidx = units[i + 1]
+                if sidx in str_ids:
+                    yield "s", sidx
             if type_hits and op in _TYPE_REF_OPS:
                 if i + 1 < total and units[i + 1] in type_hits:
                     yield "t", units[i + 1]
@@ -434,6 +470,13 @@ def build_call_site_index(apk_path, api_filter=None, class_filter=None,
     """
     call_sites = {}
     ref_sites = {}
+    perm_requests = {}
+    perm_class_requests = {}
+    # 类级累计：一个类里出现过哪些权限名、这个类里有没有 requestPermissions。
+    # 很多写法是 `static final String[] PERMS = {Manifest.permission.X}` 放在
+    # <clinit>，申请在别的方法里——只看方法体会漏掉，因此类级单独留一条线索。
+    class_perms = {}
+    class_has_req = set()
     class_supers = {}
     empty_trust_managers = []
     class_filter = tuple(class_filter or ())
@@ -441,7 +484,8 @@ def build_call_site_index(apk_path, api_filter=None, class_filter=None,
         api_filter = _ApiMatcher(api_patterns)
     stats = {"dex_files": 0, "classes": 0, "methods": 0, "invokes": 0,
              "refs": 0, "kept_targets": 0, "kept_ref_classes": 0,
-             "kept_supers": 0, "empty_trust_managers": 0, "truncated": False}
+             "kept_supers": 0, "empty_trust_managers": 0, "truncated": False,
+             "perm_strings": 0, "perm_requests": 0}
     for _name, blob in _iter_dex(apk_path):
         try:
             dex = _Dex(blob)
@@ -498,11 +542,25 @@ def build_call_site_index(apk_path, api_filter=None, class_filter=None,
             field_hits = dex.matching_field_ids(class_filter) if class_filter else None
         except Exception:
             type_hits = field_hits = None
+        # 权限级证据：谁申请、申请的是哪一条。
+        # perm_str 只留 android.permission.* 的字符串下标；req_ids 是
+        # requestPermissions 的方法下标。两者都为空时这段完全不产生开销。
+        try:
+            perm_str = dex.permission_string_ids()
+            req_ids = dex.request_permission_method_ids() if perm_str else set()
+        except Exception:
+            perm_str, req_ids = {}, set()
+        stats["perm_strings"] += len(perm_str)
         for cls, method_idx, code_off in method_list:
             stats["methods"] += 1
+            method_perms = set()
+            has_req = False
             for kind, val in dex.instructions(code_off, None,
-                                              type_hits, field_hits):
+                                              type_hits, field_hits,
+                                              str_ids=perm_str):
                 if kind == "i":
+                    if val in req_ids:
+                        has_req = True
                     if api_filter is not None:
                         target = _hit(val)
                         if not target:
@@ -520,6 +578,10 @@ def build_call_site_index(apk_path, api_filter=None, class_filter=None,
                         bucket = call_sites[target] = []
                     if cls not in bucket and len(bucket) < max_callers:
                         bucket.append(cls)
+                elif kind == "s":
+                    name = perm_str.get(val)
+                    if name:
+                        method_perms.add(name)
                 else:
                     if kind == "t":
                         owner = dex.type_desc(val)
@@ -536,11 +598,36 @@ def build_call_site_index(apk_path, api_filter=None, class_filter=None,
                         bucket = ref_sites[owner] = []
                     if cls not in bucket and len(bucket) < max_callers:
                         bucket.append(cls)
+            # 同一方法体里既调了 requestPermissions、又出现了权限名：
+            # 这条权重的申请点就此成立（不是"这个应用申请过某个权限"，
+            # 而是"这个类申请时传入了这一条"）。
+            if has_req and method_perms:
+                for name in method_perms:
+                    bucket = perm_requests.get(name)
+                    if bucket is None:
+                        if len(perm_requests) >= max_targets:
+                            stats["truncated"] = True
+                            break
+                        bucket = perm_requests[name] = []
+                    if cls not in bucket and len(bucket) < max_callers:
+                        bucket.append(cls)
+            if method_perms:
+                class_perms.setdefault(cls, set()).update(method_perms)
+            if has_req:
+                class_has_req.add(cls)
     stats["kept_targets"] = len(call_sites)
     stats["kept_ref_classes"] = len(ref_sites)
     stats["kept_supers"] = len(class_supers)
     stats["empty_trust_managers"] = len(empty_trust_managers)
+    stats["perm_requests"] = len(perm_requests)
+    # 类级：同一个类里既申请过权限、又出现过该权限名（不要求在同一个方法）
+    for _cls in class_has_req:
+        for _name in class_perms.get(_cls, ()):
+            perm_class_requests.setdefault(_name, []).append(_cls)
+    stats["perm_class_requests"] = len(perm_class_requests)
     return {"call_sites": call_sites, "ref_sites": ref_sites,
+            "perm_requests": perm_requests,
+            "perm_class_requests": perm_class_requests,
             "class_supers": class_supers,
             "empty_trust_managers": empty_trust_managers[:20],
             "stats": stats}

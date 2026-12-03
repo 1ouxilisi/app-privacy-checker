@@ -495,23 +495,64 @@ class RuleEngine:
                     note = ("第三方 SDK 集成事实：包内存在该类，未定位到应用自有代码"
                             "调用其敏感接口；按 SDK 清单处理，需在隐私政策披露并核对采集范围")
             # 权限声明只说"清单里写了这个权限"，不证明运行时会申请，更不证明采集了数据。
-            # 高风险位留给能落到代码的条目：只有应用自有代码里存在 requestPermissions
-            # 调用点，才保留高风险；否则封顶中风险并写明"仅清单声明"。
-            # 判断是进程级粗粒度：能证明"应用会运行时申请权限"，不能证明申请的就是
-            # 这一条，所以措辞不写死一一对应关系。
+            # 高风险位留给能落到代码的条目：应用自有代码在申请权限时**把这一条权限
+            # 传进了 requestPermissions**（同一方法体内的 const-string），才保留高风险；
+            # 否则封顶中风险并写明"仅清单声明"或"申请了权限但不是这一条"。
             if rule_type == "permission" and risk_level in ("high", "medium"):
-                req_sites = self._runtime_permission_requests(scan_data)
-                if req_sites:
+                req_perms = (scan_data or {}).get("perm_requests") or {}
+                cls_perms = (scan_data or {}).get("perm_class_requests") or {}
+                perms = [str(p) for p in dict.fromkeys(matched_items)
+                         if "android.permission." in str(p)]
+
+                def _app_only(callers):
+                    return [c for c in (callers or []) if self._caller_kind(c) == "app"]
+
+                hit = {}
+                cls_hit = {}
+                for p in perms:
+                    callers = _app_only(req_perms.get(p))
+                    if callers:
+                        hit[p] = callers
+                        continue
+                    callers = _app_only(cls_perms.get(p))
+                    if callers:
+                        cls_hit[p] = callers
+                process_level = bool(hit or cls_hit) or bool(
+                    self._runtime_permission_requests(scan_data))
+                if hit:
+                    evidence = "identified"
+                    perm_names = "、".join(sorted(hit)[:2])
+                    top = ", ".join(c.strip("L;").replace("/", ".") for c in
+                                    sorted(hit[sorted(hit)[0]])[:2])
                     if not note:
-                        top = ", ".join(c.strip("L;").replace("/", ".") for c in req_sites[:2])
-                        note = ("清单声明该权限，且应用自有代码存在运行时权限申请调用（%s），"
-                                "按应用行为定级；仍需核对实际采集范围是否与声明一致" % top)
+                        note = ("应用自有代码（%s）在申请运行时权限时传入了 %s；"
+                                "权限申请属应用自身行为，需核对实际采集范围是否与声明一致"
+                                % (top, perm_names))
+                    # 精确命中的调用类进证据列，报告里能直接指到类
+                    app_callers = sorted({c for v in hit.values() for c in v})
+                elif cls_hit:
+                    evidence = "strong"
+                    perm_names = "、".join(sorted(cls_hit)[:2])
+                    top = ", ".join(c.strip("L;").replace("/", ".") for c in
+                                    sorted(cls_hit[sorted(cls_hit)[0]])[:2])
+                    if not note:
+                        note = ("应用自有代码（%s）在申请运行时权限的类里引用了 %s"
+                                "（以常量数组或字段传入，未直接落在同一方法体内）；"
+                                "权限申请属应用自身行为，需核对是否随该次申请提交"
+                                % (top, perm_names))
+                    app_callers = sorted({c for v in cls_hit.values() for c in v})
                 else:
                     risk_level = "medium" if risk_level == "high" else risk_level
                     if not note:
-                        note = ("权限声明事实：仅 AndroidManifest 声明该权限，"
-                                "未在应用自有代码中找到 requestPermissions 运行时申请调用；"
-                                "按清单事实处理，需核对是否实际申请、采集")
+                        if process_level:
+                            note = ("权限声明事实：应用存在运行时权限申请，但未发现以该权限名"
+                                    "（%s）调用 requestPermissions——权限名可能由常量数组或"
+                                    "动态字符串传入；按清单事实处理，需核对实际申请与采集"
+                                    % (perms[0] if perms else "该权限"))
+                        else:
+                            note = ("权限声明事实：仅 AndroidManifest 声明该权限，"
+                                    "未在应用自有代码中找到 requestPermissions 运行时申请调用；"
+                                    "按清单事实处理，需核对是否实际申请、采集")
             return {
                 "id": rule_id,
                 "name": rule_name,

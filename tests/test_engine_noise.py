@@ -207,3 +207,64 @@ def test_runtime_request_sites_only_count_app_owned_code(engine):
     }
     sites = engine._runtime_permission_requests(scan_data)
     assert sites == ["Lcom/example/noted/MainActivity;"], sites
+
+
+# ---------------------------------------------------------------------------
+# 权限申请点条级证据：方法体精确命中 / 类级命中 / 进程级未直落 三分支
+# ---------------------------------------------------------------------------
+
+def _permission_scan_data(perm, perm_requests=None, perm_class_requests=None,
+                          call_sites=None):
+    return {
+        "basic_info": {"package_name": "com.example.noted"},
+        "permissions": [perm],
+        "all_classes": [],
+        "all_methods": [],
+        "call_sites": call_sites or {},
+        "ref_sites": {},
+        "perm_requests": perm_requests or {},
+        "perm_class_requests": perm_class_requests or {},
+    }
+
+
+@pytest.mark.unit
+def test_permission_precise_method_body_hit_identified(engine):
+    """方法体内既调 requestPermissions 又直落该权限名：精确命中，证据落到自有类。"""
+    data = _permission_scan_data(
+        "android.permission.READ_CONTACTS",
+        perm_requests={"android.permission.READ_CONTACTS":
+                       ["Lcom/example/noted/MainActivity;"]})
+    hit = [r for r in engine.run(data) if r["id"] == "PERM-001"]
+    assert len(hit) == 1, "READ_CONTACTS 应命中 PERM-001"
+    r = hit[0]
+    assert r["evidence"] == "identified", f"精确命中应为 identified: {r['evidence']}"
+    assert "MainActivity" in " ".join(r["call_sites"]), "自有申请类应进证据列"
+    assert "传入了" in (r.get("evidence_note") or "")
+
+
+@pytest.mark.unit
+def test_permission_class_level_hit_strong(engine):
+    """同类内有申请与权限名、但不在同一方法体：类级线索，证据 strong。"""
+    data = _permission_scan_data(
+        "android.permission.READ_CONTACTS",
+        perm_class_requests={"android.permission.READ_CONTACTS":
+                             ["Lcom/example/noted/MainActivity;"]})
+    hit = [r for r in engine.run(data) if r["id"] == "PERM-001"]
+    assert len(hit) == 1
+    r = hit[0]
+    assert r["evidence"] == "strong", f"类级命中应为 strong: {r['evidence']}"
+    assert "常量数组或字段" in (r.get("evidence_note") or "")
+
+
+@pytest.mark.unit
+def test_permission_process_level_but_named_permission_missing(engine):
+    """存在运行时申请调用，但未以该权限名直落：封顶中风险，注明动态传入可能。"""
+    data = _permission_scan_data(
+        "android.permission.READ_CONTACTS",
+        call_sites={"Landroid/app/Activity;->requestPermissions([Ljava/lang/String;I)V":
+                    ["Lcom/example/noted/MainActivity;"]})
+    hit = [r for r in engine.run(data) if r["id"] == "PERM-001"]
+    assert len(hit) == 1
+    r = hit[0]
+    assert r["risk_level"] == "medium"
+    assert "未发现以该权限名" in (r.get("evidence_note") or "")

@@ -40,6 +40,8 @@ class APKScanner:
         self.parse_notes = []        # 中断原因，进报告供人工判断
         self.call_sites = None       # 被调用系统 API -> 调用方类（见 call_sites.py）
         self.ref_sites = None        # 被引用的类型/字段所属类 -> 调用方类
+        self.perm_requests = None    # 具体权限名 -> 申请它的应用自有类（同一方法体内）
+        self.perm_class_requests = None  # 具体权限名 -> 引用它的类（该类同时申请权限）
         self.class_supers = None     # 混淆类 -> 敏感基类（TLS/WebView），用于判性质
         self.empty_trust_managers = None  # 空实现的证书校验（checkServerTrusted 全空）
         self.call_site_stats = None
@@ -115,6 +117,8 @@ class APKScanner:
                                         api_patterns=api_patterns)
             self.call_sites = res.get("call_sites") or {}
             self.ref_sites = res.get("ref_sites") or {}
+            self.perm_requests = res.get("perm_requests") or {}
+            self.perm_class_requests = res.get("perm_class_requests") or {}
             self.class_supers = res.get("class_supers") or {}
             self.empty_trust_managers = res.get("empty_trust_managers") or []
             self.call_site_stats = res.get("stats") or {}
@@ -321,6 +325,8 @@ class APKScanner:
             "all_methods": self.all_methods,
             "call_sites": self.call_sites or {},
             "ref_sites": self.ref_sites or {},
+            "perm_requests": self.perm_requests or {},
+            "perm_class_requests": self.perm_class_requests or {},
             "class_supers": self.class_supers or {},
             "empty_trust_managers": self.empty_trust_managers or [],
             "call_site_stats": self.call_site_stats or {},
