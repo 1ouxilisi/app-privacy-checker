@@ -146,7 +146,7 @@ FIRST_RUN = """# 解压后三步
 
        python -m pytest -q
 
-   预期 92 passed / 2 skipped。数字口径见 `docs/numbers.json`，用法见 `docs/用户手册.md`。
+   预期 0 failed（少量 skipped 属正常，具体条数随版本变化，以 docs/numbers.json 为准）。用法见 `docs/用户手册.md`。
 
 说明：
 - `ssl/` 目录不随包交付。需要 HTTPS 时自行生成自签证书，或直接用 HTTP 本地跑。
