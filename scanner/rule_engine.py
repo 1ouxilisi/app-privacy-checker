@@ -509,6 +509,7 @@ class RuleEngine:
 
                 hit = {}
                 cls_hit = {}
+                other_hit = {}
                 for p in perms:
                     callers = _app_only(req_perms.get(p))
                     if callers:
@@ -517,7 +518,13 @@ class RuleEngine:
                     callers = _app_only(cls_perms.get(p))
                     if callers:
                         cls_hit[p] = callers
-                process_level = bool(hit or cls_hit) or bool(
+                        continue
+                    # 申请点确实存在，但落在混淆类名 / 第三方 SDK 里：
+                    # 说清"在哪、但归不到应用自有代码"，比笼统说"仅声明"更有用。
+                    rest = list(req_perms.get(p) or []) + list(cls_perms.get(p) or [])
+                    if rest:
+                        other_hit[p] = rest
+                process_level = bool(hit or cls_hit or other_hit) or bool(
                     self._runtime_permission_requests(scan_data))
                 if hit:
                     evidence = "identified"
@@ -544,7 +551,17 @@ class RuleEngine:
                 else:
                     risk_level = "medium" if risk_level == "high" else risk_level
                     if not note:
-                        if process_level:
+                        if other_hit:
+                            evidence = "partial"
+                            perm_names = "、".join(sorted(other_hit)[:2])
+                            top = ", ".join(
+                                c.strip("L;").replace("/", ".") for c in
+                                sorted(set(other_hit[sorted(other_hit)[0]]))[:2])
+                            note = ("权限声明事实：已定位到 %s 的运行时申请点（%s），"
+                                    "但调用方为混淆类名或第三方 SDK，无法确认属于应用自有代码；"
+                                    "按清单事实处理，需结合反混淆或运行时验证核对"
+                                    % (perm_names, top))
+                        elif process_level:
                             note = ("权限声明事实：应用存在运行时权限申请，但未发现以该权限名"
                                     "（%s）调用 requestPermissions——权限名可能由常量数组或"
                                     "动态字符串传入；按清单事实处理，需核对实际申请与采集"

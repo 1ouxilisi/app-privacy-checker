@@ -1,7 +1,7 @@
 {
-  "frozen_at": "2026-12-03 19:41:07",
-  "note": "",
-  "combined": "f6f3c7ea5d5c75a4c3fbf615a1e18fb1ff362014d354d3cd196111652871770e",
+  "frozen_at": "2026-12-03 21:02:17",
+  "note": "权限第四档：混淆类/SDK 调用方 partial 中风险（other_hit）",
+  "combined": "f680aacee5c24726d9dc3ba47edbcee9a55bbd995bed60fa5d5d56243a501e92",
   "files": {
     "rules/behavior.yaml": "16f9f070fc50e2de6f213ea0f144ff9496300549f64eec735034029683524aa4",
     "rules/component.yaml": "b077a4044515a111eee75e8f7ac6b767c3a03a051a89c7dd70944407f35d73e2",
@@ -11,6 +11,6 @@
     "rules/sdk.yaml": "1d20a5b81b8896492f81cd3ad8c91eebcd86e06a429074440835b638e620134b",
     "rules/sdk_extended.yaml": "1a967a4838eb1f0a734b42c8603fb64440ce6b6b1054810cab3dc2a9a221c449",
     "rules/rules_manifest.json": "83637a6b814706c7a5ede3eb70afac4d4c5ff2f452a0e12d8c86316f558be3c3",
-    "scanner/rule_engine.py": "11e3d3ec468383d0e5801047b25e01c4d5a85fe37aed723d64224279d76ee9af"
+    "scanner/rule_engine.py": "c2684d9806da711a6c9e030f530b2e16d674ac816d8399259708beb5f7dc79ce"
   }
 }

@@ -268,3 +268,18 @@ def test_permission_process_level_but_named_permission_missing(engine):
     r = hit[0]
     assert r["risk_level"] == "medium"
     assert "未发现以该权限名" in (r.get("evidence_note") or "")
+
+@pytest.mark.unit
+def test_permission_request_point_in_obfuscated_class(engine):
+    """申请点存在但落在混淆类名：说清位置、不冒充自有代码，最高中风险。"""
+    data = _permission_scan_data(
+        "android.permission.READ_CONTACTS",
+        perm_requests={"android.permission.READ_CONTACTS": ["La/b/c;"]})
+    hit = [r for r in engine.run(data) if r["id"] == "PERM-001"]
+    assert len(hit) == 1
+    r = hit[0]
+    assert r["risk_level"] == "medium"
+    assert r["evidence"] == "partial", f"混淆调用方应为 partial: {r['evidence']}"
+    note = r.get("evidence_note") or ""
+    assert "混淆类名或第三方 SDK" in note, note
+    assert "a.b.c" in note, note
