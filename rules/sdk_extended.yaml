@@ -40,7 +40,7 @@ rules:
   - id: SDK-016
     name: 集成 TalkingData SDK
     type: sdk
-    risk: high
+    risk: medium
     description: 检测到集成 TalkingData SDK，该 SDK 历史上曾因过度收集设备信息被通报，会收集设备指纹、应用列表等信息。
     legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
     suggestion: 应在隐私政策中显著披露 TalkingData SDK；升级到最新合规版本；检查是否收集了与功能无关的信息；考虑替代方案。
@@ -244,7 +244,7 @@ rules:
   - id: SDK-033
     name: 集成数字联盟 SDK
     type: sdk
-    risk: high
+    risk: medium
     description: 检测到集成数字联盟（DUI）SDK，该 SDK 用于设备指纹识别，会收集大量设备信息生成唯一设备 ID，曾因过度收集被关注。
     legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
     suggestion: 应在隐私政策中显著披露数字联盟 SDK 及其设备指纹收集行为；评估是否为核心功能必需；考虑使用 Android ID 等替代方案。
@@ -268,7 +268,7 @@ rules:
   - id: SDK-035
     name: 集成 AppsFlyer SDK
     type: sdk
-    risk: high
+    risk: medium
     description: 检测到集成 AppsFlyer SDK，用于移动归因和营销分析，会收集设备信息、安装来源、用户行为数据，且数据可能传输至境外。
     legal_basis: 《个人信息保护法》第三十八条 - 个人信息出境需满足法定条件；《App违法违规收集使用个人信息行为认定方法》
     suggestion: 应在隐私政策中显著披露 AppsFlyer SDK 及数据出境情况；完成个人信息出境安全评估或标准合同备案；提供关闭归因追踪的选项。
@@ -280,7 +280,7 @@ rules:
   - id: SDK-036
     name: 集成 Adjust SDK
     type: sdk
-    risk: high
+    risk: medium
     description: 检测到集成 Adjust SDK，用于移动归因和营销分析，数据可能传输至境外。
     legal_basis: 《个人信息保护法》第三十八条 - 个人信息出境
     suggestion: 应在隐私政策中披露 Adjust SDK 及数据出境情况；完成出境合规手续。

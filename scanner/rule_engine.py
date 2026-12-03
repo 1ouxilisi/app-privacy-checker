@@ -480,6 +480,17 @@ class RuleEngine:
                 risk_level = "low"
                 if not note:
                     note = "关键词线索，需结合其他证据判断，不作为违规结论"
+            # SDK 集成只说"包内存在这个 SDK"，不等于应用调用了它的敏感接口。
+            # 高风险位留给有调用点/行为证据的条目，SDK 一律封顶中风险：
+            # 7 条广告/归因 SDK 规则已在 rules/ 里改成 medium，这里再兜一层，
+            # 防止以后新增规则又把纯集成事实写回 high（实测 7 个国内包里
+            # 36 条高风险有 13 条来自这类规则，客户看完找不到重点）。
+            if rule_type == "sdk":
+                if risk_level == "high":
+                    risk_level = "medium"
+                if not note:
+                    note = ("第三方 SDK 集成事实：包内存在该类，未定位到应用自有代码"
+                            "调用其敏感接口；按 SDK 清单处理，需在隐私政策披露并核对采集范围")
             return {
                 "id": rule_id,
                 "name": rule_name,

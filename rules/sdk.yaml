@@ -111,7 +111,7 @@ rules:
   - id: SDK-010
     name: 集成穿山甲广告 SDK
     type: sdk
-    risk: high
+    risk: medium
     description: 检测到集成穿山甲（字节跳动）广告 SDK，广告 SDK 通常会大量收集设备信息、位置信息、使用行为用于广告投放和归因。
     legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》- 超范围收集
     suggestion: 应在隐私政策中显著披露穿山甲 SDK 及其数据收集范围；提供个性化广告关闭选项；确认 SDK 初始化在用户同意后进行；检查是否存在未经同意的预加载行为。
@@ -123,7 +123,7 @@ rules:
   - id: SDK-011
     name: 集成腾讯广点通广告 SDK
     type: sdk
-    risk: high
+    risk: medium
     description: 检测到集成腾讯广点通（优量汇）广告 SDK，广告 SDK 通常收集大量用户数据用于广告投放。
     legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
     suggestion: 应在隐私政策中显著披露优量汇 SDK；提供个性化广告关闭选项；确认用户同意后初始化。
@@ -135,7 +135,7 @@ rules:
   - id: SDK-012
     name: 集成百度广告 SDK
     type: sdk
-    risk: high
+    risk: medium
     description: 检测到集成百度广告（百青藤）SDK，广告 SDK 通常收集大量用户数据用于广告投放。
     legal_basis: 《个人信息保护法》；《App违法违规收集使用个人信息行为认定方法》
     suggestion: 应在隐私政策中显著披露百度广告 SDK；提供个性化广告关闭选项。

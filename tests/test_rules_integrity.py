@@ -89,6 +89,20 @@ def test_sdk_rules_have_class_pattern():
 
 
 @pytest.mark.unit
+def test_sdk_rules_never_high():
+    """SDK 集成规则不得占高风险位。
+
+    规则只证明"包内存在这个 SDK 的类"，证明不了"应用调用了它的敏感接口"。
+    实测 7 个国内商业包里 36 条高风险有 13 条来自这类纯集成规则，
+    报告因此找不到重点；高风险位只留给有调用点或行为证据的条目。
+    """
+    rules = _load_all_rules()
+    bad = [f"{r.get('id')} {r.get('name')}" for r in rules
+           if r.get("type") == "sdk" and r.get("risk") == "high"]
+    assert not bad, "SDK 集成规则被写成高风险：%s" % "；".join(bad)
+
+
+@pytest.mark.unit
 def test_rule_count_report():
     """仅打印当前规则总数，便于和对外文档口径核对。"""
     rules = _load_all_rules()

@@ -56,6 +56,24 @@ def test_business_urls_kept(engine):
 
 
 @pytest.mark.unit
+def test_sdk_integration_capped_at_medium(engine):
+    """SDK 集成命中最高只能是中风险，并写明这是清单事实。"""
+    scan_data = {
+        "all_classes": ["Lcom/bytedance/sdk/openadsdk/TTAdSdk;"],
+        "permissions": [],
+        "all_methods": [],
+        "call_sites": {},
+        "ref_sites": {},
+    }
+    results = engine.run(scan_data)
+    hit = [r for r in results if r["id"] == "SDK-010"]
+    assert hit, "穿山甲指纹应命中 SDK-010"
+    r = hit[0]
+    assert r["risk_level"] == "medium", f"SDK 集成不应占高风险位: {r['risk_level']}"
+    assert "SDK 清单" in (r.get("evidence_note") or ""), "缺少清单事实说明"
+
+
+@pytest.mark.unit
 def test_spec_uri_mixed_with_biz_not_overfiltered(engine):
     items = list(SPEC_URIS) + list(BIZ_URIS)
     kept, _, _ = engine._grade_evidence("string", items)

@@ -1,16 +1,16 @@
 {
-  "frozen_at": "2026-12-03 13:11:01",
+  "frozen_at": "2026-12-03 13:34:35",
   "note": "",
-  "combined": "609ea1722a5ff81144536e8baedd15fc02323068dcb8f5f21420de04fc0ea3ef",
+  "combined": "b31e35e255bbd490d42cec2c2d87f4ef07ee5f6b7c8de7fc13747e7ec32b630f",
   "files": {
     "rules/behavior.yaml": "16f9f070fc50e2de6f213ea0f144ff9496300549f64eec735034029683524aa4",
     "rules/component.yaml": "b077a4044515a111eee75e8f7ac6b767c3a03a051a89c7dd70944407f35d73e2",
     "rules/network_data.yaml": "c363e2739f181b622694387c07f41e785c3ff8c83b21fdf17e916e028c6dc081",
     "rules/permissions.yaml": "76f1c341375d87e04dbd10d04f85e719b03c64a608172d36ac87093beef7e885",
     "rules/privacy_compliance.yaml": "8274d11149c5e3b8f996784869004a625427c1be9c064d1d2d17a4b270e961f0",
-    "rules/sdk.yaml": "829754e8baab9f9d6c5daae02dffc144df67b7b3cce991b92df4e6029df0bf6c",
-    "rules/sdk_extended.yaml": "02cd81eaeb6fb7efb832701b196aee94c5f89c05d1f12848e4dca88e431973b5",
-    "rules/rules_manifest.json": "341ce32e0211ac595d9ebb2755596185714d83690ce81d9b39ea7e7dcb01e9c0",
-    "scanner/rule_engine.py": "5bdc1e86719802ff095ede82626e2d859e6645f7b3d469906fc544ea7da580b7"
+    "rules/sdk.yaml": "1d20a5b81b8896492f81cd3ad8c91eebcd86e06a429074440835b638e620134b",
+    "rules/sdk_extended.yaml": "1a967a4838eb1f0a734b42c8603fb64440ce6b6b1054810cab3dc2a9a221c449",
+    "rules/rules_manifest.json": "5415e7b947244abbe67088641aeced211956dea1a437358e362b03c4156770e8",
+    "scanner/rule_engine.py": "9071fda57f6f2ed1f7b85a4e1b02de3d03f4f11824955a97b2f4ab37691cb25e"
   }
 }

@@ -1,31 +1,31 @@
 {
   "behavior.yaml": {
     "count": 14,
-    "size": 8581
+    "size": 11775
   },
   "component.yaml": {
     "count": 11,
-    "size": 6621
+    "size": 6093
   },
   "network_data.yaml": {
     "count": 14,
-    "size": 8372
+    "size": 8391
   },
   "permissions.yaml": {
     "count": 15,
-    "size": 7858
+    "size": 7894
   },
   "privacy_compliance.yaml": {
     "count": 15,
-    "size": 12220
+    "size": 15086
   },
   "sdk.yaml": {
     "count": 12,
-    "size": 7297
+    "size": 7303
   },
   "sdk_extended.yaml": {
     "count": 38,
-    "size": 20177
+    "size": 20185
   },
   "_total": {
     "count": 119
