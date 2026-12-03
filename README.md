@@ -169,6 +169,18 @@ python tools/verify_evidence.py --apk app.apk --report 报告.json --out verify.
 
 报告侧也带证据：PDF / Excel / Markdown 每条命中附 1–3 条原始命中物，客户可以自己搜。
 
+### 权限申请点对照表
+
+```bash
+python tools/permission_map.py --report 报告.json --format markdown
+python tools/permission_map.py --report reports/*.json --output 权限对照表.md
+```
+
+只读扫描报告、不重扫包，把每条权限整理成「权限 → 申请它的类 → 归属」。证据分五级（方法级精确 /
+类内引用 / 混淆或 SDK 申请点 / 仅清单声明 / 未分级），归属再回答最后那个问题——这个类是谁的：
+本包命名空间（含同厂商命名空间）、R8 混淆短名（仍是自家代码，需回符号表）、第三方 SDK、非本包命名空间。
+七个国内商业包实测：54 条权限里 5 条到方法级、11 条落在第三方组件或混淆类上。
+
 ### 规则冻结（数字对应哪版规则）
 
 ```bash
