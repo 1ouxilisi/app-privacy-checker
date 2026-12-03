@@ -142,7 +142,7 @@ From `docs/numbers.json` (frozen rule snapshot):
 
 - 119 rules — high 17 / medium 71 / low 31
 - 55 scanner modules, 135 Python files, 34,319 lines
-- 738 tests passing; 20 benchmark samples; 100% recall; 603 findings
+- 738 tests passing; 20 benchmark samples; 100% recall; 560 findings
 
 ## Rule freeze and number consistency
 
