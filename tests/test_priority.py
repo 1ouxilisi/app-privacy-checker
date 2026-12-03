@@ -124,3 +124,45 @@ def test_pdf_report_passes_limited_flag_not_raw_static_complete(tmp_path, monkey
     assert seen["flag"] is False
     assert os.path.getsize(out) > 1000
 
+
+@pytest.mark.unit
+def test_machine_formats_carry_priority(tmp_path):
+    """JSON / CSV / Excel 也要带优先级：客户把结果丢进自己的表里照样能排序。"""
+    import csv
+    import json
+    import os
+
+    from openpyxl import load_workbook
+
+    from scanner import export_manager as em
+
+    scan_data = {"platform": "android", "app_name": "示例App",
+                 "package_name": "com.example.demo", "version_name": "1.0.0",
+                 "packer": {"static_complete": True}}
+    results = [
+        _item(id="BEH-005", risk_level="high", call_sites=["Lcom/x/A;"], suggestion="移除该调用"),
+        _item(id="PERM-001", type="permission", risk_level="medium", suggestion="确认必要性"),
+    ]
+    summary = {"total": 2, "high": 1, "medium": 1, "low": 0, "info": 0}
+
+    jp = os.path.join(str(tmp_path), "r.json")
+    em.ExportManager.to_json(scan_data, results, summary, jp)
+    d = json.load(open(jp, encoding="utf-8"))
+    assert d["priority_counts"]["P0"] == 1
+    by_id = {r["id"]: r for r in d["results"]}
+    assert by_id["BEH-005"]["priority"] == "P0"
+    assert by_id["PERM-001"]["priority"] == "P2"
+
+    cp = os.path.join(str(tmp_path), "r.csv")
+    em.ExportManager.to_csv(results, cp)
+    rows = list(csv.reader(open(cp, encoding="utf-8-sig")))
+    assert "整改优先级" in rows[0]
+    assert rows[1][0] == "BEH-005" and rows[1][4] == "P0"   # P0 排第一行
+
+    xp = os.path.join(str(tmp_path), "r.xlsx")
+    em.ExportManager.to_excel(scan_data, results, summary, xp)
+    wb = load_workbook(xp)
+    assert "整改优先级" in [c.value for c in wb["整改清单"][1]]
+    assert wb["整改清单"].cell(row=2, column=2).value == "P0"
+
+

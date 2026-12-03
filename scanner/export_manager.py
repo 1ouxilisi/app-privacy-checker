@@ -70,13 +70,21 @@ class ExportManager:
             },
             "results": [],
         }
+        prio_by_id = {p["id"]: p for p in
+                      priority.assign(results, packer_limited=(_packer_limited(scan_data) is False))
+                      if p.get("id")}
+        export_data["priority_counts"] = priority.counts(list(prio_by_id.values()))
         for r in results:
+            _p = prio_by_id.get(r.get("id")) or {}
             export_data["results"].append({
                 "id": r.get("id", ""),
                 "name": r.get("name", ""),
                 "type": r.get("type", ""),
                 "risk_level": r.get("risk_level", ""),
                 "risk_level_cn": r.get("risk_level_cn", ""),
+                "priority": _p.get("priority", ""),
+                "priority_reason": _p.get("reason", ""),
+                "priority_action": _p.get("action", ""),
                 "description": r.get("description", ""),
                 "legal_basis": r.get("legal_basis", ""),
                 "suggestion": r.get("suggestion", ""),
@@ -97,13 +105,16 @@ class ExportManager:
         """导出为 CSV 格式"""
         with open(output_path, "w", encoding="utf-8-sig", newline="") as f:
             writer = csv.writer(f)
-            writer.writerow(["编号", "检测项", "类型", "风险等级", "匹配数", "问题描述", "法规依据", "整改建议"])
-            for r in results:
+            writer.writerow(["编号", "检测项", "类型", "风险等级", "整改优先级", "匹配数", "问题描述", "法规依据", "整改建议"])
+            prio_by_id = {p["id"]: p["priority"] for p in priority.assign(results) if p.get("id")}
+            prio_rank = {"P0": 0, "P1": 1, "P2": 2}
+            for r in sorted(results, key=lambda x: prio_rank.get(prio_by_id.get(x.get("id")), 9)):
                 writer.writerow([
                     r.get("id", ""),
                     r.get("name", ""),
                     r.get("type", ""),
                     r.get("risk_level_cn", ""),
+                    prio_by_id.get(r.get("id"), ""),
                     r.get("match_count", 0),
                     r.get("description", ""),
                     r.get("legal_basis", ""),
@@ -168,7 +179,7 @@ class ExportManager:
 
         # Sheet2: 详细结果
         ws2 = wb.create_sheet("详细结果")
-        headers = ["编号", "检测项", "类型", "风险等级", "匹配数", "证据（前 3 条）",
+        headers = ["编号", "检测项", "类型", "风险等级", "整改优先级", "匹配数", "证据（前 3 条）",
                    "问题描述", "法规依据", "整改建议"]
         for col, h in enumerate(headers, start=1):
             cell = ws2.cell(row=1, column=col, value=h)
@@ -177,13 +188,21 @@ class ExportManager:
             cell.alignment = Alignment(horizontal="center", vertical="center")
             cell.border = thin_border
 
+        prio_rows = priority.assign(results, packer_limited=(_packer_limited(scan_data) is False))
+        prio_by_id = {p["id"]: p for p in prio_rows if p.get("id")}
+        # 整改清单与详细结果都按优先级优先排：客户打开第一页就看到先动哪条
+        prio_rank = {"P0": 0, "P1": 1, "P2": 2}
         risk_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
-        sorted_results = sorted(results, key=lambda x: risk_order.get(x.get("risk_level", "info"), 99))
+        sorted_results = sorted(
+            results, key=lambda x: (prio_rank.get((prio_by_id.get(x.get("id")) or {}).get("priority"), 9),
+                                    risk_order.get(x.get("risk_level", "info"), 99)))
 
         for row_idx, r in enumerate(sorted_results, start=2):
             values = [
                 r.get("id", ""), r.get("name", ""), r.get("type", ""),
-                r.get("risk_level_cn", ""), r.get("match_count", 0),
+                r.get("risk_level_cn", ""),
+                (prio_by_id.get(r.get("id")) or {}).get("priority", ""),
+                r.get("match_count", 0),
                 "；".join(str(x) for x in (r.get("matched_items") or [])[:3]),
                 r.get("description", ""), r.get("legal_basis", ""), r.get("suggestion", ""),
             ]
@@ -203,36 +222,40 @@ class ExportManager:
                 if fill and col == 4:
                     cell.fill = fill
 
-        col_widths = [12, 25, 12, 10, 8, 45, 40, 30, 40]
+        col_widths = [12, 25, 12, 10, 10, 8, 45, 40, 30, 40]
         for i, w in enumerate(col_widths, start=1):
             ws2.column_dimensions[chr(64 + i)].width = w
 
         # Sheet3: 整改清单
         ws3 = wb.create_sheet("整改清单")
         ws3.cell(row=1, column=1, value="序号").font = header_font
-        ws3.cell(row=1, column=2, value="风险等级").font = header_font
-        ws3.cell(row=1, column=3, value="问题").font = header_font
-        ws3.cell(row=1, column=4, value="整改建议").font = header_font
-        ws3.cell(row=1, column=5, value="整改状态").font = header_font
-        for col in range(1, 6):
+        ws3.cell(row=1, column=2, value="整改优先级").font = header_font
+        ws3.cell(row=1, column=3, value="风险等级").font = header_font
+        ws3.cell(row=1, column=4, value="问题").font = header_font
+        ws3.cell(row=1, column=5, value="整改建议").font = header_font
+        ws3.cell(row=1, column=6, value="整改状态").font = header_font
+        for col in range(1, 7):
             ws3.cell(row=1, column=col).fill = header_fill
             ws3.cell(row=1, column=col).border = thin_border
 
         idx = 1
         for r in sorted_results:
             if r.get("suggestion"):
+                prio = (prio_by_id.get(r.get("id")) or {})
                 ws3.cell(row=idx + 1, column=1, value=idx).border = thin_border
-                ws3.cell(row=idx + 1, column=2, value=r.get("risk_level_cn", "")).border = thin_border
-                ws3.cell(row=idx + 1, column=3, value=r.get("name", "")).border = thin_border
-                ws3.cell(row=idx + 1, column=4, value=r.get("suggestion", "")).border = thin_border
-                ws3.cell(row=idx + 1, column=5, value="待整改").border = thin_border
+                ws3.cell(row=idx + 1, column=2, value=prio.get("priority", "")).border = thin_border
+                ws3.cell(row=idx + 1, column=3, value=r.get("risk_level_cn", "")).border = thin_border
+                ws3.cell(row=idx + 1, column=4, value=r.get("name", "")).border = thin_border
+                ws3.cell(row=idx + 1, column=5, value=r.get("suggestion", "")).border = thin_border
+                ws3.cell(row=idx + 1, column=6, value="待整改").border = thin_border
                 idx += 1
 
         ws3.column_dimensions["A"].width = 8
-        ws3.column_dimensions["B"].width = 10
-        ws3.column_dimensions["C"].width = 25
-        ws3.column_dimensions["D"].width = 50
-        ws3.column_dimensions["E"].width = 12
+        ws3.column_dimensions["B"].width = 12
+        ws3.column_dimensions["C"].width = 10
+        ws3.column_dimensions["D"].width = 25
+        ws3.column_dimensions["E"].width = 50
+        ws3.column_dimensions["F"].width = 12
 
         wb.save(output_path)
         return output_path

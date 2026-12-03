@@ -71,11 +71,12 @@ def test_to_csv_roundtrip(tmp_path):
     ExportManager.to_csv(RESULTS, p)
     with open(p, encoding="utf-8-sig", newline="") as f:
         rows = list(csv.reader(f))
-    assert rows[0] == ["编号", "检测项", "类型", "风险等级", "匹配数",
+    assert rows[0] == ["编号", "检测项", "类型", "风险等级", "整改优先级", "匹配数",
                         "问题描述", "法规依据", "整改建议"]
     assert len(rows) == 3  # 表头 + 两条结果
     assert rows[1][0] == "PERM-001"
     assert rows[1][3] == "中风险"
+    assert rows[1][4] == "P2"          # 纯权限声明、无自有调用点
     assert rows[2][0] == "NET-001"
     assert rows[2][3] == "低风险"
 
@@ -104,9 +105,10 @@ def test_to_excel_sheets_summary_and_sort(tmp_path):
     assert detail.cell(row=3, column=1).value == "NET-001"
 
     fix = wb["整改清单"]
-    names = [fix.cell(row=i, column=3).value for i in range(2, fix.max_row + 1)]
+    names = [fix.cell(row=i, column=4).value for i in range(2, fix.max_row + 1)]
     assert "申请定位权限" in names
     assert "HTTP 明文 URL" in names
+    assert [fix.cell(row=i, column=2).value for i in range(2, fix.max_row + 1)][0] == "P2"
 
 
 def test_auto_export_outputs_all_exist(tmp_path):
