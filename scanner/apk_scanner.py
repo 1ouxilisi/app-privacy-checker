@@ -57,7 +57,17 @@ class APKScanner:
             from scanner.dex_fast import is_large_apk, build_index
             if self.filters and is_large_apk(self.apk_path, size_mb=self.large_mb):
                 api_re, str_re = self.filters[0], self.filters[1]
-                idx = build_index(self.apk_path, string_filter=str_re, api_filter=api_re)
+                api_pats = self.filters[3] if len(self.filters) > 3 else None
+                # 方法名预筛不用"上百条模式合成的大正则"：实测 6.5 万方法要 30 秒，
+                # 换成"最长字面量先过 in、命中再跑正则"后同一批数据 6.5 秒，结果一致。
+                api_flt = api_re
+                if api_pats:
+                    try:
+                        from scanner.call_sites import _ApiMatcher
+                        api_flt = _ApiMatcher(api_pats)
+                    except Exception:
+                        api_flt = api_re
+                idx = build_index(self.apk_path, string_filter=str_re, api_filter=api_flt)
                 self.all_classes = idx["all_classes"]
                 self.all_methods = idx["all_methods"]
                 self.all_strings = idx["all_strings"]

@@ -108,7 +108,7 @@ class _Dex(object):
 
     __slots__ = ("buf", "_str_n", "_str_off", "_type_n", "_type_off",
                  "_field_n", "_field_off", "_meth_n", "_meth_off",
-                 "_cls_n", "_cls_off", "_cache")
+                 "_cls_n", "_cls_off", "_cache", "_mref")
 
     def __init__(self, buf):
         if bytes(buf[:4]) != b"dex\n":
@@ -121,6 +121,7 @@ class _Dex(object):
          self._cls_n, self._cls_off) = _HEADER.unpack_from(buf, 0x38)
         self.buf = buf
         self._cache = {}
+        self._mref = {}
 
     def _string(self, idx):
         s = self._cache.get(idx)
@@ -143,12 +144,17 @@ class _Dex(object):
         """method_id_item -> "Lcls;->name"，越界返回 None"""
         if idx >= self._meth_n:
             return None
+        cached = self._mref.get(idx)
+        if cached is not None:
+            return cached
         base = self._meth_off + idx * 8
         class_idx, _proto_idx, name_idx = struct.unpack_from("<HHI", self.buf, base)
         try:
-            return self.type_desc(class_idx) + "->" + self._string(name_idx)
+            ref = self.type_desc(class_idx) + "->" + self._string(name_idx)
         except Exception:
             return None
+        self._mref[idx] = ref
+        return ref
 
     def field_class(self, idx):
         """field_id_item -> 所属类描述符，越界返回 None"""
@@ -480,10 +486,11 @@ def build_call_site_index(apk_path, api_filter=None, class_filter=None,
         verdict = {}
 
         def _hit(idx):
+            """返回命中的方法引用串；未命中返回空串（同一 idx 只算一次）。"""
             v = verdict.get(idx)
             if v is None:
                 ref = dex.method_ref(idx)
-                v = bool(ref and api_filter.search(ref))
+                v = ref if (ref and api_filter.search(ref)) else ""
                 verdict[idx] = v
             return v
         try:
@@ -496,11 +503,14 @@ def build_call_site_index(apk_path, api_filter=None, class_filter=None,
             for kind, val in dex.instructions(code_off, None,
                                               type_hits, field_hits):
                 if kind == "i":
-                    if api_filter is not None and not _hit(val):
-                        continue
-                    target = dex.method_ref(val)
-                    if not target:
-                        continue
+                    if api_filter is not None:
+                        target = _hit(val)
+                        if not target:
+                            continue
+                    else:
+                        target = dex.method_ref(val)
+                        if not target:
+                            continue
                     stats["invokes"] += 1
                     bucket = call_sites.get(target)
                     if bucket is None:

@@ -320,3 +320,55 @@ def test_empty_trust_manager_only_affects_tls_rules(engine):
     res = engine._match_rule(other, data)
     assert res["risk_level"] == "medium"
     assert res["evidence"] == "partial"
+
+
+# ---- 国内商业包实测暴露的两个归属问题（2026-12-03）------------------------
+
+@pytest.mark.unit
+def test_sdk_registered_components_do_not_promote_namespace(engine):
+    """SDK 在清单里成片注册入口组件，不能把它的命名空间升成应用自有。
+
+    实测豆瓣：清单声明 605 个组件，其中 com.douban 436 个、穿山甲 com.byazt 21 个。
+    旧判据只看"清单里有声明"，于是 com/byazt 被认成应用命名空间，
+    穿山甲读 IMEI 的调用被记成"应用自有代码调用"，豆瓣凭空多出 BEH-001 高危。
+    """
+    acts = ["com.douban.frodo.ui.A%d" % i for i in range(40)]
+    acts += ["com.byazt.x.B%d" % i for i in range(2)]
+    data = _scan_pkg("com.douban.frodo",
+                     {API: {"Lcom/byazt/ww/xi;"}}, activities=acts)
+    res = engine._match_rule(RULE, data)
+    assert res["call_sites"] == [], "穿山甲的类不能算应用自有调用点"
+    assert res["risk_level"] == "medium", "采集类 SDK 在调，高降中"
+    assert res["evidence"] == "partial"
+
+
+@pytest.mark.unit
+def test_majority_component_namespace_still_promotes(engine):
+    """随包发布的主代码命名空间仍要认回来。
+
+    实测 Nextcloud：包名 com.nextcloud.client、启动页 com.nmc.android，
+    但 36/69 个组件声明在 com.owncloud 下——那是随包发的主代码，不是 SDK。
+    """
+    acts = ["com.owncloud.android.ui.C%d" % i for i in range(18)]
+    acts += ["com.nextcloud.client.ui.D%d" % i for i in range(10)]
+    data = _scan_pkg("com.nextcloud.client",
+                     {API: {"Lcom/owncloud/android/ui/DeviceInfo;"}}, activities=acts)
+    res = engine._match_rule(RULE, data)
+    assert res["call_sites"] == ["Lcom/owncloud/android/ui/DeviceInfo;"]
+    assert res["evidence"] == "strong"
+
+
+@pytest.mark.unit
+def test_empty_trust_manager_inside_library_downgrades(engine):
+    """空实现的证书校验落在随包库上，不能算应用主包主动绕过。
+
+    实测墨迹天气 com.aliyun、Keep com.amap/hpplay、豆瓣 com.tencent.qcloud
+    都关掉了证书校验；这些是 SDK 代码，按待确认降中并注明来源库。
+    """
+    data = _scan_obf({"Lda;"}, {})
+    data["empty_trust_managers"] = ["Lcom/tencent/qcloud/core/http/OkHttpClientImpl$3;"]
+    res = engine._match_rule(NET_RULE, data)
+    assert res["risk_level"] == "medium", "库里的空实现不能直接判高"
+    assert res["evidence"] == "partial"
+    assert res["call_sites"] == []
+    assert "第三方库" in (res.get("evidence_note") or "")

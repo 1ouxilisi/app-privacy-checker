@@ -62,6 +62,18 @@ class RuleEngine:
         "com/google/android/gms/", "com/google/ads/", "com/applovin/",
         "com/unity3d/", "com/facebook/react/", "io/flutter/", "org/flutter/",
         "com/microsoft/appcenter/", "io/branch/",
+        # 国内商业包实测补录（2026-12-03，11 个真实商业 App 复扫时发现的未登记命名空间）：
+        # 这些都是第三方 SDK 的真实包名，之前不在台账里，导致 SDK 内部调用被当应用自有代码判高。
+        "com/byazt/",        # 穿山甲 / GroMore 广告 SDK 的运行时混淆包名
+        "com/jd/ad/",        # 京东广告 SDK
+        "com/geetest/",      # 极验验证
+        "com/sobot/",        # 智齿科技客服
+        "com/ubix/",         # UBiX 广告聚合
+        "com/anythink/",     # TopOn 广告聚合
+        "com/alimm/",        # 阿里妈妈 Tanx 广告
+        "com/hpplay/",       # 乐播投屏 SDK
+        "com/google/ar/",    # ARCore
+        "com/tencent/qcloud/",  # 腾讯云 COS / 万象
     )
 
     # 大厂根域：这些根域下第三方组件与自有代码混在一起，应用自身的命名空间
@@ -78,6 +90,9 @@ class RuleEngine:
     COLLECTOR_PREFIXES = (
         "org/acra/", "com/tencent/bugly/", "com/umeng/", "com/google/firebase/crashlytics/",
         "com/bytedance/applog/", "com/appsflyer/", "com/adjust/sdk/",
+        # 广告 SDK 自己就会取设备标识做归因与反作弊：属 SDK 行为，按"高降中"处理，
+        # 不能算成应用主包代码在采集（2026-12-03 商业包实测补充）。
+        "com/byazt/", "com/jd/ad/",
     )
 
     # Android/JDK 框架系统类前缀（androidx / support 属兼容库，归入第三方库侧，不在此列）
@@ -363,15 +378,27 @@ class RuleEngine:
                 tls_related = (rule_id == "NET-003"
                                or any("javax/net/ssl" in str(i) for i in kept))
                 if tls_related and self._empty_tms:
-                    # 空实现的 TrustManager 是"绕过的实锤"：不管调用方是否混淆，
-                    # 都能指向那个类，并按原风险等级定级。
-                    evidence = "identified"
-                    app_callers = sorted(set(self._empty_tms))
-                    note = ("发现空实现的证书校验（%s）：checkServerTrusted / "
-                            "checkClientTrusted 方法体没有任何校验逻辑（无 invoke、仅返回），"
-                            "属真实的证书校验绕过"
-                            % "、".join(c.strip("L;").replace("/", ".")
-                                       for c in sorted(self._empty_tms)[:2]))
+                    # 空实现的 TrustManager 是"绕过的实锤"，但实锤要落在应用自己的代码上。
+                    # 它也可能来自随包带入的第三方库（实测 com.tencent.qcloud、com.amap、
+                    # com.aliyun 都关掉了证书校验）；落在库里的空实现按"待确认"降中，
+                    # 不能算成应用主包代码主动绕过。
+                    tm_app, tm_lib = [], []
+                    for _c in sorted(set(self._empty_tms)):
+                        (tm_app if self._caller_kind(_c) == "app" else tm_lib).append(_c)
+                    label = "、".join(c.strip("L;").replace("/", ".")
+                                     for c in (tm_app or tm_lib)[:2])
+                    if tm_app:
+                        evidence = "identified"
+                        app_callers = tm_app
+                        note = ("发现空实现的证书校验（%s）：checkServerTrusted / "
+                                "checkClientTrusted 方法体没有任何校验逻辑（无 invoke、仅返回），"
+                                "属真实的证书校验绕过" % label)
+                    else:
+                        evidence = "partial"
+                        lib_callers = sorted(set(lib_callers + tm_lib))
+                        note = ("发现空实现的证书校验（%s），但该类位于应用打包的第三方库，"
+                                "非应用自有代码，按待确认处理；该库随应用生效，仍建议核查"
+                                % label)
                 elif app_callers:
                     evidence = "strong"
                     note = ""
@@ -514,28 +541,61 @@ class RuleEngine:
         """
         basic = (scan_data or {}).get("basic_info") or {}
         pkg = str(basic.get("package_name") or "").strip()
-        roots = set()
-        if pkg:
-            roots.add(self._namespace_root(pkg))
-        names = [basic.get("main_activity")]
+        pkg_root = self._namespace_root(pkg) if pkg else ""
+        roots = {pkg_root} if pkg_root else set()
+
+        # 统计各命名空间在清单里声明了多少组件：应用自己的界面/服务通常成片出现，
+        # 第三方 SDK 往往只注册几个入口 Activity / Provider。
+        # 实测：Nextcloud 的 com.owncloud 占 36/69（52%，是打包进包的主代码），
+        # 而穿山甲 com.byazt 只占 21/605（3.5%）、智齿 com.sobot 占 44/444（10%）。
+        comps = []
         for key in ("activities", "services", "receivers", "providers"):
-            names.extend((scan_data or {}).get(key) or [])
-        for n in names:
-            n = str(n or "").strip()
-            if not n or "." not in n:
+            comps.extend(str(n or "") for n in ((scan_data or {}).get(key) or []))
+        per_root = {}
+        for n in comps:
+            if "." not in n:
                 continue
             r = self._namespace_root(n)
+            if r:
+                per_root[r] = per_root.get(r, 0) + 1
+        total = sum(per_root.values()) or 1
+
+        def _accept(name, trusted):
+            n = str(name or "").strip()
+            if not n or "." not in n:
+                return
+            r = self._namespace_root(n)
             # 组件类名可能落在 android.* / androidx.* 等框架命名空间，忽略；
-            # 也不能让 SDK 在清单里注册的组件（极光 service、Bugly receiver、
-            # giga 下载器 service）把 SDK 自己的命名空间提升成"应用自有"。
+            # 也不能让 SDK 注册的组件（极光 service、Bugly receiver、giga 下载器 service）
+            # 把 SDK 自己的命名空间提升成"应用自有"。
             if not r or r.startswith(("android/", "androidx/")):
-                continue
-            probe = "L" + r + "/"
-            if probe.lstrip("L").startswith(self.COLLECTOR_PREFIXES) or self._is_lib(probe):
-                continue
+                return
+            if r.startswith(self.COLLECTOR_PREFIXES) or self._is_lib("L" + r + "/"):
+                return
+            if not trusted:
+                # 主 Activity 是开发者自己写的启动页，可以直接采信；
+                # 其余组件必须是"成片声明"的命名空间（与包名同族，或占清单组件
+                # 15% 以上且至少 3 个），否则视为第三方 SDK 注册的入口。
+                # 只凭"清单里有声明"就认成应用自有，等于把 SDK 的采集算到 App 头上。
+                same_family = bool(pkg_root) and self._same_family(r, pkg_root)
+                share = per_root.get(r, 0) / total
+                dominant = share >= 0.5 and per_root.get(r, 0) >= 1
+                if not same_family and not ((share >= 0.15 and per_root.get(r, 0) >= 3) or dominant):
+                    return
             roots.add(r)
+
+        _accept(basic.get("main_activity"), trusted=True)
+        for n in comps:
+            _accept(n, trusted=False)
         roots.discard("")
         return pkg, roots
+
+    @staticmethod
+    def _same_family(a, b):
+        """两个命名空间根是否同族（前两段相同，如 com/douban 与 com/douban/xx）。"""
+        pa = [p for p in str(a or "").split("/") if p]
+        pb = [p for p in str(b or "").split("/") if p]
+        return len(pa) >= 2 and len(pb) >= 2 and pa[:2] == pb[:2]
 
     def _in_app_namespace(self, caller):
         """调用方是否落在应用自身命名空间（含子包）。"""

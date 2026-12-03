@@ -1,7 +1,7 @@
 {
-  "frozen_at": "2026-12-02 23:36:03",
+  "frozen_at": "2026-12-03 10:28:08",
   "note": "",
-  "combined": "50b925a98e8b07ccca5bc6f5f5c03655928dfb921ae0cd76e13efebf6c3dd90a",
+  "combined": "9a3af65f8f4d43a10e4a496d0c80d44ea9960a3bacd2b357eca9de8fb2cd9680",
   "files": {
     "rules/behavior.yaml": "16f9f070fc50e2de6f213ea0f144ff9496300549f64eec735034029683524aa4",
     "rules/component.yaml": "b077a4044515a111eee75e8f7ac6b767c3a03a051a89c7dd70944407f35d73e2",
@@ -11,6 +11,6 @@
     "rules/sdk.yaml": "829754e8baab9f9d6c5daae02dffc144df67b7b3cce991b92df4e6029df0bf6c",
     "rules/sdk_extended.yaml": "02cd81eaeb6fb7efb832701b196aee94c5f89c05d1f12848e4dca88e431973b5",
     "rules/rules_manifest.json": "341ce32e0211ac595d9ebb2755596185714d83690ce81d9b39ea7e7dcb01e9c0",
-    "scanner/rule_engine.py": "898dc28c4cddf276ac3fcb6f6bcf7ba66fda828944900fd6e65345f16598ffe1"
+    "scanner/rule_engine.py": "70959fe23af52f6a81109de79e151c515077a915ff69297656e59cd10249d306"
   }
 }

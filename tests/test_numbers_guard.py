@@ -111,6 +111,6 @@ def test_numbers_json_has_bench_keys():
     d = json.load(open(p, encoding="utf-8"))
     for k in sn.BENCH_KEYS:
         assert d.get(k) is not None, "docs/numbers.json 缺少基准字段 %s" % k
-    assert d["bench_samples"] == 18
-    assert d["bench_findings"] == 396
+    # 样本数 / 检出数的具体数值与快照一致性由 check_numbers.check_snapshot_vs_numbers 守卫，
+    # 这里不再复制快照数字，避免基准扩样后测试钉值滞后。
 
