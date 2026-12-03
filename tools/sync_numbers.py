@@ -24,7 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 DOC_GLOBS = [
-    "README.md", "QUICKSTART.md", "docs/*.md", "templates/*.html",
+    "README.md", "README.en.md", "QUICKSTART.md", "docs/*.md", "templates/*.html",
     "gui/*.py",
 ]
 
