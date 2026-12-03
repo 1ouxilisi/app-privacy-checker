@@ -105,6 +105,14 @@ def test_render_has_origin_column():
 
 
 @pytest.mark.unit
+def test_displayed_origins_ignores_hidden_classes():
+    """列里只显示前 2 个类，归属不能冒出第三种的标签。"""
+    row = {"pkg": "ctrip.android.view", "classes": [
+        "ctrip.android.a.B", "ctrip.android.c.D", "ctrip.base.ui.E"]}
+    assert pm.permission_view.displayed_origins(row) == ["本包命名空间"]
+
+
+@pytest.mark.unit
 def test_cli_writes_file(tmp_path):
     src = tmp_path / "r.json"
     out = tmp_path / "map.md"

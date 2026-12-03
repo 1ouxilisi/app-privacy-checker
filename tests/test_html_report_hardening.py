@@ -101,6 +101,41 @@ def test_html_report_renders_evidence_note(tmp_path):
     assert "混淆类名" in html
 
 
+def test_html_report_permission_section(tmp_path):
+    """权限申请点表：能指到类的要显示类名与归属，纯声明的不编类名。"""
+    gen = HTMLReportGenerator()
+    results = [
+        {"id": "PERM-001", "name": "申请相机权限", "risk_level": "medium",
+         "risk_level_cn": "中", "description": "运行时申请", "type": "permission",
+         "matched_items": ["android.permission.CAMERA"],
+         "call_sites": ["Lcom/demo/app/CameraActivity;"],
+         "evidence_note": "应用自有代码（com.demo.app.CameraActivity）在申请运行时权限时传入了 android.permission.CAMERA；"},
+        {"id": "PERM-002", "name": "声明定位权限", "risk_level": "medium",
+         "risk_level_cn": "中", "description": "仅声明", "type": "permission",
+         "matched_items": ["android.permission.ACCESS_FINE_LOCATION"],
+         "evidence_note": "权限声明事实：仅 AndroidManifest 声明该权限，未在应用自有代码中找到 requestPermissions 运行时申请调用；"},
+        {"id": "API-001", "name": "读取设备号", "risk_level": "high",
+         "risk_level_cn": "高", "description": "getImei", "type": "api",
+         "matched_items": ["getImei"]},
+    ]
+    out = tmp_path / "perm.html"
+    gen.generate(_scan_data(), results,
+                 {"high": 1, "medium": 2, "low": 0, "info": 0, "total": 3}, str(out))
+    html = out.read_text(encoding="utf-8")
+    assert "权限申请点对照表 (2)" in html          # 只算权限条目，API 条不进表
+    assert "com.demo.app.CameraActivity" in html
+    assert "方法级精确" in html and "仅清单声明" in html
+    assert "本包命名空间" in html
+
+
+def test_html_report_permission_section_absent_without_permission(tmp_path):
+    gen = HTMLReportGenerator()
+    out = tmp_path / "noperm.html"
+    gen.generate(_scan_data(), _results(),
+                 {"high": 1, "medium": 0, "low": 0, "info": 0, "total": 1}, str(out))
+    assert "<h2>权限申请点对照表" not in out.read_text(encoding="utf-8")
+
+
 def test_html_report_percentage_edges():
     gen = HTMLReportGenerator()
     assert gen._pct(1, 0) == 0          # 总数为 0 不计算比例

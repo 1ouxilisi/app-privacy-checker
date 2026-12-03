@@ -4,8 +4,10 @@ HTML 交互式报告生成器
 """
 import os
 import json
+import html as html_lib
 from datetime import datetime
 from scanner.version import __version__
+from scanner import permission_view
 
 
 class HTMLReportGenerator:
@@ -25,6 +27,11 @@ class HTMLReportGenerator:
         basic_json = json.dumps(basic, ensure_ascii=False)
         permissions = scan_data.get("permissions", [])
         permissions_json = json.dumps(permissions, ensure_ascii=False)
+
+        # 权限申请点：哪条权限、谁在申请、证据到哪一级（口径与 tools/permission_map.py 共用）
+        pkg = str(basic.get("package_name") or scan_data.get("package_name") or "")
+        perm_rows = permission_view.permission_rows(results or [], pkg)
+        perm_section = self._permission_section(perm_rows)
 
         # 风险等级统计
         high = summary.get("high", 0)
@@ -255,9 +262,38 @@ body {{
     font-family: monospace;
 }}
 
+/* 权限申请点对照表 */
+.perm-table {{ width: 100%; border-collapse: collapse; }}
+.perm-table th {{
+    text-align: left;
+    padding: 6px 10px;
+    font-size: 12px;
+    color: #666;
+    font-weight: 500;
+    border-bottom: 1px solid #e8e8e8;
+}}
+.perm-table td {{
+    padding: 7px 10px;
+    border-bottom: 1px solid #f4f4f4;
+    font-size: 12.5px;
+    vertical-align: top;
+}}
+.perm-table td.mono {{ font-family: monospace; color: #444; word-break: break-all; }}
+.perm-level {{
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 3px;
+    font-size: 11.5px;
+    background: #f0f2f5;
+    color: #555;
+    white-space: nowrap;
+}}
+.perm-level.lv1 {{ background: #e8f5e9; color: #1b5e20; }}
+.perm-level.lv2 {{ background: #e3f2fd; color: #0d47a1; }}
+.perm-level.lv3 {{ background: #fff3e0; color: #8a4b00; }}
+
 /* 页脚 */
-.footer {{
-    text-align: center;
+.footer {{    text-align: center;
     padding: 20px;
     color: #999;
     font-size: 12px;
@@ -342,6 +378,8 @@ body {{
         {''.join(f'<span class="perm-tag">{p}</span>' for p in permissions)}
     </div>
 </div>
+
+{perm_section}
 
 <!-- 整改建议汇总 -->
 <div class="card">
@@ -435,6 +473,59 @@ renderSuggestions();
 
         print(f"[信息] HTML 报告已生成: {output_path}")
         return output_path
+
+    def _permission_section(self, rows):
+        """权限申请点对照表：把「声明了」推进到「谁在申请、证据到哪一级」。
+
+        报告里原来只有一个权限标签云，客户看完还是不知道哪条是自己代码要的。
+        这里按证据级别排，第四档（归不到本包）再标一列归属，指向该去问谁。
+        """
+        if not rows:
+            return ""
+
+        stat = permission_view.level_counts(rows)
+        brief = "、".join("%s %d" % (k, stat[k]) for k in permission_view.LEVEL_ORDER if k in stat)
+        lv_class = {"方法级精确": "lv1", "类内引用": "lv2", "混淆或 SDK 申请点": "lv3"}
+
+        body = []
+        for row in rows:
+            classes = row["classes"][:2]
+            cls_html = "<br>".join(html_lib.escape(c) for c in classes) or "—"
+            body.append(
+                "<tr>"
+                "<td class='mono'>%s</td>"
+                "<td>%s</td>"
+                "<td><span class='perm-level %s'>%s</span></td>"
+                "<td class='mono'>%s</td>"
+                "<td>%s</td>"
+                "</tr>" % (
+                    html_lib.escape(" / ".join(row["perms"])),
+                    {"high": "高", "medium": "中", "low": "低"}.get(row["risk"], row["risk"] or "—"),
+                    lv_class.get(row["level"], ""),
+                    row["level"],
+                    cls_html,
+                    html_lib.escape("、".join(permission_view.displayed_origins(row)) or "—"),
+                )
+            )
+
+        return """
+<div class="card">
+    <h2>权限申请点对照表 (%d)</h2>
+    <p style="font-size:13px;color:#666;margin:-4px 0 14px">
+        %s。「方法级精确」指同一个方法体里既调了 <code>requestPermissions</code>、又出现这条权限名；
+        归不到本包代码的条目看「归属」列——混淆短名仍是自家代码，第三方 SDK 则要去问厂商。
+        申请不等于采集：权限被授予后是否真的读了数据，本工具不做判断。
+    </p>
+    <table class="perm-table">
+        <thead>
+            <tr><th>权限</th><th>风险</th><th>证据级别</th><th>申请 / 引用的类</th><th>归属</th></tr>
+        </thead>
+        <tbody>
+            %s
+        </tbody>
+    </table>
+</div>
+""" % (len(rows), brief, "\n            ".join(body))
 
     def _pct(self, value, total):
         """计算百分比"""
