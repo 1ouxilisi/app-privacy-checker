@@ -1,5 +1,31 @@
 # 更新日志
 
+## v19.3 (2026-12-04) — 场景化报告包改成真产物
+
+原来「三套场景化报告包」是个空壳：Web 结果页上三个按钮点了只返回 `{"status":"generating"}`，
+`scanner/report_packager.py` 也只写一份 `package.json`，把 5 个 PDF 的文件名列进去，文件一个都不生成。
+内容还是自造的——「合规评分 = 100 - 10×高 - 5×中 - 2×低」、「等保 8 个类目全部待整改」、
+「投入预算建议」——客户的安全团队一问权重怎么来的就答不上。这一版整模块重写。
+
+- **只切真实结果，不新增判定**：三包都从同一次扫描的 `scan_data / results / summary` 切，
+  优先级复用 `scanner/priority.py`（加固包 P0 降 P1 的口径与报告一致）。
+- **监管版**：`01_检测报告.pdf`（复用 `ExportManager.to_pdf`）+ `02_原始数据.json` +
+  `03_逐条结果.csv` + `README.txt`。监管要的是"报告 + 可独立核算的底稿"，
+  不是五个拆开的 PDF —— 旧清单里那五个文件名到此作废。
+- **开发版**：`findings.json`（每条含 rule_id / 证据级别 / call_sites / priority / priority_reason）+
+  `fix_list.md`（按 P0 → P2 分组，每条写位置、为什么是这个优先级、动作）+ `sbom.json`
+  （CycloneDX 1.4 形状，SDK 命中清单，`scope=fingerprint-only`，注明"不证明应用调用了敏感接口"）。
+- **管理版**：`dashboard.html` + `risk_summary.xlsx` + `一页纸.pdf`（合计/高/中/低 + P0·P1·P2 计数 + P0 清单 + 两枚指纹）。
+- **删掉编造项**：合规评分、等保映射、投入建议一并删除；三包 README 各写了「能证明什么 / 不能证明什么」。
+- **Web 路由真的发文件**：`/report/<scan_id>/<type>` 现在从扫描任务里取真实结果现生成三包并发 zip；
+  任务不存在 404、未完成 409、服务未开 503 —— 不再返回"正在生成"这种永远不落地的状态。
+- **命令行**：新增 `python main.py package --file app.apk`，一次扫描出三包。
+- **测试**：`tests/test_report_packager.py` 重写为 9 条（真文件存在、PDF/XLSX 大小、
+  findings 与 P0 对应、加固包降级、README 免责、旧编造项不再出现）；e2e 的报告包用例改为校验真产物。
+
+版本号 19.2 → 19.3 一并对齐（`scanner/version.py` 单一来源，命令行、报告页脚、API 文档、README、手册同步）。
+规则未动、基准未重跑：仍是 119 条规则、20 样本召回 100%。
+
 ## v19.2 (2026-12-04) — 补齐规则集指纹的落地
 
 v19.1 的更新日志已经写了「报告带上规则集指纹」，但这一项在当天收口时只落了文字、没落代码：

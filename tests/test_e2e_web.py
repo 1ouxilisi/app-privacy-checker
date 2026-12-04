@@ -124,36 +124,25 @@ class TestScanService:
 
 
 class TestReportGeneration:
-    """报告生成测试"""
+    """场景化报告包：三包都要真出文件（旧版只写 package.json 列不存在的 PDF）。"""
 
-    def test_regulatory_package(self):
+    def test_all_packages_write_real_files(self, tmp_path):
         from scanner.report_packager import get_report_packager
-        packager = get_report_packager()
-        result = packager.generate_regulatory_package({"scan_id": "test_e2e_v171", "issues": []})
-        assert result['package_type'] == 'regulatory'
-        assert 'compliance_summary' in result['contents']
-
-    def test_developer_package(self):
-        from scanner.report_packager import get_report_packager
-        packager = get_report_packager()
-        result = packager.generate_developer_package({"scan_id": "test_e2e_v171", "issues": []})
-        assert result['package_type'] == 'developer'
-        assert 'vulnerabilities' in result['contents']
-
-    def test_manager_package(self):
-        from scanner.report_packager import get_report_packager
-        packager = get_report_packager()
-        result = packager.generate_manager_package({"scan_id": "test_e2e_v171", "issues": []})
-        assert result['package_type'] == 'manager'
-        assert 'risk_overview' in result['contents']
-
-    def test_all_packages(self):
-        from scanner.report_packager import get_report_packager
-        packager = get_report_packager()
-        result = packager.generate_all_packages({"scan_id": "test_e2e_v171_all", "issues": []})
-        assert 'regulatory' in result
-        assert 'developer' in result
-        assert 'manager' in result
+        scan_data = {
+            "platform": "android",
+            "basic_info": {"app_name": "E2E App", "package_name": "com.e2e.demo", "version_name": "1.0"},
+            "artifact": {"sha256": "d" * 64, "size_bytes": 1024, "file_name": "e2e.apk"},
+            "ruleset": {"rules": 119, "rule_files": 7, "sha256": "e" * 64},
+            "permissions": [], "packer": {"static_complete": True},
+        }
+        results = [{"id": "BEH-001", "name": "示例命中", "type": "api", "risk_level": "medium",
+                    "evidence": "partial", "call_sites": [], "match_count": 1}]
+        summary = {"total": 1, "high": 0, "medium": 1, "low": 0, "info": 0}
+        built = get_report_packager(str(tmp_path)).build_all(scan_data, results, summary,
+                                                            base_name="e2e")
+        assert set(built["dirs"]) == {"regulatory", "developer", "manager"}
+        for key, path in built["zips"].items():
+            assert os.path.exists(path) and os.path.getsize(path) > 500
 
 
 class TestAPIEndpoints:
@@ -171,16 +160,18 @@ class TestAPIEndpoints:
         assert data['version'] == 'v' + __version__
 
     def test_report_endpoint_regulatory(self, client):
+        # 不存在的 scan_id 不许再假装"正在生成"：要么没有这个任务，要么服务没开
         resp = client.get('/report/test123/regulatory')
-        assert resp.status_code == 200
+        assert resp.status_code in (404, 409, 503)
+        assert 'error' in json.loads(resp.data)
 
     def test_report_endpoint_developer(self, client):
         resp = client.get('/report/test123/developer')
-        assert resp.status_code == 200
+        assert resp.status_code in (404, 409, 503)
 
     def test_report_endpoint_manager(self, client):
         resp = client.get('/report/test123/manager')
-        assert resp.status_code == 200
+        assert resp.status_code in (404, 409, 503)
 
     def test_report_endpoint_invalid(self, client):
         resp = client.get('/report/test123/invalid')

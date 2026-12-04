@@ -402,6 +402,40 @@ def cmd_diff(args):
         sys.exit(1)
 
 
+def cmd_package(args):
+    """扫描一次，出三套场景化报告包（监管版/开发版/管理版）。
+
+    三包都是真实产物：监管版=主报告 PDF + 原始数据 + 逐条 CSV；开发版=findings.json +
+    fix_list.md + sbom.json；管理版=看板 + 汇总 xlsx + 一页纸。不再有"只写清单不写文件"。
+    """
+    file_path = args.file
+    if not os.path.exists(file_path):
+        print(f"[错误] 文件不存在: {file_path}")
+        sys.exit(1)
+    rules_dir = args.rules or os.path.join(os.path.dirname(os.path.abspath(__file__)), "rules")
+    out_dir = args.output or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "output", "packages")
+    if not args.quiet:
+        print("=" * 60)
+        print(f"  App 隐私合规检测平台 v{__version__} — 场景化报告包")
+        print(f"  文件: {os.path.basename(file_path)}")
+        print("=" * 60)
+
+    # 只扫描、不导出六种格式：包里本来就要放 PDF/JSON/CSV，这里再出一遍是浪费
+    success, summary, results, scan_data = scan_single_file(
+        file_path, rules_dir, os.path.join(out_dir, "_scan"), [],
+        args.quiet, use_cache=not getattr(args, "no_cache", False))
+    if not success or scan_data is None:
+        print("[错误] 扫描失败，未生成报告包")
+        sys.exit(1)
+
+    from scanner.report_packager import get_report_packager
+    built = get_report_packager(out_dir).build_all(scan_data, results, summary)
+    print(f"\n[完成] 输出目录: {os.path.join(out_dir, built['base'])}")
+    for key, label in (("regulatory", "监管版"), ("developer", "开发版"), ("manager", "管理版")):
+        print(f"  {label}: {built['zips'][key]}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="App 隐私合规检测平台 v%s - 支持 Android APK / iOS IPA" % __version__,
@@ -478,6 +512,14 @@ def main():
     dfp.add_argument("--fail-on-added", action="store_true",
                      help="CI/CD：出现新增问题时返回非零退出码")
 
+    # package 命令：一次扫描，出三套场景化报告包（监管版/开发版/管理版）
+    pp = subparsers.add_parser("package", help="生成场景化报告包（监管版/开发版/管理版）")
+    pp.add_argument("--file", "-f", required=True, help="APK 或 IPA 文件路径")
+    pp.add_argument("--output", "-o", help="包输出目录（默认 output/packages）")
+    pp.add_argument("--rules", help="自定义规则目录")
+    pp.add_argument("--quiet", "-q", action="store_true", help="静默模式")
+    pp.add_argument("--no-cache", action="store_true", help="禁用扫描缓存：强制重新解析")
+
     args = parser.parse_args()
 
     if args.command == "scan":
@@ -490,6 +532,8 @@ def main():
         cmd_dashboard(args)
     elif args.command == "diff":
         cmd_diff(args)
+    elif args.command == "package":
+        cmd_package(args)
     else:
         parser.print_help()
 

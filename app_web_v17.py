@@ -1,5 +1,5 @@
 """
-v19.2 Web集成启动器 - 产品化收敛版
+v19.3 Web集成启动器 - 产品化收敛版
 自动注册所有安全蓝图，提供角色化首页和统一扫描入口
 使用方式：python app_web_v17.py
 """
@@ -13,7 +13,7 @@ PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from flask import Flask, render_template, request, redirect, url_for, jsonify
+from flask import Flask, render_template, request, redirect, url_for, jsonify, send_file
 from werkzeug.utils import secure_filename
 from scanner.version import __version__
 
@@ -66,7 +66,7 @@ os.makedirs(os.path.join(PROJECT_ROOT, 'reports'), exist_ok=True)
 
 blueprints_registered = []
 
-# v19.2 真实扫描服务
+# v19.3 真实扫描服务
 try:
     from scanner.web_scan_service import get_web_scan_service
     scan_service = get_web_scan_service()
@@ -111,7 +111,7 @@ def role_dashboard(role_name):
 
 @app.route('/scan', methods=['GET', 'POST'])
 def unified_scan():
-    """v19.2 统一扫描入口 - 接入真实扫描引擎"""
+    """v19.3 统一扫描入口 - 接入真实扫描引擎"""
     if request.method == 'POST':
         if 'file' not in request.files:
             return jsonify({"error": "未选择文件"}), 400
@@ -135,7 +135,7 @@ def unified_scan():
 
 @app.route('/scan/<scan_id>')
 def scan_result(scan_id):
-    """扫描结果页面 - v19.2 接入真实数据"""
+    """扫描结果页面 - v19.3 接入真实数据"""
     task_status = None
     result_data = None
     if SCAN_SERVICE_ENABLED and scan_service:
@@ -178,10 +178,29 @@ def api_scan_list():
 
 @app.route('/report/<scan_id>/<report_type>')
 def download_report(scan_id, report_type):
+    """下载场景化报告包（监管版/开发版/管理版），真的生成 zip 再发。
+
+    v19.3 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
+    页面上三个按钮点了等于没点。现在按扫描任务里存的真实结果现生成三包，发对应那个 zip。
+    """
     valid_types = {'regulatory': '监管版', 'developer': '开发版', 'manager': '管理版'}
     if report_type not in valid_types:
         return jsonify({"error": "无效的报告类型"}), 400
-    return jsonify({"scan_id": scan_id, "report_type": report_type, "report_name": valid_types[report_type], "status": "generating"})
+    if not SCAN_SERVICE_ENABLED or not scan_service:
+        return jsonify({"error": "扫描服务未启用：场景化报告包需要 Web 扫描服务的结果"}), 503
+    if scan_service.get_task(scan_id) is None:
+        return jsonify({"error": "扫描任务不存在：%s" % scan_id}), 404
+    result = scan_service.get_task_result(scan_id)
+    if not result or not result.get("scan_data"):
+        return jsonify({"error": "任务尚未完成，结果还不可用"}), 409
+
+    from scanner.report_packager import get_report_packager
+    packager = get_report_packager()
+    built = packager.build_all(result.get("scan_data") or {}, result.get("results") or [],
+                               result.get("summary") or {}, base_name=str(scan_id))
+    zip_path = built["zips"][report_type]
+    return send_file(zip_path, as_attachment=True,
+                     download_name="%s_%s.zip" % (scan_id, report_type))
 
 
 @app.route('/api/v17/health')
