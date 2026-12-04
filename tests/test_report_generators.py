@@ -51,6 +51,53 @@ def test_word_docx_generated(tmp_path):
 
 
 @pytest.mark.unit
+def test_word_docx_carries_permission_table(tmp_path):
+    """Word 也要给「权限申请点对照表」：只有 HTML 有，监管版报告就少一块证据。"""
+    from docx import Document
+
+    out = os.path.join(str(tmp_path), "report_perm.docx")
+    data = dict(SCAN_DATA, basic_info={"app_name": "示例App", "package_name": "com.example.demo",
+                                       "version_name": "1.0.0"},
+                permissions=["android.permission.ACCESS_FINE_LOCATION"])
+    results = [{"id": "PERM-001", "name": "申请定位权限", "type": "permission",
+                "risk_level": "medium", "risk_level_cn": "中风险", "match_count": 1,
+                "description": "声明了定位权限", "suggestion": "确认必要性",
+                "matched_items": ["android.permission.ACCESS_FINE_LOCATION"],
+                "call_sites": ["Lcom/example/demo/LocationHelper;"]}]
+    ReportGenerator().generate(data, results, {"total": 1, "high": 0, "medium": 1, "low": 0, "info": 0}, out)
+
+    doc = Document(out)
+    assert any("权限申请点对照表" in p.text for p in doc.paragraphs)
+    table = [t for t in doc.tables if [c.text for c in t.rows[0].cells][:2] == ["权限", "风险"]]
+    assert table, [[c.text for c in t.rows[0].cells] for t in doc.tables]
+    first = [c.text for c in table[0].rows[1].cells]
+    assert first[0] == "android.permission.ACCESS_FINE_LOCATION"
+    assert first[3] == "com.example.demo.LocationHelper"
+    assert first[4] == "本包命名空间"
+
+
+@pytest.mark.unit
+def test_pdf_carries_permission_table(tmp_path):
+    """PDF 走的是 ExportManager.to_pdf，编号会从「三、权限申请点对照表」往后顺延。"""
+    pymupdf = pytest.importorskip("pymupdf")
+    from scanner.export_manager import ExportManager
+
+    out = os.path.join(str(tmp_path), "report_perm.pdf")
+    data = dict(SCAN_DATA, basic_info={"app_name": "示例App", "package_name": "com.example.demo",
+                                       "version_name": "1.0.0"})
+    results = [{"id": "PERM-001", "name": "申请定位权限", "type": "permission",
+                "risk_level": "medium", "risk_level_cn": "中风险", "match_count": 1,
+                "description": "声明了定位权限", "suggestion": "确认必要性",
+                "matched_items": ["android.permission.ACCESS_FINE_LOCATION"],
+                "call_sites": ["Lcom/example/demo/LocationHelper;"]}]
+    ExportManager.to_pdf(data, results, {"total": 1, "high": 0, "medium": 1, "low": 0, "info": 0}, out)
+
+    text = "".join(p.get_text() for p in pymupdf.open(out))
+    assert "权限申请点对照表（1）" in text
+    assert "四、逐条结果" in text
+
+
+@pytest.mark.unit
 def test_word_docx_carries_priority_section(tmp_path):
     """Word 报告要能在正文里回答「先改哪条」：小节标题 + 逐条优先级。"""
     from docx import Document

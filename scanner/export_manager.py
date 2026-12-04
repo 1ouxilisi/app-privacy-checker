@@ -10,6 +10,7 @@ from datetime import datetime
 from scanner.version import __version__ as TOOL_VERSION
 from scanner.packer_detector import report_rows as _packer_rows
 from scanner import priority
+from scanner import permission_view
 
 _CONF_CN = {"high": "高", "medium": "中", "low": "低", "unknown": "未评估"}
 
@@ -515,7 +516,48 @@ class ExportManager:
             "parse_errors 为 0 表示解析过程没有静默丢类。", small))
         story.append(PageBreak())
 
-        story.append(Paragraph("三、逐条结果", h2))
+        # 权限申请点对照表：声明清单说「都声明了」，这张表说「哪条是自己代码在申请」
+        _pkg = basic.get("package_name") or basic.get("bundle_id") or ""
+        _perm_rows = permission_view.permission_rows(results, _pkg)
+        if _perm_rows:
+            _stat = permission_view.level_counts(_perm_rows)
+            story.append(Paragraph("三、权限申请点对照表（%d）" % len(_perm_rows), h2))
+            story.append(Paragraph(
+                "%s。「方法级精确」指同一个方法体里既调了 requestPermissions、又出现这条权限名；"
+                "归不到本包代码的条目看「归属」列——混淆短名仍是自家代码，第三方 SDK 则要去问厂商。"
+                "申请不等于采集：权限被授予后是否真的读了数据，本工具不做判断。%s"
+                % ("、".join("%s %d" % (k, _stat[k])
+                             for k in permission_view.LEVEL_ORDER if k in _stat),
+                   ""), small))
+            prows = [[Paragraph("<b>%s</b>" % h, body) for h in
+                      ("权限", "风险", "证据级别", "申请 / 引用的类", "归属")]]
+            for row in _perm_rows:
+                prows.append([
+                    Paragraph(" / ".join(row["perms"]).replace("&", "&amp;"), small),
+                    Paragraph({"high": "高", "medium": "中", "low": "低"}.get(
+                        row["risk"], row["risk"] or "—"), small),
+                    Paragraph(row["level"], small),
+                    Paragraph("<br/>".join(c.replace("&", "&amp;") for c in row["classes"][:2]) or "—", small),
+                    Paragraph("、".join(permission_view.displayed_origins(row)) or "—", small),
+                ])
+            pt = Table(prows, colWidths=[52 * mm, 12 * mm, 26 * mm, 52 * mm, 32 * mm], repeatRows=1)
+            pt.setStyle(TableStyle([
+                ("FONTNAME", (0, 0), (-1, -1), font),
+                ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4472C4")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D9D9D9")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            story.append(pt)
+            story.append(PageBreak())
+            _next_no = "四"
+        else:
+            _next_no = "三"
+
+        story.append(Paragraph("%s、逐条结果" % _next_no, h2))
         header = ["编号 / 命中", "检测项与证据", "风险", "法规依据 / 整改建议"]
         risk_color = {"high": colors.HexColor("#C00000"), "medium": colors.HexColor("#C55A11"),
                       "low": colors.HexColor("#7F7F7F"), "info": colors.HexColor("#7F7F7F")}

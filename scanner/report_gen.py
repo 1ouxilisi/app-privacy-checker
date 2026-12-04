@@ -6,6 +6,7 @@ import os
 from datetime import datetime
 from scanner.version import __version__
 from scanner import priority
+from scanner import permission_view
 from scanner.sanitize import sanitize_results, sanitize_string, sanitize_dict
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
@@ -309,6 +310,31 @@ class ReportGenerator:
         else:
             self.add_paragraph("未检测到声明权限。")
         self.doc.add_paragraph()
+
+        # 4.1 权限申请点对照表：声明是「都声明了」，这张表回答「哪条是自己代码在申请」
+        _pkg = (scan_data.get("basic_info") or {}).get("package_name") or \
+               (scan_data.get("basic_info") or {}).get("bundle_id") or ""
+        _perm_rows = permission_view.permission_rows(results, _pkg)
+        if _perm_rows:
+            _stat = permission_view.level_counts(_perm_rows)
+            _brief = "、".join("%s %d" % (k, _stat[k])
+                              for k in permission_view.LEVEL_ORDER if k in _stat)
+            self.add_heading("权限申请点对照表 (%d)" % len(_perm_rows), level=2)
+            self.add_paragraph(
+                "%s。「方法级精确」指同一个方法体里既调了 requestPermissions、又出现这条权限名；"
+                "归不到本包代码的条目看「归属」列——混淆短名仍是自家代码，第三方 SDK 则要去问厂商。"
+                "申请不等于采集：权限被授予后是否真的读了数据，本工具不做判断。" % _brief)
+            _rows = []
+            for _row in _perm_rows:
+                _rows.append([
+                    " / ".join(_row["perms"]),
+                    {"high": "高", "medium": "中", "low": "低"}.get(_row["risk"], _row["risk"] or "—"),
+                    _row["level"],
+                    "\n".join(_row["classes"][:2]) or "—",
+                    "、".join(permission_view.displayed_origins(_row)) or "—",
+                ])
+            self.add_table(["权限", "风险", "证据级别", "申请 / 引用的类", "归属"], _rows)
+            self.doc.add_paragraph()
 
         # 五、隐私政策文件检测
         self.add_heading("五、隐私政策文件检测", level=1)
