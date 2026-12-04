@@ -168,3 +168,45 @@ def test_weak_patterns_and_giant_blobs_are_filtered():
     assert "email" not in types and "internal_url" not in types
     assert all(f["length"] <= ss.MAX_SECRET_LEN for f in sec["findings"])
     assert "dropped_weak_patterns" in sec
+
+def _presentable_scan_data():
+    data = _scan_data(["Lcom/squareup/okhttp3/Call;", "Lcom/alibaba/fastjson/JSON;"],
+                      ["api_key=AKIAIOSFODNN7EXAMPLE1234"])
+    data.update({"basic_info": {"app_name": "t", "package_name": "com.t", "version_name": "1"},
+                 "platform": "android", "permissions": [], "privacy_policy_files": []})
+    data["security"] = ss.run_security_section(data, db_path="")
+    return data
+
+
+def test_excel_carries_components_and_secrets(tmp_path):
+    """Excel 是客户拿去自己核的那张表，组件与 CVE 必须单独一页，不能只留在正文。"""
+    openpyxl = pytest.importorskip("openpyxl")
+    from scanner.export_manager import ExportManager
+
+    data = _presentable_scan_data()
+    out = str(tmp_path / "r.xlsx")
+    ExportManager.to_excel(data, [], {"high": 0, "medium": 0, "low": 0, "info": 0, "total": 0}, out)
+
+    wb = openpyxl.load_workbook(out)
+    assert "组件与密钥" in wb.sheetnames
+    ws = wb["组件与密钥"]
+    text = " ".join(str(c.value) for row in ws.iter_rows() for c in row if c.value)
+    assert "组件与硬编码密钥" in text
+    assert "需版本确认" in text
+    assert "OkHttp" in text and "CVE-2021-0341" in text
+    # 组件与 CVE 都不许变成风险条目：汇总页合计仍是 0
+    assert wb["检测汇总"]["B20"].value in (0, None)
+
+
+def test_markdown_carries_components_and_secrets(tmp_path):
+    """Markdown 是贴进工单的那份，缺了这节等于工单里看不见。"""
+    from scanner.export_manager import ExportManager
+
+    data = _presentable_scan_data()
+    out = str(tmp_path / "r.md")
+    ExportManager.to_markdown(data, [], {"high": 0, "medium": 0, "low": 0, "info": 0, "total": 0}, out)
+    md = io.open(out, encoding="utf-8").read()
+    assert "## 三、组件与硬编码密钥" in md
+    assert "OkHttp" in md and "CVE-2021-0341" in md
+    assert "需版本确认" in md
+    assert "不计入上面的高/中/低风险统计" in md

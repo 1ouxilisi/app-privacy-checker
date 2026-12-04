@@ -273,6 +273,76 @@ class ExportManager:
         ws3.column_dimensions["E"].width = 50
         ws3.column_dimensions["F"].width = 12
 
+        # Sheet4: 组件与密钥 —— 口径、证据、待确认结论都放在同一页，
+        # 因为这张表是唯一能让客户自己拿类名去 APK 里复核的地方。
+        sec = scan_data.get("security") or {}
+        if sec:
+            ws4 = wb.create_sheet("组件与密钥")
+            ws4["A1"] = "组件与硬编码密钥（可复核 · 不并入高/中/低风险统计）"
+            ws4["A1"].font = Font(bold=True, size=14)
+            ws4.merge_cells("A1:E1")
+            _db = sec.get("db") or {}
+            _vu = sec.get("vulnerabilities") or {}
+            _hs = sec.get("hardcoded_secrets") or {}
+            ws4["A2"] = ("组件按类描述符包路径边界匹配；库内 CVE 全部需版本确认，"
+                         "confirmed_affected=%s；密钥只报模式命中并打码。"
+                         "本地库 %s：%d 组件 / %d 条 CVE；本次扫过 %d 个类描述符。"
+                         % (_vu.get("confirmed_affected", 0), _db.get("version", ""),
+                            _db.get("components", 0), _db.get("cves", 0),
+                            sec.get("classes_scanned", 0)))
+            ws4["A2"].alignment = Alignment(wrap_text=True, vertical="top")
+            ws4.merge_cells("A2:E2")
+            ws4.row_dimensions[2].height = 46
+
+            def _block(start_row, title, headers, rows, widths):
+                ws4.cell(row=start_row, column=1, value=title).font = Font(bold=True, size=11)
+                hr = start_row + 1
+                for col, h in enumerate(headers, start=1):
+                    cell = ws4.cell(row=hr, column=col, value=h)
+                    cell.font = header_font
+                    cell.fill = header_fill
+                    cell.alignment = Alignment(horizontal="center", vertical="center")
+                    cell.border = thin_border
+                for i, row in enumerate(rows, start=hr + 1):
+                    for col, val in enumerate(row, start=1):
+                        cell = ws4.cell(row=i, column=col, value=val)
+                        cell.border = thin_border
+                        cell.alignment = wrap_align
+                for col, w in enumerate(widths, start=1):
+                    ws4.column_dimensions[chr(64 + col)].width = w
+                return hr + len(rows) + 2
+
+            comps = sec.get("components") or []
+            r = _block(
+                4, "一、组件清单（类描述符命中）",
+                ["组件", "包前缀", "语言", "命中类数", "库内 CVE"],
+                [[c.get("name", ""), c.get("package_prefix", ""), c.get("language", ""),
+                  c.get("class_hits", 0), c.get("cve_count", 0)] for c in comps]
+                or [["未匹配到漏洞库中的组件", "", "", 0, 0]],
+                [26, 34, 10, 12, 10],
+            )
+            cve_rows = [
+                [f.get("cve_id", ""), f.get("component", ""), f.get("severity", ""),
+                 f.get("affected_versions", ""), f.get("fixed_version", ""),
+                 "需版本确认（不计入风险统计）"]
+                for f in (_vu.get("findings") or [])
+            ]
+            r = _block(
+                r, "二、库内 CVE（组件在包内已确认；未取到版本号，不能断言受其影响）",
+                ["CVE", "组件", "严重度", "影响版本", "修复版本", "判定"],
+                cve_rows or [["无（未匹配到组件，或组件在库内无 CVE）", "", "", "", "", ""]],
+                [18, 26, 10, 22, 14, 28],
+            )
+            _block(
+                r, "三、硬编码密钥模式（值已打码，是否有效需人工确认）",
+                ["类型", "名称", "严重度", "打码值", "长度"],
+                [[f.get("type", ""), f.get("name", ""), f.get("severity", ""),
+                  f.get("masked_value", ""), f.get("length", 0)]
+                 for f in (_hs.get("findings") or [])]
+                or [["未命中凭据类模式", "", "", "", 0]],
+                [18, 26, 10, 32, 8],
+            )
+
         wb.save(output_path)
         return output_path
 
@@ -338,6 +408,69 @@ class ExportManager:
                 cell(r.get("risk_level_cn")), r.get("match_count", 0), cell(ev),
                 cell("；".join(sites)), cell(r.get("legal_basis")), cell(r.get("suggestion"))))
         lines.append("")
+
+        # 三、组件与硬编码密钥：报告里的"有没有这个库/有没有写死的凭据"必须能自己核对，
+        # 所以组件带上库名前缀（客户可拿类名去 APK 里验），CVE 全部标明"需版本确认"。
+        sec = scan_data.get("security") or {}
+        if sec:
+            _db = sec.get("db") or {}
+            _vu = sec.get("vulnerabilities") or {}
+            _hs = sec.get("hardcoded_secrets") or {}
+
+            def mcell(v):
+                return str(v if v is not None else "").replace("|", "\\|").replace("\n", " ")
+
+            lines.append("## 三、组件与硬编码密钥")
+            lines.append("")
+            lines.append("> 组件按类描述符包路径边界匹配（非子串）；库内 CVE 全部列为**需版本确认**，"
+                         "`confirmed_affected=%s`，不计入上面的高/中/低风险统计；"
+                         "密钥只报模式命中并打码。本地漏洞库 %s：%d 组件 / %d 条 CVE；"
+                         "本次扫过 %d 个类描述符。"
+                         % (_vu.get("confirmed_affected", 0), _db.get("version", ""),
+                            _db.get("components", 0), _db.get("cves", 0),
+                            sec.get("classes_scanned", 0)))
+            lines.append("")
+            comps = sec.get("components") or []
+            if comps:
+                lines.append("| 组件 | 包前缀 | 语言 | 命中类数 | 库内 CVE |")
+                lines.append("|---|---|---|---|---|")
+                for c in comps:
+                    lines.append("| %s | %s | %s | %s | %s |" % (
+                        mcell(c.get("name")), mcell(c.get("package_prefix")),
+                        mcell(c.get("language")), c.get("class_hits", 0), c.get("cve_count", 0)))
+            else:
+                lines.append("未匹配到漏洞库中的组件（不等于包内没有第三方库，只说明没有库内这批包前缀）。")
+            lines.append("")
+            cves = _vu.get("findings") or []
+            if cves:
+                lines.append("**库内 CVE（组件在包内已确认；未取到版本号，不能断言受其影响）**")
+                lines.append("")
+                lines.append("| CVE | 组件 | 严重度 | 影响版本 | 修复版本 |")
+                lines.append("|---|---|---|---|---|")
+                for f in cves:
+                    lines.append("| %s | %s | %s | %s | %s |" % (
+                        mcell(f.get("cve_id")), mcell(f.get("component")), mcell(f.get("severity")),
+                        mcell(f.get("affected_versions")), mcell(f.get("fixed_version"))))
+                if _vu.get("truncated"):
+                    lines.append("")
+                    lines.append("> 另有 %d 条未列出（单节上限 %d 条）。" % (
+                        _vu.get("truncated"), len(cves)))
+                lines.append("")
+            secrets = _hs.get("findings") or []
+            if secrets:
+                lines.append("**硬编码密钥模式（值已打码，是否有效需人工确认）**")
+                lines.append("")
+                lines.append("| 类型 | 名称 | 严重度 | 打码值 | 长度 |")
+                lines.append("|---|---|---|---|---|")
+                for f in secrets:
+                    lines.append("| %s | %s | %s | %s | %s |" % (
+                        mcell(f.get("type")), mcell(f.get("name")), mcell(f.get("severity")),
+                        mcell(f.get("masked_value")), f.get("length", 0)))
+            else:
+                lines.append("硬编码密钥：未命中凭据类模式（弱信号如邮箱、内部 URL 已过滤，"
+                             "丢弃 %s 条）。" % _hs.get("dropped_weak_patterns", 0))
+            lines.append("")
+
         lines.append("> 本报告为静态代码扫描结论：命中表示代码中存在调用点或声明，不代表运行时实际发生。")
         with open(output_path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
