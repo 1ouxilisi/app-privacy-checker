@@ -1,6 +1,11 @@
 """
-合规评分体系 v6.0
-综合评分算法、等级划分、雷达图数据、整改优先级排序
+风险指数体系 v6.0（内部加权口径，不是合规评级）
+加权算法、档位划分、雷达图数据、整改优先级排序
+
+为什么改这个名字：这套分数是把命中项按维度加权扣出来的相对值，
+没有对照任何监管标准、也没有行业基线，叫「合规评分」等于替监管下结论。
+现在只叫风险指数：用于同一批应用之间排序、看整改前后有没有变好；
+对外报告不出这个数，需要"能不能过审"的判断请做人工审计。
 评分维度：权限合规、SDK合规、行为合规、组件安全、网络安全、隐私政策、数据出境
 """
 from typing import List, Dict, Tuple, Optional
@@ -8,7 +13,7 @@ from collections import defaultdict
 
 
 class ComplianceScorer:
-    """合规评分器"""
+    """风险指数计算器（内部加权口径）"""
 
     # 评分维度定义
     DIMENSIONS = {
@@ -31,11 +36,11 @@ class ComplianceScorer:
 
     # 等级划分
     GRADE_THRESHOLDS = [
-        (90, "A", "优秀", "#27AE60"),
-        (80, "B", "良好", "#2ECC71"),
-        (70, "C", "一般", "#F1C40F"),
-        (60, "D", "较差", "#E67E22"),
-        (0, "F", "不合格", "#C0392B"),
+        (90, "A", "优", "#27AE60"),
+        (80, "B", "良", "#2ECC71"),
+        (70, "C", "中", "#F1C40F"),
+        (60, "D", "差", "#E67E22"),
+        (0, "F", "极差", "#C0392B"),
     ]
 
     def __init__(self):
@@ -192,10 +197,10 @@ class ComplianceScorer:
         report = self.get_score_report()
         lines = []
         lines.append("=" * 60)
-        lines.append("  合规评分报告")
+        lines.append("  风险指数报告（内部加权口径）")
         lines.append("=" * 60)
-        lines.append(f"  综合评分: {report['total_score']}/100")
-        lines.append(f"  等级: {report['grade']} - {report['grade_label']}")
+        lines.append(f"  风险指数: {report['total_score']}/100")
+        lines.append(f"  档位: {report['grade']} - {report['grade_label']}")
         lines.append(f"  问题统计: 高{report['issue_count']['high']} "
                      f"中{report['issue_count']['medium']} "
                      f"低{report['issue_count']['low']} "

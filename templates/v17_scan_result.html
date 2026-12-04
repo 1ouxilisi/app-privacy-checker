@@ -67,7 +67,7 @@
         .error-box { background: #ffebee; border-left: 4px solid #f44336; padding: 16px; border-radius: 4px; margin-bottom: 16px; }
         .error-box h4 { color: #c62828; margin-bottom: 8px; }
         .error-box p { color: #666; font-size: 14px; }
-        /* v18 AI智能分析面板 */
+        /* 命中结构分析面板 */
         .ai-analysis-panel {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             border-radius: 12px;
@@ -247,8 +247,8 @@
 
         <div class="summary">
             <div class="score-circle">
-                <div class="score">{{ summary.score or '-' }}</div>
-                <div class="label">合规评分</div>
+                <div class="score">{{ summary.total or 0 }}</div>
+                <div class="label">命中总数</div>
             </div>
             <div class="issue-counts">
                 <div class="issue-count critical"><div class="num">{{ summary.critical or 0 }}</div><div class="label">严重</div></div>
@@ -264,20 +264,20 @@
         {% set oa = ai.overall_assessment or {} %}
         <div class="ai-analysis-panel">
             <div class="ai-header">
-                <h3>🤖 AI智能分析</h3>
-                <span class="ai-badge">v18 智能引擎</span>
+                <h3>命中结构分析</h3>
+                <span class="ai-badge">{% if ai.llm_enhanced %}规则推算 + 大模型增强{% else %}本地规则推算 · 未启用大模型{% endif %}</span>
             </div>
 
             <div class="ai-overall">
                 <div class="ai-score-card">
-                    <div class="ai-score {% if oa.score >= 85 %}good{% elif oa.score >= 60 %}medium{% else %}bad{% endif %}">
-                        {{ oa.score or '-' }}
+                    <div class="ai-score {% if oa.high_risk %}bad{% elif oa.medium_risk %}medium{% else %}good{% endif %}">
+                        {{ oa.high_risk or 0 }}
                     </div>
-                    <div class="ai-score-label">AI合规评分</div>
-                    <div class="ai-level">{{ oa.level or '-' }}</div>
+                    <div class="ai-score-label">高危项</div>
+                    <div class="ai-level">共 {{ oa.total_issues or 0 }} 项命中</div>
                 </div>
                 <div class="ai-verdict">
-                    <h4>整体评估</h4>
+                    <h4>检出概况</h4>
                     <p>{{ oa.verdict or '-' }}</p>
                     <div class="ai-recommendation">
                         <strong>建议：</strong>{{ oa.recommendation or '-' }}
@@ -316,7 +316,7 @@
             {% if ai.remediation_plan %}
             {% set rp = ai.remediation_plan %}
             <div class="ai-remediation">
-                <h4>AI整改计划</h4>
+                <h4>整改计划</h4>
                 <p class="remediation-effort">预估总工作量：{{ rp.estimated_total_effort or '-' }}</p>
                 {% if rp.timeline %}
                 <div class="timeline">
@@ -356,7 +356,7 @@
             {% if result_data.fp_filter %}
             {% set fp = result_data.fp_filter %}
             <div class="ai-fp-filter">
-                <h4>AI误报过滤</h4>
+                <h4>误报过滤（规则 + 启发式）</h4>
                 <p>{{ fp.summary or '-' }}</p>
                 {% if fp.stats %}
                 <div class="fp-stats">

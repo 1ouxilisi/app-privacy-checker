@@ -2,7 +2,7 @@
 主窗口 - App 隐私合规检测工具
 支持 Android/iOS、HTML报告、批量对比、历史记录、签名加固、
 隐私政策分析、重打包检测、多格式导出、规则编辑器、数据仪表盘、
-iOS Mach-O深度分析、隐私政策-代码一致性检测、网络请求深度分析、合规评分体系
+iOS Mach-O深度分析、隐私政策-代码一致性检测、网络请求深度分析、风险指数体系
 """
 import os
 import sys
@@ -123,7 +123,7 @@ class MainWindow(QMainWindow):
         self.network_text = QTextEdit(); self.network_text.setReadOnly(True)
         self.tabs.addTab(self.network_text, "网络分析")
         self.score_text = QTextEdit(); self.score_text.setReadOnly(True)
-        self.tabs.addTab(self.score_text, "合规评分")
+        self.tabs.addTab(self.score_text, "风险指数")
         self.code_audit_text = QTextEdit(); self.code_audit_text.setReadOnly(True)
         self.tabs.addTab(self.code_audit_text, "代码审计")
         self.owasp_text = QTextEdit(); self.owasp_text.setReadOnly(True)
@@ -273,9 +273,9 @@ class MainWindow(QMainWindow):
             cs.set_data(result_data.get("results", []), sd)
             sr = cs.get_score_report()
             extra["score"] = sr
-            self._log(f"[{filename}] 合规评分: {sr['total_score']}/100 ({sr['grade']}-{sr['grade_label']})")
+            self._log(f"[{filename}] 风险指数: {sr['total_score']}/100 ({sr['grade']}-{sr['grade_label']})")
         except Exception as e:
-            self._log(f"[{filename}] 合规评分失败: {e}")
+            self._log(f"[{filename}] 风险指数计算失败: {e}")
         # 代码安全审计
         try:
             ca = CodeSecurityAuditor(strings, classes)
@@ -427,8 +427,8 @@ class MainWindow(QMainWindow):
         self.network_text.setHtml(html)
 
     def _show_score_info(self):
-        """v6.0: 显示合规评分结果"""
-        html = "<h3>合规评分体系</h3>"
+        """v6.0: 显示风险指数结果（内部加权口径）"""
+        html = "<h3>风险指数体系</h3>"
         for fn, rd in self.scan_results.items():
             extra = rd.get("extra_info", {})
             sr = extra.get("score")
@@ -436,7 +436,7 @@ class MainWindow(QMainWindow):
                 continue
             html += f"<h4>{fn}</h4>"
             color = sr.get("grade_color", "#000")
-            html += f"<p style='font-size:24px;'><b>综合评分：</b><span style='color:{color}'>{sr.get('total_score',0)}/100</span> "
+            html += f"<p style='font-size:24px;'><b>风险指数：</b><span style='color:{color}'>{sr.get('total_score',0)}/100</span> "
             html += f"<span style='color:{color};font-size:18px;'>{sr.get('grade','')} - {sr.get('grade_label','')}</span></p>"
             ic = sr.get("issue_count", {})
             html += f"<p><b>问题统计：</b>高风险 <span style='color:#C0392B'>{ic.get('high',0)}</span> / "
@@ -647,7 +647,7 @@ class MainWindow(QMainWindow):
             "119+ 检测规则 · Word/HTML/PDF/JSON/CSV/Excel\n"
             "隐私政策分析 · 重打包检测 · 数据仪表盘\n"
             "iOS Mach-O深度分析 · 网络请求深度分析\n"
-            "隐私政策-代码一致性检测 · 合规评分体系\n"
+            "隐私政策-代码一致性检测 · 风险指数体系\n"
             "代码安全审计 · OWASP Mobile Top 10\n"
             "插件机制 · 增量扫描缓存\n"
             "规则编辑器 · 批量对比 · 历史管理\n\n"

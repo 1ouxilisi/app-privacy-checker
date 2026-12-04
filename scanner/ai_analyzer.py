@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-v18 AI智能分析引擎
-功能：扫描结果智能解读、风险优先级排序、整改建议生成、合规趋势分析、报告摘要
-设计原则：离线可用（基于规则+模板），可选接入大模型API获得更智能分析
+v18 分析引擎（本地规则 + 可选大模型增强）
+
+功能：命中结构解读、风险优先级排序、整改建议生成、薄弱环节统计、报告摘要
+设计原则：默认离线可用，全部结论从命中项与证据级别推出，不编造外部基线；
+只有显式配置了 LLM 的 API Key 时，才会追加一段大模型增强（`llm_enhanced=True`）。
+本模块不产出合规评分或合规等级——那属于人工审计判断。
 """
 import os
 import sys
@@ -19,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 
 class AIAnalyzer:
-    """AI智能分析器"""
+    """分析器：规则型推算（可选大模型增强）"""
 
     def __init__(self, config: Dict = None):
         self.config = config or {}
@@ -81,52 +84,44 @@ class AIAnalyzer:
     # ==================== 整体评估 ====================
 
     def _generate_overall_assessment(self, summary: Dict, results: List) -> Dict:
-        """生成整体合规评估"""
+        """命中结构（事实层）。
+
+        这里不产出「合规评分」和「优秀/一般/较差」等级：一个静态扫描器没有资格给出合规评级，
+        评级要结合业务场景、实际数据处理行为与监管口径做人工审计。面板只回答"检出了什么、
+        高危占多少、先动哪一档"——这些都能从命中项直接数出来。
+        """
         total = summary.get("total", len(results))
         high = summary.get("high", 0)
         medium = summary.get("medium", 0)
         low = summary.get("low", 0)
+        high_ratio = round(high / total, 4) if total else 0.0
 
-        # 计算合规得分（0-100，问题越少分越高）
         if total == 0:
-            score = 95
-            level = "优秀"
-            verdict = "该应用隐私合规状况优秀，未检测到明显的隐私合规问题。"
+            verdict = "未检出命中项。"
+        elif high == 0:
+            verdict = "共检出 %d 项：高危 0、中危 %d、低危 %d。" % (total, medium, low)
         else:
-            # 加权扣分：高危扣10分，中危扣5分，低危扣2分
-            deduction = high * 10 + medium * 5 + low * 2
-            score = max(0, 100 - deduction)
-            if score >= 85:
-                level = "良好"
-                verdict = "该应用隐私合规状况良好，存在少量中低风险问题，建议逐步整改。"
-            elif score >= 60:
-                level = "一般"
-                verdict = "该应用存在较多隐私合规问题，需要重点整改高危和中风险项。"
-            else:
-                level = "较差"
-                verdict = "该应用存在严重隐私合规风险，必须立即整改高危问题，否则可能面临监管处罚。"
+            verdict = "共检出 %d 项：高危 %d、中危 %d、低危 %d，高危占比 %.0f%%。" % (
+                total, high, medium, low, high_ratio * 100)
 
         return {
-            "score": score,
-            "level": level,
             "verdict": verdict,
             "total_issues": total,
             "high_risk": high,
             "medium_risk": medium,
             "low_risk": low,
-            "recommendation": self._get_score_recommendation(score)
+            "high_risk_ratio": high_ratio,
+            "score_basis": "不含合规评分与合规等级：静态扫描不产出合规评级",
+            "recommendation": self._get_priority_recommendation(high, medium),
         }
 
-    def _get_score_recommendation(self, score: int) -> str:
-        """根据得分给出建议"""
-        if score >= 85:
-            return "保持现有合规水平，定期复查，关注最新监管要求变化。"
-        elif score >= 70:
-            return "建议在1个月内完成中风险项整改，低风险项可纳入日常迭代优化。"
-        elif score >= 50:
-            return "建议在2周内完成高危项整改，1个月内完成中风险项整改，安排专项合规审查。"
-        else:
-            return "立即暂停应用更新或上架，3个工作日内完成高危项整改，聘请专业合规顾问进行全面审查。"
+    def _get_priority_recommendation(self, high: int, medium: int) -> str:
+        """按命中结构给整改排序建议（不涉及合规评级）"""
+        if high > 0:
+            return "先处理高危项（含应用自有代码调用点的优先），再按中危项排序推进；高危项清零后重新扫描比对。"
+        if medium > 0:
+            return "无高危项，按报告中 P1/P2 顺序处理中危项；低危项纳入日常迭代。"
+        return "无高危与中危项，低危项按需处理即可。"
 
     # ==================== 风险优先级排序 ====================
 
@@ -333,24 +328,22 @@ class AIAnalyzer:
         # 找出最薄弱的3个环节
         weakest = sorted(by_category.items(), key=lambda x: -x[1])[:3]
 
-        # 行业对标（模拟数据）
         total = summary.get("total", len(results))
         high = summary.get("high", 0)
-        high_ratio = high / total if total > 0 else 0
+        high_ratio = (high / total) if total > 0 else 0.0
 
-        if high_ratio < 0.1:
-            industry_position = "优于行业平均水平（行业平均高危占比约15-20%）"
-        elif high_ratio < 0.2:
-            industry_position = "接近行业平均水平"
-        else:
-            industry_position = "低于行业平均水平，需重点改进"
+        # 行业对标：不做。
+        # 早先这里写过「行业平均高危占比约 15-20%」并据此判断"优于/接近/低于行业平均"，
+        # 那个基线是凭空的——本工具没有任何行业样本库，也没有第三方基线数据。
+        # 现在只输出算得出来的事实：高危占比本身，是否算好由读者结合自己的行业判断。
 
         return {
             "by_type": dict(by_type),
             "by_category": dict(by_category),
             "weakest_links": [{"category": k, "count": v} for k, v in weakest],
             "high_risk_ratio": round(high_ratio, 4),
-            "industry_position": industry_position,
+            "benchmark": None,
+            "benchmark_note": "无行业基线样本，不做行业对标",
             "improvement_direction": self._get_improvement_direction(by_category)
         }
 
@@ -385,17 +378,18 @@ class AIAnalyzer:
 
         # 生成一句话摘要
         if total == 0:
-            one_liner = f"{app_name}隐私合规状况优秀，未检测到隐私合规问题。"
+            one_liner = f"{app_name}未检出命中项。"
         elif high == 0 and medium == 0:
             one_liner = f"{app_name}未发现高危和中风险问题，仅存在{low}项低风险优化建议。"
         elif high > 0:
-            one_liner = f"{app_name}存在{high}项高危隐私合规问题，需立即整改，否则可能面临监管处罚风险。"
+            one_liner = f"{app_name}检出{high}项高危问题，先处理有应用自有代码调用点的条目，整改完成后重新扫描比对。"
         else:
             one_liner = f"{app_name}存在{medium}项中风险和{low}项低风险问题，建议在1个月内完成整改。"
 
-        # 关键数据
+        # 关键数据（只放数得出来的事实）
+        high_ratio = (high / total) if total else 0.0
         key_metrics = [
-            {"label": "合规评分", "value": f"{max(0, 100 - high*10 - medium*5 - low*2)}/100"},
+            {"label": "高危占比", "value": "%.0f%%" % (high_ratio * 100)},
             {"label": "问题总数", "value": str(total)},
             {"label": "高危问题", "value": str(high)},
             {"label": "中危问题", "value": str(medium)},

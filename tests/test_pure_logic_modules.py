@@ -15,7 +15,7 @@ from scanner.result_comparator import ResultComparator
 
 
 # ---------------------------------------------------------------------------
-# ComplianceScorer 合规评分
+# ComplianceScorer 风险指数（内部加权口径）
 # ---------------------------------------------------------------------------
 
 def test_empty_results_full_score_grade_a():
@@ -24,7 +24,7 @@ def test_empty_results_full_score_grade_a():
     report = scorer.get_score_report()
     assert report["total_score"] == 100.0
     assert report["grade"] == "A"
-    assert report["grade_label"] == "优秀"
+    assert report["grade_label"] == "优"
     radar = scorer.get_radar_data()
     assert all(s == 100 for s in radar["scores"])
 
@@ -101,8 +101,8 @@ def test_score_text_renders_report_dimensions_and_fix():
          "match_count": 3, "suggestion": "升级为 HTTPS"},
     ])
     text = scorer.generate_score_text()
-    assert "合规评分报告" in text
-    assert "综合评分" in text
+    assert "风险指数报告" in text
+    assert "风险指数" in text
     assert "权限合规" in text  # 维度名进入文本
     assert "申请定位权限" in text  # 整改项进入 TOP 清单
     assert "HTTP 明文 URL" in text

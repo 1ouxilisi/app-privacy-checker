@@ -1,7 +1,7 @@
 """
 扫描结果数据看板
 生成可视化数据大屏，包含：
-- 总览卡片（扫描数/高风险/中风险/低风险/合规评分）
+- 总览卡片（扫描数/高风险/中风险/低风险/风险指数）
 - 趋势图（最近30天扫描趋势）
 - 风险分布图（饼图）
 - 平台分布图（柱状图）
@@ -223,7 +223,7 @@ class DashboardGeneratorV2:
         <div class="stat-card">
             <div class="label">平均合规率</div>
             <div class="value value-low">{compliance_rate:.1f}%</div>
-            <div class="sub">综合合规评分</div>
+            <div class="sub">风险指数（内部）</div>
         </div>
     </div>
 

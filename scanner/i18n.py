@@ -65,7 +65,7 @@ TRANSLATIONS = {
         "info": "提示",
         "risk_level": "风险等级",
         "risk_score": "风险评分",
-        "compliance_score": "合规评分",
+        "compliance_score": "风险指数",
         # 检测维度
         "permission": "权限",
         "sdk": "SDK",
@@ -95,7 +95,7 @@ TRANSLATIONS = {
         "network_analysis": "网络分析",
         "code_audit_label": "代码审计",
         "owasp_label": "OWASP Top10",
-        "score_label": "合规评分",
+        "score_label": "风险指数",
         # 提示信息
         "no_file_selected": "请先添加文件",
         "no_results": "没有可导出的结果",

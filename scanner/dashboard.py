@@ -40,7 +40,7 @@ class DashboardGenerator:
         avg_high = round(total_high / total_scans, 1) if total_scans > 0 else 0
         avg_medium = round(total_medium / total_scans, 1) if total_scans > 0 else 0
 
-        # 合规评分（百分制，越高越好）
+        # 风险指数（内部加权口径，百分制，越高越好；不是合规评级）
         if total_scans > 0:
             avg_total = (total_high + total_medium + total_low) / total_scans
             compliance_score = max(0, min(100, round(100 - avg_total * 2 - total_high / total_scans * 5)))
@@ -179,7 +179,7 @@ tr:hover {{ background:#1e3a4f; }}
 <div class="stats-grid">
     <div class="stat-card score-card">
         <div><span class="score-num">{score}</span><span class="score-grade">{score_grade}</span></div>
-        <div class="lbl">综合合规评分</div>
+        <div class="lbl">风险指数（内部）</div>
     </div>
     <div class="stat-card">
         <div class="num" style="color:#667eea;">{kwargs['total_scans']}</div>

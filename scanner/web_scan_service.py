@@ -1,5 +1,5 @@
 """
-v19.4 Web扫描服务 - 真实APK/IPA扫描引擎集成
+v19.5 Web扫描服务 - 真实APK/IPA扫描引擎集成
 功能：异步扫描任务管理、状态查询、结果持久化、扫描进度
 """
 import os
@@ -139,9 +139,9 @@ class WebScanService:
             }
 
             task.progress = 92
-            task.message = "正在进行AI智能分析..."
+            task.message = "正在生成命中结构与整改计划..."
 
-            # 5.5 v18 AI智能分析 + 误报过滤
+            # 5.5 命中结构分析 + 误报过滤（本地规则，未配置 LLM 时不做大模型分析）
             ai_analysis = None
             fp_filtered = None
             try:
@@ -165,16 +165,15 @@ class WebScanService:
                     ai_analysis = analyzer.analyze(full_result)
                     full_result["ai_analysis"] = ai_analysis
 
-                logger.info(f"[AI] 智能分析完成: {task.scan_id}")
+                logger.info(f"[分析] 命中结构分析完成: {task.scan_id}")
             except Exception as e:
-                logger.warning(f"[AI] 智能分析失败（不影响核心扫描）: {e}")
+                logger.warning(f"[分析] 命中结构分析失败（不影响核心扫描）: {e}")
 
             task.result = full_result
             task.status = "completed"
             task.completed_at = datetime.now().isoformat()
             task.progress = 100
-            task.message = "扫描完成（含AI智能分析）"
-
+            task.message = "扫描完成"
             # 6. 持久化结果
             self._save_result(task)
 

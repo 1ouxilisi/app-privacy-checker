@@ -1,5 +1,5 @@
 """
-v19.4 Web集成启动器 - 产品化收敛版
+v19.5 Web集成启动器 - 产品化收敛版
 自动注册所有安全蓝图，提供角色化首页和统一扫描入口
 使用方式：python app_web_v17.py
 """
@@ -66,7 +66,7 @@ os.makedirs(os.path.join(PROJECT_ROOT, 'reports'), exist_ok=True)
 
 blueprints_registered = []
 
-# v19.4 真实扫描服务
+# v19.5 真实扫描服务
 try:
     from scanner.web_scan_service import get_web_scan_service
     scan_service = get_web_scan_service()
@@ -88,7 +88,7 @@ except Exception as e:
 def index():
     roles = [
         {'id': 'analyst', 'name': '安全分析师', 'desc': '深度代码审计、漏洞扫描、RASP、API安全', 'icon': 'shield'},
-        {'id': 'compliance', 'name': '合规专员', 'desc': '隐私合规检测、权限分析、合规评分、等保映射', 'icon': 'check'},
+        {'id': 'compliance', 'name': '合规专员', 'desc': '隐私合规检测、权限分析、命中结构、整改清单', 'icon': 'check'},
         {'id': 'developer', 'name': '开发者', 'desc': '快速扫描、修复建议、CI/CD集成、增量扫描', 'icon': 'code'},
         {'id': 'manager', 'name': '管理者', 'desc': '数据看板、风险汇总、趋势分析、团队管理', 'icon': 'chart'},
     ]
@@ -99,7 +99,7 @@ def index():
 def role_dashboard(role_name):
     valid_roles = {
         'analyst': {'name': '安全分析师', 'features': ['深度代码审计', '漏洞扫描', 'RASP运行时保护', 'API安全测试', '硬编码检测', 'SOC集成']},
-        'compliance': {'name': '合规专员', 'features': ['隐私合规检测', '权限分析', '合规评分', '等保2.0映射', '监管报告生成', '隐私政策分析']},
+        'compliance': {'name': '合规专员', 'features': ['隐私合规检测', '权限分析', '命中结构分析', '整改清单', '客户交付报告', '隐私政策分析']},
         'developer': {'name': '开发者', 'features': ['快速扫描', '修复建议', 'CI/CD集成', '增量扫描', 'API文档', 'IDE插件']},
         'manager': {'name': '管理者', 'features': ['数据看板', '风险汇总', '趋势分析', '部门对比', '整改进度', '审计日志']},
     }
@@ -111,7 +111,7 @@ def role_dashboard(role_name):
 
 @app.route('/scan', methods=['GET', 'POST'])
 def unified_scan():
-    """v19.4 统一扫描入口 - 接入真实扫描引擎"""
+    """v19.5 统一扫描入口 - 接入真实扫描引擎"""
     if request.method == 'POST':
         if 'file' not in request.files:
             return jsonify({"error": "未选择文件"}), 400
@@ -135,7 +135,7 @@ def unified_scan():
 
 @app.route('/scan/<scan_id>')
 def scan_result(scan_id):
-    """扫描结果页面 - v19.4 接入真实数据"""
+    """扫描结果页面 - v19.5 接入真实数据"""
     task_status = None
     result_data = None
     if SCAN_SERVICE_ENABLED and scan_service:
@@ -180,7 +180,7 @@ def api_scan_list():
 def download_report(scan_id, report_type):
     """下载场景化报告包（监管版/开发版/管理版），真的生成 zip 再发。
 
-    v19.4 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
+    v19.5 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
     页面上三个按钮点了等于没点。现在按扫描任务里存的真实结果现生成三包，发对应那个 zip。
     """
     valid_types = {'regulatory': '监管版', 'developer': '开发版', 'manager': '管理版'}
@@ -203,9 +203,40 @@ def download_report(scan_id, report_type):
                      download_name="%s_%s.zip" % (scan_id, report_type))
 
 
+def _analysis_status():
+    """分析能力的真实状态。
+
+    早先这里写死 `{"ai_enabled": True, "ai_features": [...5 项...]}`，等于对调用方声称
+    "本服务有 AI 能力且全部开启"——实际只有配置了 LLM API Key 才谈得上大模型，
+    默认跑的是本地规则推算。对外接口不能替运维表态，所以这里一律读配置。
+    """
+    try:
+        from scanner.ai_config import get_ai_config
+        cfg = get_ai_config()
+        llm_on = cfg.is_llm_enabled()
+        features = []
+        if cfg.is_analysis_enabled():
+            features = ["命中结构解读", "风险优先级排序", "整改计划", "高管摘要", "分类分析"]
+        if cfg.is_fp_filter_enabled():
+            features.append("误报过滤")
+        if llm_on:
+            features.append("大模型增强")
+        return {
+            "enabled": bool(cfg.is_ai_enabled()),
+            "analysis_enabled": bool(cfg.is_analysis_enabled()),
+            "fp_filter_enabled": bool(cfg.is_fp_filter_enabled()),
+            "llm_enabled": llm_on,
+            "engine": "rule-based + llm" if llm_on else "rule-based",
+            "features": features,
+            "note": "本地规则推算；未配置 LLM 时不做大模型分析" if not llm_on else "已配置大模型增强",
+        }
+    except Exception as e:
+        return {"enabled": False, "engine": "unavailable", "features": [], "error": str(e)}
+
+
 @app.route('/api/v17/health')
 def api_health():
-    return jsonify({"status": "healthy", "version": TOOL_VERSION, "timestamp": datetime.now().isoformat(), "blueprints_registered": blueprints_registered, "scan_service": {"enabled": SCAN_SERVICE_ENABLED, "status": "ready" if SCAN_SERVICE_ENABLED else "disabled"}, "ai": {"enabled": True, "features": ["智能分析", "误报过滤", "风险优先级", "整改计划", "高管摘要"]}})
+    return jsonify({"status": "healthy", "version": TOOL_VERSION, "timestamp": datetime.now().isoformat(), "blueprints_registered": blueprints_registered, "scan_service": {"enabled": SCAN_SERVICE_ENABLED, "status": "ready" if SCAN_SERVICE_ENABLED else "disabled"}, "ai": _analysis_status()})
 
 
 @app.route('/api/v17/stats')
@@ -224,8 +255,11 @@ def api_stats():
         perf_stats = opt.get_performance_stats()
     except Exception as e:
         perf_stats = {"error": str(e)}
+    status = _analysis_status()
     return jsonify({"version": TOOL_VERSION, "vulnerability_db": vuln_stats, "performance": perf_stats, "blueprints": blueprints_registered,
-                    "ai_enabled": True, "ai_features": ["智能分析", "误报过滤", "风险优先级", "整改计划", "高管摘要"]})
+                    "ai_enabled": status.get("enabled", False),
+                    "ai_features": status.get("features", []),
+                    "ai": status})
 
 
 # ==================== v18 AI配置API ====================

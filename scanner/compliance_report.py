@@ -5,7 +5,7 @@
 - 合规审计报告一键生成
 - 合规差距分析（Gap Analysis）
 - 整改建议和优先级排序
-- 合规评分和等级评定
+- 风险指数与档位
 - 合规检查清单（Checklist）
 - 法规条款映射
 """
@@ -34,7 +34,7 @@ class ComplianceFramework(Enum):
 
 
 class ComplianceLevel(Enum):
-    """合规等级"""
+    """指数档位（内部口径）"""
     EXCELLENT = "excellent"     # 优秀（90-100）
     GOOD = "good"               # 良好（75-89）
     FAIR = "fair"               # 一般（60-74）
@@ -605,8 +605,8 @@ class ComplianceReportGenerator:
         lines.append(f"")
 
         lines.append(f"## 总体评分")
-        lines.append(f"- **合规评分**: {report['overall_score']}/100")
-        lines.append(f"- **合规等级**: {report['overall_level']}")
+        lines.append(f"- **风险指数（内部口径）**: {report['overall_score']}/100")
+        lines.append(f"- **指数档位**: {report['overall_level']}")
         lines.append(f"")
 
         summary = report["summary"]

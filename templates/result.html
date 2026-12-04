@@ -31,7 +31,7 @@
             <div class="score-circle" style="background: {{ score_color }};">
                 {{ score }}
             </div>
-            <small class="text-muted">合规评分 ({{ grade }})</small>
+            <small class="text-muted">风险指数 ({{ grade }})</small>
         </div>
     </div>
 </div>
@@ -78,7 +78,7 @@
     <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#network">网络分析</a></li>
     <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#code">代码审计</a></li>
     <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#owasp">OWASP Top10</a></li>
-    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#score">合规评分</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#score">风险指数</a></li>
 </ul>
 
 <div class="tab-content">
@@ -213,7 +213,7 @@
 
     <div class="tab-pane fade" id="score">
         <div class="card p-4">
-            <h5>合规评分详情</h5>
+            <h5>风险指数详情（内部加权口径）</h5>
             <table class="table">
                 <thead><tr><th>维度</th><th>得分</th><th>权重</th><th>说明</th></tr></thead>
                 <tbody>

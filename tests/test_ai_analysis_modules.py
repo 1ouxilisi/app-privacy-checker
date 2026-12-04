@@ -27,21 +27,19 @@ def fp_filter():
 
 
 # ---------------------------------------------------------------------------
-# ai_analyzer 得分建议
+# ai_analyzer 整改排序建议（按命中结构，不按分数）
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize(
-    "score,keyword",
+    "high,medium,keyword",
     [
-        (100, "保持现有合规水平"),
-        (85, "保持现有合规水平"),
-        (70, "中风险项整改"),
-        (50, "高危项整改"),
-        (0, "暂停应用更新"),
+        (0, 0, "低危项按需处理"),
+        (0, 3, "P1/P2"),
+        (2, 5, "先处理高危项"),
     ],
 )
-def test_score_recommendation_boundaries(analyzer, score, keyword):
-    assert keyword in analyzer._get_score_recommendation(score)
+def test_priority_recommendation_by_structure(analyzer, high, medium, keyword):
+    assert keyword in analyzer._get_priority_recommendation(high, medium)
 
 
 # ---------------------------------------------------------------------------
@@ -137,26 +135,28 @@ def test_permission_has_api_call_unknown_default_true(fp_filter):
 # ai_analyzer 聚合 / 趋势 / 摘要 / 分类
 # ---------------------------------------------------------------------------
 
-def test_overall_assessment_empty_is_excellent(analyzer):
+def test_overall_assessment_empty_has_no_score(analyzer):
+    """不再产出合规评分/等级：只给数得出来的命中结构。"""
     assessment = analyzer._generate_overall_assessment({}, [])
-    assert assessment["score"] == 95
-    assert assessment["level"] == "优秀"
+    assert "score" not in assessment
+    assert "level" not in assessment
     assert assessment["total_issues"] == 0
+    assert assessment["high_risk_ratio"] == 0.0
 
 
-def test_overall_assessment_deduction_good_level(analyzer):
-    summary = {"total": 2, "high": 1, "medium": 1, "low": 0}
+def test_overall_assessment_counts_and_ratio(analyzer):
+    summary = {"total": 4, "high": 1, "medium": 1, "low": 2}
     assessment = analyzer._generate_overall_assessment(summary, [])
-    # 100 - 10(high) - 5(medium) = 85 → 良好
-    assert assessment["score"] == 85
-    assert assessment["level"] == "良好"
+    assert assessment["high_risk_ratio"] == 0.25
+    assert assessment["high_risk"] == 1
+    assert "25%" in assessment["verdict"]
 
 
-def test_overall_assessment_poor_level(analyzer):
+def test_overall_assessment_all_high(analyzer):
     summary = {"total": 5, "high": 5, "medium": 0, "low": 0}
     assessment = analyzer._generate_overall_assessment(summary, [])
-    assert assessment["score"] == 50
-    assert assessment["level"] == "较差"
+    assert assessment["high_risk_ratio"] == 1.0
+    assert "100%" in assessment["verdict"]
 
 
 def test_prioritize_risks_sorted_and_fields(analyzer):
@@ -197,7 +197,9 @@ def test_compliance_trend_counts_and_position(analyzer):
     assert "个人信息收集" in trend["by_category"]
     assert len(trend["weakest_links"]) <= 3
     assert trend["high_risk_ratio"] == 0.5
-    assert trend["industry_position"]
+    assert trend["benchmark"] is None
+    assert trend["benchmark_note"]
+    assert "industry_position" not in trend
     assert trend["improvement_direction"]
 
 
