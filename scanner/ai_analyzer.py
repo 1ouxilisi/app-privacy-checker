@@ -73,6 +73,11 @@ class AIAnalyzer:
                 if llm_analysis:
                     analysis["llm_enhanced"] = True
                     analysis["llm_insights"] = llm_analysis
+                    # 大模型输出没有和命中证据逐条对过账，页面必须写明这一点，
+                    # 否则"大模型增强"这枚徽标等于替一段没人核过的文字背书。
+                    analysis["llm_insights_notice"] = (
+                        "以下内容由外部大模型生成，未与命中证据逐条核对，不作为结论或合规判断，"
+                        "仅作为排查线索；报告与三套场景化包不收这段内容。")
                     logger.info(f"[AI分析] 大模型增强分析完成")
             except Exception as e:
                 logger.warning(f"[AI分析] 大模型增强分析失败，使用离线分析: {e}")
@@ -507,12 +512,12 @@ class AIAnalyzer:
 
 请输出以下分析（JSON格式）：
 1. overall_verdict: 一句话整体评价（50字以内）
-2. key_risks: 3个最关键的风险点及原因
-3. legal_exposure: 法律风险评估（可能面临的处罚类型和金额范围）
+2. key_risks: 3个最关键的风险点及原因（引用上面清单里的 id）
+3. legal_exposure: 这些命中可能涉及哪些条款，以及哪些点必须人工核实
 4. remediation_priority: 按优先级排序的Top5整改建议
-5. industry_benchmark: 与同类应用相比的合规水平判断
-6. long_term_strategy: 长期合规管理建议
+5. long_term_strategy: 长期合规管理建议
 
+注意：不要做行业对标（没有基线数据），不要预测罚款金额，不要给出"是否合规"的结论。
 请只输出JSON，不要输出其他内容。
 """
 

@@ -353,6 +353,26 @@
             </div>
             {% endif %}
 
+            {% if ai.llm_enhanced and ai.llm_insights %}
+            <div class="ai-executive">
+                <h4>大模型补充（仅供参考，未核验）</h4>
+                <p style="font-size:12.5px;opacity:.8">{{ ai.llm_insights_notice or '以下内容由外部大模型生成，未与命中证据逐条核对，不作为结论。' }}</p>
+                {% set li = ai.llm_insights %}
+                {% if li.overall_verdict %}<p class="executive-one-liner">{{ li.overall_verdict }}</p>{% endif %}
+                {% if li.key_risks %}
+                <ul style="font-size:13px;line-height:1.7;padding-left:18px">
+                    {% for k in li.key_risks %}<li>{{ k }}</li>{% endfor %}
+                </ul>
+                {% endif %}
+                {% if li.remediation_priority %}
+                <ul style="font-size:13px;line-height:1.7;padding-left:18px">
+                    {% for k in li.remediation_priority %}<li>{{ k }}</li>{% endfor %}
+                </ul>
+                {% endif %}
+                {% if li.raw_response %}<pre style="white-space:pre-wrap;font-size:12px;opacity:.85">{{ li.raw_response }}</pre>{% endif %}
+            </div>
+            {% endif %}
+
             {% if result_data.fp_filter %}
             {% set fp = result_data.fp_filter %}
             <div class="ai-fp-filter">

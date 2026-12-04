@@ -1,4 +1,4 @@
-# App隐私合规检测系统 v19.5 - 快速开始
+# App隐私合规检测系统 v19.6 - 快速开始
 
 ## 5分钟跑起来
 
@@ -9,7 +9,7 @@
 pip install -r requirements.txt
 
 # 1.5 自检（确认这包是它声称的那一版，报告栈能用）
-python tools/verify_package.py --expect-version 19.5
+python tools/verify_package.py --expect-version 19.6
 
 # 2. 启动Web服务
 python app_web_v17.py
@@ -126,6 +126,6 @@ A: 设置环境变量 `FLASK_DEBUG=true` 后启动。生产环境请勿开启。
 
 ## 版本信息
 
-- 当前版本：v19.5
+- 当前版本：v19.6
 - 代码规模：2.3 万行 / 52模块 / 46个测试
 - 最后更新：2026-08-26
