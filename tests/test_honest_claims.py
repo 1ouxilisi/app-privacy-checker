@@ -175,3 +175,30 @@ def test_readme_en_does_not_promise_graded_score_or_compliance_dashboard():
     assert "graded score." not in en
     assert "compliance dashboard" not in en
     assert "internal index" in en
+
+def test_pricing_is_not_corrupted_by_version_bumps():
+    """版本号 19.9 -> 19.10 的批量替换曾把「按次付费 19.9 元」跟着版本号一起改掉。
+    价格是真金白银，钉一条：按次价必须还是 19.9，且全仓不许出现被改写的价格。"""
+    import io
+    import os
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    pricing = io.open(os.path.join(root, "docs", "定价策略与商业模式.md"), encoding="utf-8").read()
+    assert "19.9 元/次" in pricing
+    BAD = "19.10" + " 元"
+    assert BAD not in pricing
+    bad = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in
+                       {".git", "dist", "reports", "scan_results", "_archive", "__pycache__"}]
+        for fn in filenames:
+            if not fn.endswith((".md", ".py", ".html", ".yaml", ".json")):
+                continue
+            p = os.path.join(dirpath, fn)
+            try:
+                t = io.open(p, encoding="utf-8").read()
+            except (UnicodeDecodeError, OSError):
+                continue
+            if BAD in t or BAD.replace(" ", "") in t:
+                bad.append(os.path.relpath(p, root))
+    assert not bad, bad
