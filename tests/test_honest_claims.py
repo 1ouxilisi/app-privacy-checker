@@ -183,10 +183,13 @@ def test_pricing_is_not_corrupted_by_version_bumps():
     import os
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    pricing = io.open(os.path.join(root, "docs", "定价策略与商业模式.md"), encoding="utf-8").read()
-    assert "19.9 元/次" in pricing
-    BAD = "19.10" + " 元"
-    assert BAD not in pricing
+    # 定价文档不随源码包发布（商业材料单独走），包内没有这个文件就跳过这一半检查
+    pricing_path = os.path.join(root, "docs", "定价策略与商业模式.md")
+    if os.path.exists(pricing_path):
+        pricing = io.open(pricing_path, encoding="utf-8").read()
+        assert "19.9 元/次" in pricing
+        BAD = "19.10" + " 元"
+        assert BAD not in pricing
     bad = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in
