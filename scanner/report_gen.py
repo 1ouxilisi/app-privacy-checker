@@ -7,6 +7,7 @@ from datetime import datetime
 from scanner.version import __version__
 from scanner import priority
 from scanner import permission_view
+from scanner import ruleset
 from scanner.sanitize import sanitize_results, sanitize_string, sanitize_dict
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
@@ -188,6 +189,9 @@ class ReportGenerator:
         if _art.get("size_bytes"):
             info_rows.append(["文件大小", "%.1f MB（%d 字节）" % (
                 _art["size_bytes"] / 1048576.0, _art["size_bytes"])])
+        _rs = scan_data.get("ruleset") or {}
+        info_rows.append(["规则集指纹",
+                          ruleset.describe(_rs) if _rs.get("sha256") else "未记录"])
         _pk = scan_data.get("packer") or {}
         if _pk:
             info_rows.append(["代码完整度",

@@ -11,6 +11,7 @@ from scanner.version import __version__ as TOOL_VERSION
 from scanner.packer_detector import report_rows as _packer_rows
 from scanner import priority
 from scanner import permission_view
+from scanner import ruleset
 
 _CONF_CN = {"high": "高", "medium": "中", "low": "低", "unknown": "未评估"}
 
@@ -55,6 +56,7 @@ class ExportManager:
                 "platform": scan_data.get("platform", "android"),
             },
             "artifact": scan_data.get("artifact") or {},
+            "ruleset": scan_data.get("ruleset") or {},
             "summary": summary,
             "scan_mode": scan_data.get("scan_mode") or "standard",
             "fast_index": scan_data.get("fast_index"),
@@ -167,6 +169,9 @@ class ExportManager:
             info_rows.append(["安装包指纹", "sha256 " + _art["sha256"]])
         if _art.get("size_bytes"):
             info_rows.append(["文件大小", "%.1f MB" % (_art["size_bytes"] / 1048576.0)])
+        _rs = scan_data.get("ruleset") or {}
+        info_rows.append(["规则集指纹",
+                          ruleset.describe(_rs) if _rs.get("sha256") else "未记录"])
         if _packer(scan_data).get("detected"):
             info_rows.append(["加固特征", "；".join(_packer(scan_data).get("evidence", [])[:3])])
         info_rows.extend([
@@ -478,6 +483,9 @@ class ExportManager:
         if _art.get("size_bytes"):
             scope.append(["文件大小", "%.1f MB（%d 字节）" % (
                 _art["size_bytes"] / 1048576.0, _art["size_bytes"])])
+        _rs = scan_data.get("ruleset") or {}
+        scope.append(["规则集指纹",
+                      ruleset.describe(_rs) if _rs.get("sha256") else "未记录"])
         scope.extend([[k, v] for k, v in _packer_rows(_packer(scan_data))])
         scope.extend([
             ["DEX 文件数", str(diag.get("dex_files", fx.get("dex_files", "-")))],

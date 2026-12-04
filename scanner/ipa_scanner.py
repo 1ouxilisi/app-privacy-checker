@@ -183,6 +183,11 @@ class IPAScanner:
         from scanner.apk_scanner import file_artifact
         return file_artifact(self.ipa_path)
 
+    def _ruleset(self):
+        """规则集指纹（与 APK 同口径，见 scanner.ruleset）。"""
+        from scanner.ruleset import ruleset_info
+        return ruleset_info()
+
     def get_basic_info(self):
         """获取应用基本信息"""
         return {
@@ -283,6 +288,7 @@ class IPAScanner:
             "platform": "ios",
             "basic_info": self.get_basic_info(),
             "artifact": self._artifact(),
+            "ruleset": self._ruleset(),
             "permissions": self.get_permission_list(),
             "permission_details": self.get_permissions(),
             "url_schemes": self._get_url_schemes(),

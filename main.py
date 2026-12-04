@@ -80,6 +80,13 @@ def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False, use
                 scan_data["artifact"] = file_artifact(file_path)
             except Exception:
                 pass
+        # 同理，老缓存里也没有规则集指纹；缓存键本身带规则签名，补算出来就是本次实际用的规则集
+        if isinstance(scan_data, dict) and not (scan_data.get("ruleset") or {}).get("sha256"):
+            try:
+                from scanner.ruleset import ruleset_info
+                scan_data["ruleset"] = ruleset_info()
+            except Exception:
+                pass
         results = cached.get("results")
         summary = cached.get("summary") or {}
         if not summary.get("total"):

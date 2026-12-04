@@ -1,5 +1,5 @@
 """
-v19.1 Web集成启动器 - 产品化收敛版
+v19.2 Web集成启动器 - 产品化收敛版
 自动注册所有安全蓝图，提供角色化首页和统一扫描入口
 使用方式：python app_web_v17.py
 """
@@ -66,7 +66,7 @@ os.makedirs(os.path.join(PROJECT_ROOT, 'reports'), exist_ok=True)
 
 blueprints_registered = []
 
-# v19.1 真实扫描服务
+# v19.2 真实扫描服务
 try:
     from scanner.web_scan_service import get_web_scan_service
     scan_service = get_web_scan_service()
@@ -111,7 +111,7 @@ def role_dashboard(role_name):
 
 @app.route('/scan', methods=['GET', 'POST'])
 def unified_scan():
-    """v19.1 统一扫描入口 - 接入真实扫描引擎"""
+    """v19.2 统一扫描入口 - 接入真实扫描引擎"""
     if request.method == 'POST':
         if 'file' not in request.files:
             return jsonify({"error": "未选择文件"}), 400
@@ -135,7 +135,7 @@ def unified_scan():
 
 @app.route('/scan/<scan_id>')
 def scan_result(scan_id):
-    """扫描结果页面 - v19.1 接入真实数据"""
+    """扫描结果页面 - v19.2 接入真实数据"""
     task_status = None
     result_data = None
     if SCAN_SERVICE_ENABLED and scan_service:

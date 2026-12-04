@@ -22,6 +22,8 @@ except Exception:
 from androguard.core.apk import APK
 from androguard.core.dex import DEX
 
+from scanner.ruleset import ruleset_info
+
 
 def file_artifact(path):
     """检测对象指纹：报告要能回答「你扫的确实是这个文件吗」。
@@ -337,6 +339,7 @@ class APKScanner:
         return {
             "basic_info": self.get_basic_info(),
             "artifact": file_artifact(self.apk_path),
+            "ruleset": ruleset_info(),
             "permissions": self.get_permissions(),
             "activities": self.get_activities(),
             "services": self.get_services(),

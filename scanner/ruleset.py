@@ -1,0 +1,89 @@
+# -*- coding: utf-8 -*-
+"""规则集指纹：报告自证"用的是哪一版规则"。
+
+包指纹回答"你扫的是哪个文件"，规则集指纹回答"你拿哪套规则判的"。
+两者缺一，报告就只能自证一半——同一个包换一套规则，结论会变。
+
+口径与 tools/rule_lock.py 完全一致（同 targets、同 combined 算法）：
+先把 rules/*.yaml、rules/rules_manifest.json、scanner/rule_engine.py 逐个 sha256，
+再对 "相对路径:哈希" 排序拼接取 sha256。因此报告里印出的值可以直接和
+`python tools/rule_lock.py status` 打印的 combined 对齐；对不上，说明这份报告
+不是这把锁着的规则跑出来的，结论不适用。
+"""
+
+import hashlib
+import json
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_CACHE = {}
+
+
+def _sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 16), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _targets():
+    files = []
+    rules_dir = os.path.join(ROOT, "rules")
+    if os.path.isdir(rules_dir):
+        files.extend(sorted(os.path.join(rules_dir, n)
+                            for n in os.listdir(rules_dir) if n.endswith(".yaml")))
+    manifest = os.path.join(rules_dir, "rules_manifest.json")
+    if os.path.exists(manifest):
+        files.append(manifest)
+    files.append(os.path.join(ROOT, "scanner", "rule_engine.py"))
+    return [p for p in files if os.path.exists(p)]
+
+
+def _rule_total():
+    try:
+        with open(os.path.join(ROOT, "rules", "rules_manifest.json"), encoding="utf-8") as f:
+            return int((json.load(f).get("_total") or {}).get("count") or 0)
+    except Exception:
+        return 0
+
+
+def ruleset_info():
+    """返回 {'rules': 119, 'rule_files': 7, 'files': 9, 'sha256': ..., 'short': ...}。
+
+    读不了任何文件也不抛：报告必须能出，最多是"未记录"。
+    """
+    if "info" in _CACHE:
+        return dict(_CACHE["info"])
+    digests = {}
+    rule_files = 0
+    for p in _targets():
+        rel = os.path.relpath(p, ROOT).replace(os.sep, "/")
+        try:
+            digests[rel] = _sha256_file(p)
+        except Exception:
+            continue
+        if rel.startswith("rules/") and rel.endswith(".yaml"):
+            rule_files += 1
+    combined = ""
+    if digests:
+        payload = "\n".join(f"{k}:{v}" for k, v in sorted(digests.items()))
+        combined = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    info = {
+        "rules": _rule_total(),
+        "rule_files": rule_files,
+        "files": len(digests),
+        "sha256": combined,
+        "short": combined[:12],
+    }
+    _CACHE["info"] = info
+    return dict(info)
+
+
+def describe(info=None):
+    """一行人类可读：sha256 f680aacee5c2（119 条规则 / 7 个规则文件）。"""
+    info = info if info is not None else ruleset_info()
+    if not info.get("sha256"):
+        return "未记录"
+    return "sha256 %s（%d 条规则 / %d 个规则文件）" % (
+        info["sha256"], info.get("rules") or 0, info.get("rule_files") or 0)

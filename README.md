@@ -1,4 +1,4 @@
-# App 隐私合规检测工具 v19.1
+# App 隐私合规检测工具 v19.2
 
 一款面向企业和开发者的 **App 隐私合规自动化检测工具**，支持 Android APK 和 iOS IPA 双平台静态扫描，119 条检测规则，6 种报告格式（另支持 Markdown），静态代码与配置分析，隐私政策智能分析，重打包检测，数据仪表盘。
 
@@ -290,7 +290,7 @@ app-privacy-checker/
 ├── build.bat / *.spec        # PyInstaller 打包脚本
 ├── requirements.txt          # 运行时依赖清单
 ├── requirements-dev.txt      # 开发/测试/打包工具（继承运行时依赖）
-├── scanner/                  # 扫描引擎（55 个 Python 模块：APK/IPA 解析、规则引擎、代码审计、
+├── scanner/                  # 扫描引擎（58 个 Python 模块：APK/IPA 解析、规则引擎、代码审计、
 │                             #   漏洞扫描、AI 分析/误报过滤、报告生成、历史管理、任务队列等）
 ├── gui/                      # 图形界面（主窗口、扫描工作线程、规则编辑器、批量任务对话框）
 ├── rules/                    # 检测规则（7 个 yaml，119 条）
@@ -302,7 +302,7 @@ app-privacy-checker/
 │   ├── network_data.yaml     # 网络与数据 14条
 │   └── privacy_compliance.yaml # 隐私合规 15条
 ├── templates/ static/        # Web 页面模板与静态资源
-├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径 / 导出格式，共 777 项测试）
+├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径 / 导出格式，共 780 项测试）
 └── docs/                     # 文档
     ├── 用户手册.md            # 使用手册
     └── CHANGELOG.md          # 更新日志
