@@ -154,3 +154,17 @@ def test_report_sections_render_security_block():
     assert "三、组件与硬编码密钥" in pdf_src
     # 渲染函数本身可用
     assert HTMLReportGenerator()._security_section(data["security"]).startswith("<div")
+
+
+def test_weak_patterns_and_giant_blobs_are_filtered():
+    """邮箱/内部 URL 这种弱信号、以及整段配置被当成 token 的超长命中，都不进报告。"""
+    data = _scan_data(
+        ["Lcom/example/Foo;"],
+        ["mail me at someone@example.org",
+         "http://internal.host:8080/x",
+         "api_key=" + "A" * 400])
+    sec = ss.scan_strings_for_secrets(data)
+    types = {f["type"] for f in sec["findings"]}
+    assert "email" not in types and "internal_url" not in types
+    assert all(f["length"] <= ss.MAX_SECRET_LEN for f in sec["findings"])
+    assert "dropped_weak_patterns" in sec

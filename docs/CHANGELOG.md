@@ -24,6 +24,13 @@
 - 新增 `tests/test_security_section.py` 9 条：边界匹配不认子串、计数与证据可复核、
   CVE 恒为 need_version_check、不进风险统计、密钥打码且无原始行、无字符串表时明说"未执行"、
   库缺失时降级、三条呈现路径都带这一节；`test_report_generators` 的 PDF 节号断言同步更新。
+- 实扫三份交付样张时发现两类噪声，当场收掉：
+  1. **弱信号模式**：邮箱、内部 URL、手机号在 DEX 字符串里到处都是（F-Droid 一个开源包就能报 6 条），
+     全部不进报告——只报凭据类模式（`CREDENTIAL_TYPES` 白名单）；
+  2. **整段配置被当成 token**：知乎包里报了 5 条"Access Token"，实际是几 KB 的映射表被模式命中，
+     加长度边界（12–256 字符）与"含换行即丢弃"两道过滤后归零，并且同类值按打码结果去重。
+- 交付样张三份全部重出（F-Droid 28 项 / 安居客 55 项 / 知乎 63 项，7 种格式），
+  与 v19.8 报告结构一致；样张里「组件与硬编码密钥」一节：6 / 15 / 14 个组件、13 / 29 / 27 条待确认 CVE、密钥 0 条。
 - 实扫 fossifysms.apk（6.8 MB）验证：识别 6 个组件（Material 39 / AppCompat 19 / Jackson 9 / RxJava 5 /
   EventBus 3 / OkHttp 2 条类命中），关联 11 条 CVE 全部「需版本确认」，密钥 0 条；Word/PDF/HTML/JSON 四份产物均含此节。
 

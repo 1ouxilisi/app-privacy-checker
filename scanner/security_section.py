@@ -25,6 +25,20 @@ DEFAULT_DB_PATH = os.path.join(_ROOT, "data", "vulnerability_database.json")
 MAX_FINDINGS = 40          # 报告里最多列这么多条，超出的只计数
 MAX_STRINGS_FOR_SECRETS = 400000
 
+# 只报凭据类模式：邮箱、手机号、内部 URL 这类低信号项在 DEX 字符串里到处都是，
+# 混进报告只会让人核对半天最后发现是 UI 文案。宁少报，不制造噪声。
+CREDENTIAL_TYPES = {
+    "password", "secret_key", "api_key", "access_token", "refresh_token",
+    "aws_key", "aws_secret", "gcp_key", "azure_key",
+    "github_token", "gitlab_token", "slack_token", "stripe_key",
+    "jwt_token", "private_key", "ssh_key",
+    "database_url", "connection_string", "smtp_password", "webhook_url",
+    "encryption_key", "oauth_secret", "id_card",
+}
+
+MIN_SECRET_LEN = 12       # 低于这个长度基本是误配（"password=" 后面没值）
+MAX_SECRET_LEN = 256      # 高于这个长度是整段配置/映射表被当成 token
+
 # 同一个库换了包名的少数情况：库里按老 group 记，实际包可能是新 group。
 # 只收录"换了包名但确实是同一个库"的情况，并且证据里写明命中的是哪个包路径。
 PREFIX_ALIASES = {
@@ -148,8 +162,9 @@ def scan_strings_for_secrets(scan_data: dict) -> dict:
         "scanned_strings": len(strings),
         "count": 0,
         "findings": [],
-        "note": "只报模式命中并已打码；是否真实有效的凭据需人工确认，"
-                "报告不展示原始字符串。",
+        "dropped_weak_patterns": 0,
+        "note": "只报凭据类模式并已打码；邮箱/手机号/内部 URL 这类弱信号不计入，"
+                "以免制造噪声。是否真实有效凭据仍需人工确认，报告不展示原始字符串。",
     }
     if not strings:
         result["note"] = "本次扫描没有可读的字符串表（大包快速索引模式或解析失败），该维度未执行。"
@@ -162,7 +177,26 @@ def scan_strings_for_secrets(scan_data: dict) -> dict:
         logger.warning("硬编码密钥扫描失败: %s", e)
         result["note"] = "密钥扫描模块异常，本维度未执行（不影响其他结果）。"
         return result
-    for h in hits[:MAX_FINDINGS]:
+    kept = []
+    for h in hits:
+        if str(h.get("type")) not in CREDENTIAL_TYPES:
+            continue
+        val = str(h.get("matched_value") or "")
+        n = int(h.get("value_length") or 0)
+        # 凭据长度有边界：太短是误配、太长是整段配置/映射表被当成 token
+        if n < MIN_SECRET_LEN or n > MAX_SECRET_LEN:
+            continue
+        if "\n" in val or "\r" in val:
+            continue
+        kept.append(h)
+    seen = set()
+    for h in kept:
+        key = (h.get("type"), h.get("matched_value"))
+        if key in seen:
+            continue
+        seen.add(key)
+        if len(result["findings"]) >= MAX_FINDINGS:
+            continue
         result["findings"].append({
             "type": h.get("type", ""),
             "name": h.get("name", ""),
@@ -170,8 +204,8 @@ def scan_strings_for_secrets(scan_data: dict) -> dict:
             "masked_value": h.get("matched_value", ""),
             "length": h.get("value_length", 0),
         })
-    result["count"] = len(hits)
-    result["truncated"] = max(0, len(hits) - MAX_FINDINGS)
+    result["count"] = len(seen)
+    result["dropped_weak_patterns"] = len(hits) - len(kept)
     return result
 
 
