@@ -400,6 +400,17 @@ class ReportGenerator:
                     self.add_paragraph(
                         "本包没有命中漏洞库覆盖的组件（%s 个组件的类路径均未出现）。"
                         "这不等于没有第三方组件，只说明这份库不认识它们。" % (_db.get("components", 0) or 0))
+            _sdk = _sec.get("sdk_fingerprints") or {}
+            if _sdk.get("count"):
+                _sdk_labels = "、".join(str((i or {}).get("label") or "")
+                                       for i in (_sdk.get("items") or [])[:12])
+                if _sdk.get("count", 0) > 12:
+                    _sdk_labels += " 等 %d 个" % _sdk.get("count", 0)
+                self.add_paragraph(
+                    "规则侧另识别到 %d 个 SDK 指纹：%s。这类指纹只证明包内有该 SDK 的类，"
+                    "不在本地漏洞库（%d 组件）覆盖范围内，没有 CVE 关联，"
+                    "也不能据此断言调用了其敏感接口。"
+                    % (_sdk.get("count", 0), _sdk_labels, _db.get("components", 0) or 0))
             if _vul.get("count"):
                 self.add_paragraph(
                     "库内 %d 条 CVE 与上述组件相关，全部标记为「需人工确认」（未取到版本号）："

@@ -209,7 +209,43 @@ def scan_strings_for_secrets(scan_data: dict) -> dict:
     return result
 
 
-def run_security_section(scan_data: dict, db_path: str = "") -> dict:
+def sdk_fingerprints(results) -> dict:
+    """规则库识别到的 SDK 指纹（type=sdk）。
+
+    这类命中和"漏洞库组件"是两套口径：前者只证明**包里有这个 SDK 的类**，
+    没有 CVE 关联（不在本地 42 个组件库里），也不能证明调用了它的敏感接口；
+    后者才能挂 CVE。两个清单必须分开列，否则读者会把"组件 6 个"读成"包里只有 6 个库"。
+    """
+    items = []
+    seen = set()
+    for r in results or []:
+        if str(r.get("type") or "").lower() != "sdk":
+            continue
+        name = str(r.get("name") or "").strip()
+        label = name.replace("集成", "").replace("SDK", "").strip() or name
+        key = label or r.get("id")
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        matched = (r.get("matched_items") or [""])[0]
+        items.append({
+            "rule_id": r.get("id") or "",
+            "label": label,
+            "risk": r.get("risk_level") or "",
+            "evidence": r.get("evidence") or "",
+            "evidence_note": str(matched)[:80],
+        })
+    return {
+        "count": len(items),
+        "items": items,
+        "scope": "rule-fingerprint",
+        "carried_into_risk": bool(items),  # 它们本身是规则命中，已经进过风险统计
+        "note": "SDK 指纹只能证明包里有该 SDK 的类：这些不在本地漏洞库覆盖范围内，没有 CVE 关联，"
+                "也不能据此断言调用了其敏感接口；要断言调用，看逐条结果里的证据级别与调用点。",
+    }
+
+
+def run_security_section(scan_data: dict, db_path: str = "", results=None) -> dict:
     """入口：组件 / CVE / 密钥三段，带口径与已知取不到的东西。"""
     db = _load_db(db_path)
     # iOS 包没有 DEX 类描述符（ipa_scanner 明确给 all_classes=[]），
@@ -223,6 +259,12 @@ def run_security_section(scan_data: dict, db_path: str = "") -> dict:
     inventory = build_component_inventory(scan_data, db)
     vulns = match_vulnerabilities(inventory, db)
     secrets = scan_strings_for_secrets(scan_data)
+    sdks = sdk_fingerprints(results)
+    sdks["note"] = (
+        "SDK 指纹只能证明包里有该 SDK 的类：这 %d 个不在本地漏洞库（%d 组件）覆盖范围内，"
+        "没有 CVE 关联，也不能据此断言调用了其敏感接口；要断言调用，看逐条结果里的证据级别与调用点。"
+        % (sdks["count"], inventory["db_components"])
+    )
     return {
         "components": inventory["components"],
         "components_count": inventory["components_count"],
@@ -235,10 +277,13 @@ def run_security_section(scan_data: dict, db_path: str = "") -> dict:
         },
         "classes_scanned": inventory["classes_scanned"],
         "vulnerabilities": vulns,
+        "sdk_fingerprints": sdks,
         "hardcoded_secrets": secrets,
         "carried_into_risk": False,
         "notes": [
             "组件存在性来自类描述符里的包路径（边界匹配），能在 APK 里逐条复核。",
+            "SDK 指纹（规则库识别）与组件（漏洞库覆盖）是两套口径：前者 %d 个，没有 CVE 关联。"
+            % sdks["count"],
             "CVE 只是「该组件在本地库里有这些已知漏洞」；未取到版本号，"
             "全部列为「需人工确认」，不计入高/中/低风险统计，也不进整改优先级。",
             "本地漏洞库是快照（%d 组件 / %d 条 CVE），不是实时 NVD。"

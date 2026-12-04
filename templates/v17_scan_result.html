@@ -407,7 +407,14 @@
                 <span>识别组件：{{ sec.components_count or 0 }} 个</span>
                 <span>待版本确认的 CVE：{{ (sec.vulnerabilities or {}).count or 0 }} 条</span>
                 <span>密钥模式命中：{{ (sec.hardcoded_secrets or {}).count or 0 }} 条（已打码）</span>
+                <span>规则侧 SDK 指纹：{{ (sec.sdk_fingerprints or {}).count or 0 }} 个（无 CVE 关联）</span>
             </div>
+            {% if (sec.sdk_fingerprints or {}).count %}
+            <p class="muted" style="margin-top:8px">
+                SDK 指纹：{% for s in (sec.sdk_fingerprints or {}).items[:8] %}{{ s.label }}{% if not loop.last %}、{% endif %}{% endfor %}{% if (sec.sdk_fingerprints or {}).count > 8 %} 等{% endif %}。
+                这类指纹只证明包内有该 SDK 的类，不在本地漏洞库（{{ (sec.db or {}).components or 0 }} 组件）覆盖范围内，不能据此断言调用了其敏感接口。
+            </p>
+            {% endif %}
             {% if sec.components %}
             <ul style="margin:8px 0 0;padding-left:18px;font-size:13px">
                 {% for c in sec.components[:8] %}

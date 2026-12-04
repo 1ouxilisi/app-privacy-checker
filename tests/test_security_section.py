@@ -256,3 +256,82 @@ def test_renderers_honor_not_applicable_flag(tmp_path):
     tpl = io.open(os.path.join(ROOT, "templates", "v17_scan_result.html"), encoding="utf-8").read()
     for src in (word_src, html_src, pdf_src, tpl):
         assert "components_applicable" in src
+
+# ---------------------------------------------------------------------------
+# v19.11：规则侧 SDK 指纹 vs 漏洞库组件，两套口径必须分开列
+# ---------------------------------------------------------------------------
+
+def _sdk_result(rid="SDK-001", name="集成友盟统计 SDK", risk="medium"):
+    return {"id": rid, "name": name, "type": "sdk", "risk_level": risk,
+            "evidence": "strong",
+            "matched_items": ["友盟统计: 发现 1002 个相关类。收集设备标识符、使用行为数据"]}
+
+
+def test_sdk_fingerprints_are_separate_from_vuln_components():
+    """"组件 6 个"不等于"包里只有 6 个库"：SDK 指纹要单独成一块。"""
+    data = _scan_data(["Lcom/squareup/okhttp3/Call;"])
+    sec = ss.run_security_section(data, db_path="", results=[
+        _sdk_result(), _sdk_result("SDK-003", "集成百度地图 SDK"), _sdk_result("SDK-006", "集成微信 SDK"),
+    ])
+    assert sec["components_count"] >= 1                    # 漏洞库侧
+    sdk = sec["sdk_fingerprints"]
+    assert sdk["count"] == 3
+    assert {i["label"] for i in sdk["items"]} == {"友盟统计", "百度地图", "微信"}
+    assert sdk["scope"] == "rule-fingerprint"
+    assert "CVE" in sdk["note"]
+    # 组件块与 SDK 块互不污染
+    assert all("友盟" not in (c.get("name") or "") for c in sec["components"])
+
+
+def test_sdk_fingerprints_dedup_and_ignore_non_sdk():
+    data = _scan_data([])
+    sec = ss.run_security_section(data, db_path="", results=[
+        _sdk_result(), _sdk_result(),                            # 同一条规则重复出现在多条结果里
+        {"id": "API-001", "name": "调用定位接口", "type": "api"},
+        {"id": "PERM-002", "name": "声明定位权限", "type": "permission"},
+    ])
+    assert sec["sdk_fingerprints"]["count"] == 1
+
+
+def test_no_results_means_no_sdk_claim():
+    """没传 results 时不能说"零 SDK 指纹"，那会变成没扫却断言没有。"""
+    sec = ss.run_security_section(_scan_data([]), db_path="")
+    assert sec["sdk_fingerprints"]["count"] == 0
+    assert sec["sdk_fingerprints"]["items"] == []
+
+
+def test_sdk_fingerprints_still_reported_on_ios():
+    """组件段对 iOS 不适用，但 SDK 指纹来自规则识别，iOS 一样成立。"""
+    data = _ios_scan_data()
+    data["security"] = ss.run_security_section(
+        data, db_path="", results=[_sdk_result("SDK-101", "集成支付宝 SDK")])
+    sec = data["security"]
+    assert sec["components_applicable"] is False
+    assert sec["sdk_fingerprints"]["count"] == 1
+
+
+def test_all_renderers_show_sdk_fingerprint_block(tmp_path):
+    data = _scan_data(["Lcom/squareup/okhttp3/Call;"])
+    data["platform"] = "android"
+    data["security"] = ss.run_security_section(data, db_path="", results=[_sdk_result()])
+    summary = {"high": 0, "medium": 0, "low": 0, "info": 0, "total": 0}
+
+    from scanner.export_manager import ExportManager
+    out_md = str(tmp_path / "sdk.md")
+    ExportManager.to_markdown(data, [], summary, out_md)
+    md = io.open(out_md, encoding="utf-8").read()
+    assert "SDK 指纹" in md and "友盟统计" in md and "没有 CVE 关联" in md
+
+    for name in ("report_gen.py", "html_report.py", "export_manager.py"):
+        src = io.open(os.path.join(ROOT, "scanner", name), encoding="utf-8").read()
+        assert "sdk_fingerprints" in src, name
+    tpl = io.open(os.path.join(ROOT, "templates", "v17_scan_result.html"), encoding="utf-8").read()
+    assert "sdk_fingerprints" in tpl
+
+
+def test_cli_and_web_pass_results_into_security_section():
+    """两个入口都必须把规则结果传进去，否则报告里这块永远是 0。"""
+    main_src = io.open(os.path.join(ROOT, "main.py"), encoding="utf-8").read()
+    web_src = io.open(os.path.join(ROOT, "scanner", "web_scan_service.py"), encoding="utf-8").read()
+    assert "run_security_section(scan_data, results=results)" in main_src
+    assert "run_security_section(scan_data, results=results)" in web_src

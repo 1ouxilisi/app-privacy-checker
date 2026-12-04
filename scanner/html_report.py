@@ -667,6 +667,17 @@ renderSuggestions();
                 parts.append('<p class="sec-note">本包没有命中漏洞库覆盖的组件（%s 个组件的类路径均未出现）。'
                              '这不等于没有第三方组件，只说明这份库不认识它们。</p>'
                              % esc(str(db.get("components", 0) or 0)))
+        sdk = sec.get("sdk_fingerprints") or {}
+        if sdk.get("count"):
+            labels = "、".join(str((i or {}).get("label") or "") for i in (sdk.get("items") or [])[:12])
+            more = " 等" if sdk.get("count", 0) > 12 else ""
+            parts.append(
+                '<p class="sec-note">规则侧另识别到 <b>%d</b> 个 SDK 指纹：%s%s。'
+                '这与上面的组件是两套口径——这些 SDK 不在本地漏洞库（%s 个组件）覆盖范围内，'
+                '没有 CVE 关联，只证明包内有该 SDK 的类，不能据此断言调用了其敏感接口。</p>'
+                % (sdk.get("count", 0), esc(labels), more, esc(str(db.get("components", 0) or 0))))
+        elif not comps:
+            parts.append("<p class='sec-note'>规则侧也没有识别到 SDK 指纹。</p>")
         if vul.get("count"):
             parts.append(
                 "<p class='sec-note'>库内 <b>%d</b> 条 CVE 与上述组件相关，全部标记为「需人工确认」"

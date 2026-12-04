@@ -322,6 +322,17 @@ class ExportManager:
                       else "未匹配到漏洞库中的组件"), "", "", 0, 0]],
                 [26, 34, 10, 12, 10],
             )
+            _sdk = sec.get("sdk_fingerprints") or {}
+            r = _block(
+                r, "二、规则侧 SDK 指纹（只证明包内有该类，无 CVE 关联，不在本地漏洞库覆盖范围）",
+                ["SDK", "规则编号", "风险等级", "证据级别", "命中说明"],
+                [[(i or {}).get("label", ""), (i or {}).get("rule_id", ""),
+                  (i or {}).get("risk", ""), (i or {}).get("evidence", ""),
+                  (i or {}).get("evidence_note", "")]
+                 for i in (_sdk.get("items") or [])]
+                or [["未识别到 SDK 指纹", "", "", "", ""]],
+                [26, 14, 12, 12, 56],
+            )
             cve_rows = [
                 [f.get("cve_id", ""), f.get("component", ""), f.get("severity", ""),
                  f.get("affected_versions", ""), f.get("fixed_version", ""),
@@ -329,13 +340,13 @@ class ExportManager:
                 for f in (_vu.get("findings") or [])
             ]
             r = _block(
-                r, "二、库内 CVE（组件在包内已确认；未取到版本号，不能断言受其影响）",
+                r, "三、库内 CVE（组件在包内已确认；未取到版本号，不能断言受其影响）",
                 ["CVE", "组件", "严重度", "影响版本", "修复版本", "判定"],
                 cve_rows or [["无（未匹配到组件，或组件在库内无 CVE）", "", "", "", "", ""]],
                 [18, 26, 10, 22, 14, 28],
             )
             _block(
-                r, "三、硬编码密钥模式（值已打码，是否有效需人工确认）",
+                r, "四、硬编码密钥模式（值已打码，是否有效需人工确认）",
                 ["类型", "名称", "严重度", "打码值", "长度"],
                 [[f.get("type", ""), f.get("name", ""), f.get("severity", ""),
                   f.get("masked_value", ""), f.get("length", 0)]
@@ -446,6 +457,18 @@ class ExportManager:
                     lines.append("未匹配到漏洞库中的组件（不等于包内没有第三方库，"
                                  "只说明没有库内这批包前缀）。")
             lines.append("")
+            _sdk = sec.get("sdk_fingerprints") or {}
+            if _sdk.get("count"):
+                _sdk_labels = "、".join(str((i or {}).get("label") or "")
+                                       for i in (_sdk.get("items") or [])[:12])
+                if _sdk.get("count", 0) > 12:
+                    _sdk_labels += " 等 %d 个" % _sdk.get("count", 0)
+                lines.append("**规则侧 SDK 指纹 %d 个**：%s。这类指纹只证明包内有该 SDK 的类，"
+                             "不在本地漏洞库（%d 组件）覆盖范围内，没有 CVE 关联，"
+                             "也不能据此断言调用了其敏感接口。"
+                             % (_sdk.get("count", 0), _sdk_labels,
+                                _db.get("components", 0) or 0))
+                lines.append("")
             cves = _vu.get("findings") or []
             if cves:
                 lines.append("**库内 CVE（组件在包内已确认；未取到版本号，不能断言受其影响）**")
@@ -731,6 +754,19 @@ class ExportManager:
                     story.append(Paragraph(
                         "本包没有命中漏洞库覆盖的组件（%d 个组件的类路径均未出现），"
                         "不等于没有第三方组件——只是这份库不认识它们。" % (_db.get("components", 0) or 0), small))
+            _sdk_pdf = _sec.get("sdk_fingerprints") or {}
+            if _sdk_pdf.get("count"):
+                _sdk_pdf_labels = "、".join(str((i or {}).get("label") or "")
+                                           for i in (_sdk_pdf.get("items") or [])[:12])
+                if _sdk_pdf.get("count", 0) > 12:
+                    _sdk_pdf_labels += " 等 %d 个" % _sdk_pdf.get("count", 0)
+                story.append(Paragraph(
+                    "规则侧另识别到 %d 个 SDK 指纹：%s。这类指纹只证明包内有该 SDK 的类，"
+                    "不在本地漏洞库（%d 组件）覆盖范围内，没有 CVE 关联，"
+                    "也不能据此断言调用了其敏感接口。"
+                    % (_sdk_pdf.get("count", 0),
+                       _sdk_pdf_labels.replace("&", "&amp;").replace("<", "&lt;"),
+                       _db.get("components", 0) or 0), small))
             if _sec_vul.get("count"):
                 story.append(Paragraph(
                     "库内 %d 条 CVE 与上述组件相关（严重度分布：%s），全部标记为「需人工确认」："

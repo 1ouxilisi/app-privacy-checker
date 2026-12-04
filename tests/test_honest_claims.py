@@ -177,14 +177,14 @@ def test_readme_en_does_not_promise_graded_score_or_compliance_dashboard():
     assert "internal index" in en
 
 def test_pricing_is_not_corrupted_by_version_bumps():
-    """版本号 19.9 -> 19.10 的批量替换曾把「按次付费 19.9 元」跟着版本号一起改掉。
+    """版本号 19.9 -> 19.11 的批量替换曾把「按次付费 19.9 元」跟着版本号一起改掉。
     价格是真金白银，钉一条：按次价必须还是 19.9，且全仓不许出现被改写的价格。"""
     import io
     import os
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     # 定价文档不随源码包发布（商业材料单独走），包内没有这个文件就跳过这一半检查
-    BAD = "19.10" + " 元"
+    BAD = "19.11" + " 元"
     pricing_path = os.path.join(root, "docs", "定价策略与商业模式.md")
     if os.path.exists(pricing_path):
         pricing = io.open(pricing_path, encoding="utf-8").read()

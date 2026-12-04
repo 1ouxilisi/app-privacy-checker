@@ -1,5 +1,5 @@
 """
-v19.10 Web扫描服务 - 真实APK/IPA扫描引擎集成
+v19.11 Web扫描服务 - 真实APK/IPA扫描引擎集成
 功能：异步扫描任务管理、状态查询、结果持久化、扫描进度
 """
 import os
@@ -119,7 +119,7 @@ class WebScanService:
             task.message = "正在生成安全检测..."
 
             # 4. 安全检测（v15模块，可选）
-            security_results = self._run_security_scan(task.file_path, scan_data)
+            security_results = self._run_security_scan(task.file_path, scan_data, results)
 
             task.progress = 90
             task.message = "正在整理结果..."
@@ -186,11 +186,11 @@ class WebScanService:
             task.completed_at = datetime.now().isoformat()
             logger.error(f"扫描失败: {task.scan_id}, 错误: {e}", exc_info=True)
 
-    def _run_security_scan(self, file_path: str, scan_data: Dict) -> Dict:
-        """组件与硬编码密钥（v19.10：走 security_section，证据可复核、不进风险统计）"""
+    def _run_security_scan(self, file_path: str, scan_data: Dict, results=None) -> Dict:
+        """组件与硬编码密钥（v19.11：走 security_section，证据可复核、不进风险统计）"""
         try:
             from scanner.security_section import run_security_section
-            return run_security_section(scan_data)
+            return run_security_section(scan_data, results=results)
         except Exception as e:
             logger.warning(f"组件与密钥维度失败（不影响规则检测）: {e}")
             return {

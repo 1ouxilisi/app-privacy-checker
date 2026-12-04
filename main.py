@@ -145,12 +145,13 @@ def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False, use
     # 组件与硬编码密钥：证据链与规则命中不同，单独成块，不进 summary 的风险统计
     try:
         from scanner.security_section import run_security_section
-        scan_data["security"] = run_security_section(scan_data)
+        scan_data["security"] = run_security_section(scan_data, results=results)
         if not quiet:
             _sec = scan_data["security"]
             _vul = _sec.get("vulnerabilities") or {}
             print(f"  组件: {_sec.get('components_count', 0)} 个"
                   f"（库内 CVE 待版本确认 {_vul.get('count', 0)} 条）"
+                  f"　规则侧 SDK 指纹 {( _sec.get('sdk_fingerprints') or {}).get('count', 0)} 个（无 CVE 关联）"
                   f"　密钥模式命中: {( _sec.get('hardcoded_secrets') or {}).get('count', 0)} 条")
     except Exception as e:
         scan_data["security"] = {

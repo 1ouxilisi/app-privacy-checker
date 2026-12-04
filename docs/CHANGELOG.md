@@ -1,5 +1,30 @@
 # 更新日志
 
+## v19.11 (2026-12-04) — 「组件 6 个」不等于「包里只有 6 个库」
+
+v19.8 起报告里有「组件与硬编码密钥」一节，组件来自本地漏洞库的 42 个包前缀做边界匹配。
+问题出在读者视角：这一节只列了漏洞库**认识**的库，客户拿到报告看到"组件 6 个"，很容易读成
+"这个包里只有 6 个第三方库"——而规则库其实另外识别到了十几个 SDK（推送通道、统计、支付、地图…），
+只是没出现在这一节里。同一份报告里两块证据各说一半，是可复核性上的漏洞，不是表述问题。
+
+这一版把两套口径拆开写：
+
+- `scanner/security_section.py` 新增 `sdk_fingerprints(results)`：从规则结果里挑 `type=sdk` 的命中，
+  去重后输出 `label / rule_id / risk / evidence / evidence_note`，并明确 `scope=rule-fingerprint`。
+- `run_security_section` 新增 `results` 参数与返回块 `sdk_fingerprints`（含 `count` 与口径说明）；
+  说明原文写死结论边界：这类指纹只证明包内有该 SDK 的类，**不在本地漏洞库覆盖范围内，没有 CVE 关联，
+  也不能据此断言调用了其敏感接口**。
+- 七处呈现全部加这一段：Word（第七节）、PDF（第三节）、HTML 报告、Web 结果页、JSON `security` 块、
+  Excel 第 4 页（新增「二、规则侧 SDK 指纹」整块，CVE 顺延三、密钥四）、Markdown（第三节内新增一段）。
+- CLI 控制台同步打印：`组件 N 个（库内 CVE 待版本确认 M 条）　规则侧 SDK 指纹 K 个（无 CVE 关联）`。
+- 两个入口都把规则结果传进去（`main.py`、`web_scan_service._run_security_scan`）——不传就会永远显示 0，
+  所以 `tests/test_security_section.py` 里专门有一条断言两个入口的调用形式。
+- 新增 6 条测试（该文件共 21 条）：SDK 与组件互不污染、重复规则去重、非 sdk 类型忽略、
+  不传 results 时不断言"零 SDK"、iOS 上组件不适用但 SDK 指纹照常、渲染源都含该块。
+- 实测（安居客 APK）：漏洞库组件 15 个 / 库内 CVE 29 条，规则侧 SDK 指纹 14 个
+  （百度地图、腾讯 Bugly、微信、支付宝、个推、五家推送通道、声网 Agora、腾讯云 TRTC、科大讯飞、Meta）。
+  两个数并列写进报告，读者可以自己核对哪一块是哪一块。
+
 ## v19.10 (2026-12-04) — iOS 包不再把「不适用」写成「没命中组件」
 
 v19.8/v19.9 的「组件与硬编码密钥」是按 Android 的类描述符设计的。但 `ipa_scanner` 对 IPA 明确返回
