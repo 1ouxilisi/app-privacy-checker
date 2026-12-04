@@ -2,7 +2,7 @@
 
 A local-first static analysis tool that scans Android APK and iOS IPA packages for privacy-compliance issues: permissions, third-party SDK fingerprints, sensitive behaviors, exported components, network/data exposure, and privacy-policy compliance. It ships a Flask web UI, a PySide6 desktop GUI, and a command-line interface with CI/CD exit codes.
 
-> Verified locally: 798 test cases pass (pytest 9.2, Python 3.13). Snapshot numbers come from `docs/numbers.json`; run `tools/check_numbers.py` before quoting any figure externally.
+> Verified locally: 801 test cases pass (pytest 9.2, Python 3.13). Snapshot numbers come from `docs/numbers.json`; run `tools/check_numbers.py` before quoting any figure externally.
 
 ## Features
 
@@ -48,12 +48,12 @@ Risk levels: high 17 / medium 71 / low 31.
 Word, HTML, PDF, JSON, CSV, Excel (three sheets: summary / detail / remediation list), plus Markdown via `--format markdown`.
 
 ### Analysis and review
-- Privacy-policy analysis: URL extraction, content fetch, required-clause check, high-risk wording detection, graded score.
+- Privacy-policy analysis: URL extraction, content fetch, required-clause check, high-risk wording detection (the internal index is used for ranking only, not a compliance rating).
 - Repackaging detection: tool residual signatures, signature consistency, Manifest tampering, DEX integrity, risk score.
 - Packer/hardening detection: vendor identification, obfuscation assessment, hard-coded secret check.
 
 ### Enterprise / CI/CD
-- Batch and recursive scanning with a task queue; SQLite history, version comparison, trend analysis; compliance dashboard and high-risk top list; GUI rule editor; quiet mode with non-zero exit on high-risk findings.
+- Batch and recursive scanning with a task queue; SQLite history, version comparison, trend analysis; risk dashboard (internal weighted index, not a compliance rating) and high-risk top list; GUI rule editor; quiet mode with non-zero exit on high-risk findings.
 
 ## Quick start
 
@@ -141,8 +141,8 @@ Across four commercial packages (Anjuke, Zhihu, JD, Alipay), **234/234** finding
 From `docs/numbers.json` (frozen rule snapshot):
 
 - 119 rules — high 17 / medium 71 / low 31
-- 58 scanner modules, 147 Python files, 36,623 lines
-- 798 tests passing; 20 benchmark samples; 100% recall; 560 findings
+- 58 scanner modules, 147 Python files, 36,643 lines
+- 801 tests passing; 20 benchmark samples; 100% recall; 560 findings
 
 ## Rule freeze and number consistency
 

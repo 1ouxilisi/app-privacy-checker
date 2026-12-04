@@ -1,5 +1,25 @@
 # 更新日志
 
+## v19.7 (2026-12-04) — 剩下的对外文档补齐，并把这三处钉进测试
+
+v19.5/v19.6 清的是界面、接口和中文主文档，接口文档与英文 README 没跟上，等于「代码已经诚实、说明书还没」。
+这一版把最后三处残留改掉，并加测试防止回潮：
+
+- **`docs/openapi.yaml`**：结果接口的描述里原来写着「包括……OWASP映射、**合规评分**等」，
+  而该接口返回的 `ai_analysis` 早在 v19.5 就没有 `score`/`level` 了。改为「命中结构与整改排序
+  （不含合规评分与合规等级）」；schema 里那个 `compliance_score` 字段改名为 `analysis`，
+  描述写明它是高危占比、三档数量、优先级与整改建议，配了 LLM 时另含未核验的大模型补充。
+- **`QUICKSTART.md`**：核心功能里的「**AI智能分析**：合规评分(0-100) + 风险优先级(P0-P3) + 整改计划 + 误报过滤」
+  改为「**命中结构分析**：高危占比 + 三档数量 + 整改优先级(P0/P1/P2) + 整改计划 + 误报过滤」，
+  并注明是本地规则推算、配了 Key 才追加未核验的大模型补充、不产出合规评分。
+- **`README.en.md`**：`graded score.`（隐私政策分析）改为说明该指数只用于排序、不是合规评级；
+  `compliance dashboard` 改为 `risk dashboard (internal weighted index, not a compliance rating)`。
+- **`tests/test_honest_claims.py` 加 3 条**（共 19 条）：openapi 里不许再出现 `compliance_score`
+  与「OWASP映射、合规评分」，QUICKSTART 不许再出现「合规评分(0-100)」且必须写「命中结构分析」，
+  英文 README 不许再出现 `graded score.` 与 `compliance dashboard`、必须写 `internal index`。
+- 24 个文件版本号 19.6→19.7；`scan_results/`、`reports/test_e2e_v171_*` 这类本机历史产物仍是
+  gitignore + 不进包（zip 内 `reports/`、`scan_results/` 命中数为 0）。
+
 ## v19.6 (2026-12-04) — 大模型增强的降级行为有测试盯住，徽标不再只亮灯
 
 「可选大模型增强」这条路径平时不会开，正因为不常开，坏了也没人发现。这一版把它钉住：

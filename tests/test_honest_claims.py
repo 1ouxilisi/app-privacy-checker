@@ -155,3 +155,23 @@ def test_role_card_does_not_claim_baoxiang_or_regulatory_report():
     src = _read("app_web_v17.py")
     assert "等保2.0映射" not in src
     assert "监管报告生成" not in src
+
+
+def test_openapi_does_not_declare_compliance_score():
+    spec = _read("docs/openapi.yaml")
+    assert "compliance_score" not in spec
+    assert "OWASP映射、合规评分" not in spec
+    assert "命中结构" in spec
+
+
+def test_quickstart_does_not_promise_compliance_score():
+    qs = _read("QUICKSTART.md")
+    assert "合规评分(0-100)" not in qs
+    assert "命中结构分析" in qs
+
+
+def test_readme_en_does_not_promise_graded_score_or_compliance_dashboard():
+    en = _read("README.en.md")
+    assert "graded score." not in en
+    assert "compliance dashboard" not in en
+    assert "internal index" in en
