@@ -74,6 +74,10 @@ class ExportManager:
             },
             "results": [],
         }
+        # 组件与硬编码密钥：独立块，不进 summary 的风险统计
+        _sec_json = scan_data.get("security")
+        if _sec_json:
+            export_data["security"] = _sec_json
         prio_by_id = {p["id"]: p for p in
                       priority.assign(results, packer_limited=(_packer_limited(scan_data) is False))
                       if p.get("id")}
@@ -536,12 +540,105 @@ class ExportManager:
             "parse_errors 为 0 表示解析过程没有静默丢类。", small))
         story.append(PageBreak())
 
+        # 组件与硬编码密钥：证据来自类描述符与字符串表，与规则命中分开陈述
+        _sec = scan_data.get("security") or {}
+        _sec_comps = _sec.get("components") or []
+        _sec_vul = _sec.get("vulnerabilities") or {}
+        _sec_sec = _sec.get("hardcoded_secrets") or {}
+        story.append(Paragraph("三、组件与硬编码密钥（可复核）", h2))
+        if _sec.get("error"):
+            story.append(Paragraph("本节未执行：%s。规则检测结果不受影响。"
+                                   % str(_sec["error"]).replace("&", "&amp;").replace("<", "&lt;"), small))
+        else:
+            _db = _sec.get("db") or {}
+            story.append(Paragraph(
+                "组件存在性依据：APK 类描述符里出现该包路径（边界匹配，非子串）。本地漏洞库快照"
+                "%s 组件 / %s 条 CVE（%s）。本节结论<b>不并入</b>高/中/低风险统计与 P0/P1/P2 排序——"
+                "组件在包内是事实，“这个 CVE 是否影响本包”要版本号才能答，本工具不从字符串猜版本。"
+                % (_db.get("components", 0), _db.get("cves", 0), _db.get("version", "-")), small))
+            if _sec_comps:
+                srows = [[Paragraph("<b>%s</b>" % h, body) for h in ("组件", "包路径", "类命中", "库内 CVE")]]
+                for c in _sec_comps[:12]:
+                    srows.append([
+                        Paragraph(str(c.get("name", "")).replace("&", "&amp;"), small),
+                        Paragraph(str(c.get("package_prefix", "")).replace("&", "&amp;"), small),
+                        Paragraph(str(c.get("class_hits", 0)), small),
+                        Paragraph(str(c.get("cve_count", 0)), small),
+                    ])
+                st2 = Table(srows, colWidths=[52 * mm, 78 * mm, 22 * mm, 22 * mm], repeatRows=1)
+                st2.setStyle(TableStyle([
+                    ("FONTNAME", (0, 0), (-1, -1), font),
+                    ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4472C4")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D9D9D9")),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ]))
+                story.append(st2)
+                _ev_bits = []
+                for c in _sec_comps[:3]:
+                    _sample = (c.get("evidence") or ["-"])[0]
+                    _ev_bits.append("%s → %s" % (c.get("name", ""), _sample))
+                story.append(Paragraph(
+                    "逐条证据（前 3 个组件的类描述符样本）：%s"
+                    % "；".join(_ev_bits).replace("&", "&amp;").replace("<", "&lt;"), small))
+            else:
+                story.append(Paragraph(
+                    "本包没有命中漏洞库覆盖的组件（%d 个组件的类路径均未出现），"
+                    "不等于没有第三方组件——只是这份库不认识它们。" % (_db.get("components", 0) or 0), small))
+            if _sec_vul.get("count"):
+                story.append(Paragraph(
+                    "库内 %d 条 CVE 与上述组件相关（严重度分布：%s），全部标记为「需人工确认」："
+                    "拿到组件版本号后才能判断是否受影响。确认受影响时，按库里的 fixed_version 升级。"
+                    % (_sec_vul.get("count", 0),
+                       "、".join("%s %d" % (k, v) for k, v in sorted(
+                           (_sec_vul.get("by_severity") or {}).items()))), small))
+                vrows = [[Paragraph("<b>%s</b>" % h, body) for h in ("CVE", "组件", "严重度", "受影响版本", "修复版本")]]
+                for f in (_sec_vul.get("findings") or [])[:10]:
+                    _title = str(f.get("title") or "")
+                    if _title and _title != str(f.get("cve_id") or ""):
+                        _cve_cell = "%s<br/><font size=7 color='#6B6B6B'>%s</font>" % (
+                            f.get("cve_id", ""), _title[:40].replace("&", "&amp;"))
+                    else:
+                        _cve_cell = str(f.get("cve_id", ""))
+                    vrows.append([
+                        Paragraph(_cve_cell, small),
+                        Paragraph(str(f.get("component", "")).replace("&", "&amp;"), small),
+                        Paragraph(str(f.get("severity", "")), small),
+                        Paragraph(str(f.get("affected_versions", "")).replace("<", "&lt;"), small),
+                        Paragraph(str(f.get("fixed_version", "")).replace("<", "&lt;"), small),
+                    ])
+                vt = Table(vrows, colWidths=[46 * mm, 40 * mm, 18 * mm, 34 * mm, 36 * mm], repeatRows=1)
+                vt.setStyle(TableStyle([
+                    ("FONTNAME", (0, 0), (-1, -1), font),
+                    ("FONTSIZE", (0, 0), (-1, -1), 8),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#7F7F7F")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D9D9D9")),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 3),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                ]))
+                story.append(vt)
+            else:
+                story.append(Paragraph("上述组件在本地库里没有对应 CVE 记录。", small))
+            story.append(Paragraph(
+                "硬编码密钥：扫描 %d 条 DEX 字符串，模式命中 %d 条%s。命中的值已打码，"
+                "不展示原始字符串；是否为真实有效凭据需人工确认，因此不计入风险统计。"
+                % (_sec_sec.get("scanned_strings", 0), _sec_sec.get("count", 0),
+                   ("（%s）" % "、".join(sorted({f.get("name") or f.get("type") or ""
+                                                for f in (_sec_sec.get("findings") or [])}))[:60])
+                   if _sec_sec.get("count") else ""), small))
+        story.append(PageBreak())
+
         # 权限申请点对照表：声明清单说「都声明了」，这张表说「哪条是自己代码在申请」
         _pkg = basic.get("package_name") or basic.get("bundle_id") or ""
         _perm_rows = permission_view.permission_rows(results, _pkg)
         if _perm_rows:
             _stat = permission_view.level_counts(_perm_rows)
-            story.append(Paragraph("三、权限申请点对照表（%d）" % len(_perm_rows), h2))
+            story.append(Paragraph("四、权限申请点对照表（%d）" % len(_perm_rows), h2))
             story.append(Paragraph(
                 "%s。「方法级精确」指同一个方法体里既调了 requestPermissions、又出现这条权限名；"
                 "归不到本包代码的条目看「归属」列——混淆短名仍是自家代码，第三方 SDK 则要去问厂商。"
@@ -573,9 +670,9 @@ class ExportManager:
             ]))
             story.append(pt)
             story.append(PageBreak())
-            _next_no = "四"
+            _next_no = "五"
         else:
-            _next_no = "三"
+            _next_no = "四"
 
         story.append(Paragraph("%s、逐条结果" % _next_no, h2))
         header = ["编号 / 命中", "检测项与证据", "风险", "法规依据 / 整改建议"]

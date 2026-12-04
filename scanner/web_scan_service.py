@@ -1,5 +1,5 @@
 """
-v19.7 Web扫描服务 - 真实APK/IPA扫描引擎集成
+v19.8 Web扫描服务 - 真实APK/IPA扫描引擎集成
 功能：异步扫描任务管理、状态查询、结果持久化、扫描进度
 """
 import os
@@ -187,35 +187,19 @@ class WebScanService:
             logger.error(f"扫描失败: {task.scan_id}, 错误: {e}", exc_info=True)
 
     def _run_security_scan(self, file_path: str, scan_data: Dict) -> Dict:
-        """运行安全检测（v15模块，降级处理）"""
-        security = {}
+        """组件与硬编码密钥（v19.8：走 security_section，证据可复核、不进风险统计）"""
         try:
-            # 硬编码检测
-            try:
-                from scanner.hardcoded_secrets import get_hardcoded_secret_detector
-                detector = get_hardcoded_secret_detector()
-                if os.path.isdir(file_path):
-                    sec_result = detector.scan_directory(file_path)
-                else:
-                    sec_result = detector.scan_file(file_path)
-                security['hardcoded_secrets'] = sec_result
-            except Exception as e:
-                security['hardcoded_secrets'] = {"error": str(e), "findings": []}
-
-            # 漏洞扫描（基于组件）
-            try:
-                from scanner.vulnerability_scanner import VulnerabilityScanner
-                vs = VulnerabilityScanner()
-                components = scan_data.get('components', scan_data.get('dependencies', []))
-                vuln_result = vs.scan_components(components) if hasattr(vs, 'scan_components') else {}
-                security['vulnerabilities'] = vuln_result
-            except Exception as e:
-                security['vulnerabilities'] = {"error": str(e)}
-
+            from scanner.security_section import run_security_section
+            return run_security_section(scan_data)
         except Exception as e:
-            security['error'] = str(e)
-
-        return security
+            logger.warning(f"组件与密钥维度失败（不影响规则检测）: {e}")
+            return {
+                "components": [], "components_count": 0,
+                "vulnerabilities": {}, "hardcoded_secrets": {"count": 0, "findings": []},
+                "error": str(e),
+                "notes": ["组件与密钥维度执行失败，本块为空（不影响规则检测结果）。"],
+                "limits": [],
+            }
 
     def _save_result(self, task: ScanTask):
         """保存扫描结果到文件"""

@@ -390,6 +390,41 @@
         </div>
         {% endif %}
 
+        {% if result_data.security %}
+        {% set sec = result_data.security %}
+        <div class="card" style="margin:16px 0">
+            <h3 style="margin-bottom:8px">组件与硬编码密钥</h3>
+            {% if sec.error %}
+            <p class="muted">本节未执行：{{ sec.error }}。规则检测结果不受影响。</p>
+            {% else %}
+            <p class="muted">
+                组件存在性依据 APK 类描述符里的包路径（边界匹配，非子串）。本地漏洞库快照：
+                {{ sec.db.components or 0 }} 个组件 / {{ sec.db.cves or 0 }} 条 CVE（{{ sec.db.version or '-' }}）。
+                <b>本节结论不并入高/中/低风险统计与 P0/P1/P2 排序</b>——组件在包内是事实，
+                “某个 CVE 是否影响本包”需版本号，本工具不从字符串猜版本。
+            </p>
+            <div class="fp-stats">
+                <span>识别组件：{{ sec.components_count or 0 }} 个</span>
+                <span>待版本确认的 CVE：{{ (sec.vulnerabilities or {}).count or 0 }} 条</span>
+                <span>密钥模式命中：{{ (sec.hardcoded_secrets or {}).count or 0 }} 条（已打码）</span>
+            </div>
+            {% if sec.components %}
+            <ul style="margin:8px 0 0;padding-left:18px;font-size:13px">
+                {% for c in sec.components[:8] %}
+                <li>{{ c.name }} <code>{{ c.package_prefix }}</code> · 类命中 {{ c.class_hits }} · 库内 CVE {{ c.cve_count }}</li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+            {% if (sec.vulnerabilities or {}).count %}
+            <p class="muted" style="margin-top:8px">
+                上述 CVE 全部标记为「需人工确认」：拿到组件版本号后才能判断是否受影响，确认受影响时按修复版本升级。
+                完整清单见 JSON 报告的 <code>security.vulnerabilities.findings</code>。
+            </p>
+            {% endif %}
+            {% endif %}
+        </div>
+        {% endif %}
+
         <div class="tabs">
             <div class="tab active" onclick="filterIssues('all')">全部 ({{ summary.total or 0 }})</div>
             <div class="tab" onclick="filterIssues('critical')">严重 ({{ summary.critical or 0 }})</div>

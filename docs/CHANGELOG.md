@@ -1,5 +1,32 @@
 # 更新日志
 
+## v19.8 (2026-12-04) — 组件漏洞与硬编码密钥：从「宣称有」变成报告里的一节
+
+这两条能力在文档里写了很久（CVE 漏洞库 79 条 / 42 个组件、硬编码密钥检测），
+但真实扫描里从来没出现过：`_run_security_scan` 传给漏洞扫描器的 `components` 键在 scan_data 里
+根本不存在（永远是空列表），密钥检测把 APK 当文本文件读（扩展名不在支持清单里，直接返回空），
+而且两段结果**任何一份报告都不渲染**。等于报告里没有、结论里也没有。
+
+这一版把它们做成真结果，并且按"证据能自证"的方式落地：
+
+- 新增 `scanner/security_section.py`：
+  - **组件清单**：拿本地漏洞库的 42 个包前缀，在 APK 类描述符里做**边界匹配**（`prefix/`，不是子串），
+    命中几条、命中的类描述符样本全部记下来；同一库换包名的情况（`com.squareup.okhttp` → `okhttp3`）
+    用显式别名表，`matched_prefixes` 写明命中的是哪个包路径。
+  - **CVE**：只到「需人工确认」这一档——组件在包内是事实，但 Android 包里通常取不到 Maven 版本号，
+    所以 `confirmed_affected = 0`、每条带 `verdict=need_version_check`，**不计入高/中/低统计，也不进 P0/P1/P2**。
+  - **硬编码密钥**：改成扫 DEX 字符串表（`all_strings`），输出只保留打码后的值与类型，不带原始行。
+- 接线：`main.py` 的 CLI 扫描与 Web 扫描服务都走同一个入口；CLI 控制台打印「组件 N 个 / 待确认 CVE M 条 / 密钥命中 K 条」。
+- 呈现：**Word 第七节**、**PDF 第三节**（权限表顺延为四、逐条结果为五）、**HTML 报告卡片**、
+  **Web 结果页卡片**、**JSON `security` 块**；每处都写清「不并入风险统计」与「不从字符串猜版本」。
+- 开发版交付包的 `sbom.json` 升级：原来只有规则指纹识别的 SDK（`scope=fingerprint-only`），
+  现在追加 `scope=class-descriptor` 的库组件与 `known_cves`（含 verdict / fixed_version）。
+- 新增 `tests/test_security_section.py` 9 条：边界匹配不认子串、计数与证据可复核、
+  CVE 恒为 need_version_check、不进风险统计、密钥打码且无原始行、无字符串表时明说"未执行"、
+  库缺失时降级、三条呈现路径都带这一节；`test_report_generators` 的 PDF 节号断言同步更新。
+- 实扫 fossifysms.apk（6.8 MB）验证：识别 6 个组件（Material 39 / AppCompat 19 / Jackson 9 / RxJava 5 /
+  EventBus 3 / OkHttp 2 条类命中），关联 11 条 CVE 全部「需版本确认」，密钥 0 条；Word/PDF/HTML/JSON 四份产物均含此节。
+
 ## v19.7 (2026-12-04) — 剩下的对外文档补齐，并把这三处钉进测试
 
 v19.5/v19.6 清的是界面、接口和中文主文档，接口文档与英文 README 没跟上，等于「代码已经诚实、说明书还没」。

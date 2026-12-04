@@ -191,6 +191,26 @@ class ReportPackager:
 
         sdk_items = [r for r in (results or []) if str(r.get("type")) == "sdk"]
         basic = scan_data.get("basic_info") or {}
+        _sec = scan_data.get("security") or {}
+        _inv = [{ 
+            "type": "library",
+            "name": c.get("name") or c.get("package_prefix"),
+            "version": c.get("version") or "unknown",
+            "properties": [
+                {"name": "package_prefix", "value": str(c.get("package_prefix"))},
+                {"name": "class_hits", "value": str(c.get("class_hits", 0))},
+                {"name": "evidence", "value": "；".join(c.get("evidence") or [])},
+                {"name": "scope", "value": "class-descriptor"},
+            ],
+        } for c in (_sec.get("components") or [])]
+        _cves = [{
+            "cve": f.get("cve_id"),
+            "component": f.get("component"),
+            "severity": f.get("severity"),
+            "affected_versions": f.get("affected_versions"),
+            "fixed_version": f.get("fixed_version"),
+            "verdict": f.get("verdict"),
+        } for f in ((_sec.get("vulnerabilities") or {}).get("findings") or [])]
         sbom = {
             "bomFormat": "CycloneDX",
             "specVersion": "1.4",
@@ -211,9 +231,13 @@ class ReportPackager:
                     {"name": "evidence", "value": str(r.get("evidence"))},
                     {"name": "scope", "value": "fingerprint-only"},
                 ],
-            } for r in sdk_items],
-            "note": ("这些 SDK 由规则指纹识别，只证明安装包里存在对应特征，"
-                     "不证明应用调用了它的敏感接口；未识别到的 SDK 不会出现在这里。"),
+            } for r in sdk_items] + _inv,
+            "known_cves": _cves,
+            "note": ("两类组件来源不同：scope=fingerprint-only 由规则指纹识别，"
+                     "scope=class-descriptor 由类描述符包路径反推（边界匹配）。"
+                     "两者都只证明安装包里存在该组件，不证明应用调用了它的敏感接口；"
+                     "version=unknown 表示未取到版本号，known_cves 里的 CVE 需人工确认是否受影响。"
+                     "未识别到的组件不会出现在这里。"),
         }
         _write_text(os.path.join(out_dir, "sbom.json"),
                     json.dumps(sbom, ensure_ascii=False, indent=2))
@@ -224,7 +248,8 @@ class ReportPackager:
         readme.append("本包内容：")
         readme.append("  findings.json  每条命中的规则、证据级别、调用点、优先级与理由（机器可读）")
         readme.append("  fix_list.md    同一份清单的人读版，按 P0 → P1 → P2 分组，每条写了改法与位置")
-        readme.append("  sbom.json      SDK 命中清单（CycloneDX 1.4 形状），标注只证明【包里有】")
+        readme.append("  sbom.json      组件清单（CycloneDX 1.4 形状）：规则指纹识别的 SDK + 类描述符反推的库组件，"
+                      "附 known_cves（未取到版本号，标 need_version_check）")
         readme.append("")
         readme.append("这个包能证明什么：")
         readme.append("  · findings.json 与报告逐条对应，priority 与 priority_reason 可直接进工单；")

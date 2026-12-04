@@ -33,6 +33,7 @@ class HTMLReportGenerator:
         pkg = str(basic.get("package_name") or scan_data.get("package_name") or "")
         perm_rows = permission_view.permission_rows(results or [], pkg)
         perm_section = self._permission_section(perm_rows)
+        sec_section = self._security_section(scan_data.get("security") or {})
 
         # 整改顺序：风险等级说"多严重"，客户问的是"先改哪"。只按两件已定事实排序，不新增判定
         packer_info = scan_data.get("packer") or {}
@@ -292,6 +293,8 @@ body {{
     vertical-align: top;
 }}
 .perm-table td.mono {{ font-family: monospace; color: #444; word-break: break-all; }}
+.sec-note {{ font-size: 12.5px; color: #555; line-height: 1.7; margin: 6px 0; }}
+.sec-note.mono {{ font-family: monospace; word-break: break-all; color: #444; }}
 .perm-level {{
     display: inline-block;
     padding: 1px 8px;
@@ -412,6 +415,8 @@ body {{
 </div>
 
 {perm_section}
+
+{sec_section}
 
 <!-- 整改建议汇总 -->
 <div class="card">
@@ -621,6 +626,66 @@ renderSuggestions();
     </table>
 </div>
 """ % (len(rows), brief, "\n            ".join(body))
+
+    def _security_section(self, sec):
+        """组件与硬编码密钥：与规则命中分开陈述，不进风险统计。"""
+        if not sec:
+            return ""
+        esc = html_lib.escape
+        if sec.get("error"):
+            return ('<div class="card"><h2>组件与硬编码密钥</h2>'
+                    '<p class="sec-note">本节未执行：%s。规则检测结果不受影响。</p></div>'
+                    % esc(str(sec["error"])))
+        db = sec.get("db") or {}
+        comps = sec.get("components") or []
+        vul = sec.get("vulnerabilities") or {}
+        secs = sec.get("hardcoded_secrets") or {}
+        parts = ['<div class="card"><h2>组件与硬编码密钥</h2>']
+        parts.append(
+            '<p class="sec-note">组件存在性依据 APK 类描述符里的包路径（边界匹配，非子串）。'
+            '本地漏洞库快照：%s 个组件 / %s 条 CVE（%s）。'
+            '<b>本节结论不并入高/中/低风险统计与 P0/P1/P2 排序</b>——'
+            '组件在包内是事实，“某个 CVE 是否影响本包”需版本号，本工具不从字符串猜版本。</p>'
+            % (esc(str(db.get("components", 0))), esc(str(db.get("cves", 0))),
+               esc(str(db.get("version", "-")))))
+        if comps:
+            rows = "".join(
+                "<tr><td>%s</td><td><span class='mono'>%s</span></td><td>%s</td><td>%s</td></tr>"
+                % (esc(str(c.get("name", ""))), esc(str(c.get("package_prefix", ""))),
+                   c.get("class_hits", 0), c.get("cve_count", 0)) for c in comps[:12])
+            parts.append(
+                "<table class='perm-table'><thead><tr><th>组件</th><th>包路径</th>"
+                "<th>类命中</th><th>库内 CVE</th></tr></thead><tbody>%s</tbody></table>" % rows)
+            ev = "；".join("%s → %s" % (c.get("name", ""), (c.get("evidence") or ["-"])[0])
+                          for c in comps[:3])
+            parts.append('<p class="sec-note mono">逐条证据（前 3 个组件的类描述符样本）：%s</p>' % esc(ev))
+        else:
+            parts.append('<p class="sec-note">本包没有命中漏洞库覆盖的组件（%s 个组件的类路径均未出现）。'
+                         '这不等于没有第三方组件，只说明这份库不认识它们。</p>'
+                         % esc(str(db.get("components", 0) or 0)))
+        if vul.get("count"):
+            parts.append(
+                "<p class='sec-note'>库内 <b>%d</b> 条 CVE 与上述组件相关，全部标记为「需人工确认」"
+                "（未取到版本号）：拿到版本号后再判断是否受影响，确认受影响时按修复版本升级。</p>"
+                % vul.get("count", 0))
+            vrows = "".join(
+                "<tr><td class='mono'>%s</td><td>%s</td><td>%s</td><td class='mono'>%s</td>"
+                "<td class='mono'>%s</td></tr>"
+                % (esc(str(f.get("cve_id", ""))), esc(str(f.get("component", ""))),
+                   esc(str(f.get("severity", ""))), esc(str(f.get("affected_versions", ""))),
+                   esc(str(f.get("fixed_version", ""))))
+                for f in (vul.get("findings") or [])[:10])
+            parts.append(
+                "<table class='perm-table'><thead><tr><th>CVE</th><th>组件</th><th>严重度</th>"
+                "<th>受影响版本</th><th>修复版本</th></tr></thead><tbody>%s</tbody></table>" % vrows)
+        else:
+            parts.append("<p class='sec-note'>上述组件在本地库里没有对应 CVE 记录。</p>")
+        parts.append(
+            "<p class='sec-note'>硬编码密钥：扫描 %s 条 DEX 字符串，模式命中 <b>%s</b> 条。"
+            "命中的值已打码，不展示原始字符串；是否为真实有效凭据需人工确认，因此不计入风险统计。</p>"
+            % (esc(str(secs.get("scanned_strings", 0))), secs.get("count", 0)))
+        parts.append("</div>")
+        return "".join(parts)
 
     def _pct(self, value, total):
         """计算百分比"""

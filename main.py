@@ -142,6 +142,25 @@ def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False, use
     if not quiet:
         print(f"  结果: 高{summary['high']} 中{summary['medium']} 低{summary['low']} 提示{summary['info']} (共{summary['total']}项)")
 
+    # 组件与硬编码密钥：证据链与规则命中不同，单独成块，不进 summary 的风险统计
+    try:
+        from scanner.security_section import run_security_section
+        scan_data["security"] = run_security_section(scan_data)
+        if not quiet:
+            _sec = scan_data["security"]
+            _vul = _sec.get("vulnerabilities") or {}
+            print(f"  组件: {_sec.get('components_count', 0)} 个"
+                  f"（库内 CVE 待版本确认 {_vul.get('count', 0)} 条）"
+                  f"　密钥模式命中: {( _sec.get('hardcoded_secrets') or {}).get('count', 0)} 条")
+    except Exception as e:
+        scan_data["security"] = {
+            "components": [], "components_count": 0,
+            "vulnerabilities": {}, "hardcoded_secrets": {"count": 0, "findings": []},
+            "error": str(e),
+            "notes": ["组件与密钥维度执行失败，本块为空（不影响规则检测结果）。"],
+            "limits": [],
+        }
+
     # 导出报告
     base_name = os.path.splitext(filename)[0]
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")

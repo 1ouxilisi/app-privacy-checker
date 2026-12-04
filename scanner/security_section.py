@@ -1,0 +1,209 @@
+# -*- coding: utf-8 -*-
+"""组件与硬编码密钥：把两个"说了很久但报告里从来没有"的维度做成可复核结果。
+
+为什么单独成节而不塞进 results：
+- 规则引擎的 119 条规则有冻结锁与基准基线（560 项 / must_find 139），
+  往里加条目会让基线漂移；这两类结论也不是"规则命中"。
+- 组件与 CVE 的判断依据是「类描述符里存在这个包」+「本地漏洞库有这条 CVE」，
+  证据链与规则命中不同，必须分开陈述，否则会被读成"确定存在漏洞"。
+
+三条硬约束（写在这里，报告里也照这个说）：
+1. 只证明组件在包内，不证明某个 CVE 影响这个包 —— 版本号取不到时不下结论；
+2. 密钥只报模式命中并打码，是否真密钥、是否有效，需人工确认；
+3. 取不到的东西（版本、调用是否发生）写进 limits，不靠默认值糊过去。
+"""
+import bisect
+import json
+import logging
+import os
+
+logger = logging.getLogger(__name__)
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_DB_PATH = os.path.join(_ROOT, "data", "vulnerability_database.json")
+
+MAX_FINDINGS = 40          # 报告里最多列这么多条，超出的只计数
+MAX_STRINGS_FOR_SECRETS = 400000
+
+# 同一个库换了包名的少数情况：库里按老 group 记，实际包可能是新 group。
+# 只收录"换了包名但确实是同一个库"的情况，并且证据里写明命中的是哪个包路径。
+PREFIX_ALIASES = {
+    "com.squareup.okhttp": ("com/squareup/okhttp3",),   # OkHttp 3/4 的包名
+}
+
+
+def _load_db(db_path: str = "") -> dict:
+    path = db_path or DEFAULT_DB_PATH
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as e:               # 库缺失不该让扫描失败
+        logger.warning("漏洞库读取失败 %s: %s", path, e)
+        return {}
+
+
+def _normalize_class(name) -> str:
+    c = str(name or "").strip()
+    if c.startswith("L"):
+        c = c[1:]
+    if c.endswith(";"):
+        c = c[:-1]
+    return c
+
+
+def _count_prefix(sorted_paths, prefix: str) -> int:
+    """统计以 prefix/ 开头的类描述符条数（边界精确，不做子串匹配）。"""
+    lo = prefix + "/"
+    hi = prefix + "0"                 # '/' 的下一个字符，确保只覆盖 prefix/... 区间
+    return bisect.bisect_left(sorted_paths, hi) - bisect.bisect_left(sorted_paths, lo)
+
+
+def build_component_inventory(scan_data: dict, db: dict = None) -> dict:
+    """从类描述符反推"包内有哪些漏洞库覆盖的组件"，每条给可复核证据。"""
+    db = db if db is not None else _load_db()
+    comps_db = (db or {}).get("components") or {}
+    classes = scan_data.get("all_classes") or []
+    paths = sorted(_normalize_class(c) for c in classes if c)
+    components = []
+    for prefix, info in comps_db.items():
+        path_form = prefix.replace(".", "/")
+        forms = [path_form] + list(PREFIX_ALIASES.get(prefix, ()))
+        n = 0
+        matched = []
+        sample = []
+        for form in forms:
+            hits = _count_prefix(paths, form)
+            if hits:
+                matched.append(form.replace("/", "."))
+                n += hits
+                if not sample:
+                    i = bisect.bisect_left(paths, form + "/")
+                    sample = paths[i:i + 2]
+        if n <= 0:
+            continue
+        components.append({
+            "package_prefix": prefix,
+            "name": info.get("name") or prefix,
+            "language": info.get("language", ""),
+            "class_hits": n,
+            "evidence": ["L%s;" % s for s in sample],
+            "evidence_basis": "类描述符中存在该包路径（边界匹配，非子串）",
+            "matched_prefixes": matched,
+            "version": None,
+            "cve_count": len(info.get("vulnerabilities") or []),
+        })
+    components.sort(key=lambda x: (-x["class_hits"], x["package_prefix"]))
+    return {
+        "db_components": len(comps_db),
+        "db_cves": (db or {}).get("total_cves", 0),
+        "db_version": (db or {}).get("version", ""),
+        "classes_scanned": len(paths),
+        "components": components,
+        "components_count": len(components),
+    }
+
+
+def match_vulnerabilities(inventory: dict, db: dict = None) -> dict:
+    """给每个组件挂上库里的 CVE，但只到"需人工确认"这一档。"""
+    db = db if db is not None else _load_db()
+    comps_db = (db or {}).get("components") or {}
+    findings = []
+    by_severity = {}
+    for comp in inventory.get("components") or []:
+        info = comps_db.get(comp["package_prefix"]) or {}
+        for v in info.get("vulnerabilities") or []:
+            sev = str(v.get("severity") or "unknown").lower()
+            by_severity[sev] = by_severity.get(sev, 0) + 1
+            findings.append({
+                "cve_id": v.get("cve") or v.get("cve_id") or "",
+                "title": v.get("title") or v.get("cve") or "",
+                "severity": sev,
+                "description": v.get("description", ""),
+                "affected_versions": v.get("affected_versions", ""),
+                "fixed_version": v.get("fixed_version", ""),
+                "component": comp["name"],
+                "component_prefix": comp["package_prefix"],
+                "component_in_package": True,
+                "version": None,
+                "verdict": "need_version_check",
+                "verdict_note": "组件在包内已确认；未取到版本号，不能断言受该 CVE 影响",
+            })
+    order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "unknown": 4}
+    findings.sort(key=lambda x: (order.get(x["severity"], 9), x["component"], x["cve_id"]))
+    return {
+        "count": len(findings),
+        "by_severity": by_severity,
+        "need_version_check": len(findings),
+        "confirmed_affected": 0,
+        "components_with_cves": sorted({f["component"] for f in findings}),
+        "findings": findings[:MAX_FINDINGS],
+        "truncated": max(0, len(findings) - MAX_FINDINGS),
+    }
+
+
+def scan_strings_for_secrets(scan_data: dict) -> dict:
+    """在 DEX 字符串里找密钥模式；只输出打码后的值，不输出原始行。"""
+    strings = [str(s) for s in (scan_data.get("all_strings") or [])][:MAX_STRINGS_FOR_SECRETS]
+    result = {
+        "scanned_strings": len(strings),
+        "count": 0,
+        "findings": [],
+        "note": "只报模式命中并已打码；是否真实有效的凭据需人工确认，"
+                "报告不展示原始字符串。",
+    }
+    if not strings:
+        result["note"] = "本次扫描没有可读的字符串表（大包快速索引模式或解析失败），该维度未执行。"
+        return result
+    try:
+        from scanner.hardcoded_secrets import get_hardcoded_secret_detector
+        det = get_hardcoded_secret_detector()
+        hits = det.scan_code("\n".join(strings), "dex-strings") or []
+    except Exception as e:
+        logger.warning("硬编码密钥扫描失败: %s", e)
+        result["note"] = "密钥扫描模块异常，本维度未执行（不影响其他结果）。"
+        return result
+    for h in hits[:MAX_FINDINGS]:
+        result["findings"].append({
+            "type": h.get("type", ""),
+            "name": h.get("name", ""),
+            "severity": h.get("severity", ""),
+            "masked_value": h.get("matched_value", ""),
+            "length": h.get("value_length", 0),
+        })
+    result["count"] = len(hits)
+    result["truncated"] = max(0, len(hits) - MAX_FINDINGS)
+    return result
+
+
+def run_security_section(scan_data: dict, db_path: str = "") -> dict:
+    """入口：组件 / CVE / 密钥三段，带口径与已知取不到的东西。"""
+    db = _load_db(db_path)
+    inventory = build_component_inventory(scan_data, db)
+    vulns = match_vulnerabilities(inventory, db)
+    secrets = scan_strings_for_secrets(scan_data)
+    return {
+        "components": inventory["components"],
+        "components_count": inventory["components_count"],
+        "db": {
+            "components": inventory["db_components"],
+            "cves": inventory["db_cves"],
+            "version": inventory["db_version"],
+        },
+        "classes_scanned": inventory["classes_scanned"],
+        "vulnerabilities": vulns,
+        "hardcoded_secrets": secrets,
+        "carried_into_risk": False,
+        "notes": [
+            "组件存在性来自类描述符里的包路径（边界匹配），能在 APK 里逐条复核。",
+            "CVE 只是「该组件在本地库里有这些已知漏洞」；未取到版本号，"
+            "全部列为「需人工确认」，不计入高/中/低风险统计，也不进整改优先级。",
+            "本地漏洞库是快照（%d 组件 / %d 条 CVE），不是实时 NVD。"
+            % (inventory["db_components"], inventory["db_cves"]),
+            "密钥只报模式命中并打码，不展示原始字符串，是否有效需人工确认。",
+        ],
+        "limits": [
+            "组件版本号：Android 包里通常不带 Maven 坐标版本，本工具不从字符串猜版本。",
+            "运行行为：静态分析不判断这些组件是否被真正调用。",
+            "动态加载：插件化/加固包的二次加载代码不在 DEX 内，覆盖不到。",
+        ],
+    }

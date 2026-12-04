@@ -368,6 +368,52 @@ class ReportGenerator:
             self.add_paragraph("暂无整改建议。")
         self.doc.add_paragraph()
 
+        # 七、组件与硬编码密钥（证据可复核，不进风险统计）
+        self.add_heading("七、组件与硬编码密钥", level=1)
+        _sec = scan_data.get("security") or {}
+        if _sec.get("error"):
+            self.add_paragraph("本节未执行：%s。规则检测结果不受影响。" % _sec["error"],
+                               color=self.RISK_COLORS["medium"])
+        else:
+            _db = _sec.get("db") or {}
+            _comps = _sec.get("components") or []
+            _vul = _sec.get("vulnerabilities") or {}
+            _secs = _sec.get("hardcoded_secrets") or {}
+            self.add_paragraph(
+                "组件存在性依据 APK 类描述符里的包路径（边界匹配，非子串）。本地漏洞库快照："
+                "%s 个组件 / %s 条 CVE（%s）。本节结论不并入高/中/低风险统计与 P0/P1/P2 排序——"
+                "组件在包内是事实，具体 CVE 是否影响本包需版本号，本工具不从字符串猜版本。"
+                % (_db.get("components", 0), _db.get("cves", 0), _db.get("version", "-")))
+            if _comps:
+                self.add_table(
+                    ["组件", "包路径", "类命中", "库内 CVE"],
+                    [[c.get("name", ""), c.get("package_prefix", ""),
+                      str(c.get("class_hits", 0)), str(c.get("cve_count", 0))]
+                     for c in _comps[:12]])
+                _ev = "；".join("%s → %s" % (c.get("name", ""), (c.get("evidence") or ["-"])[0])
+                               for c in _comps[:3])
+                self.add_paragraph("逐条证据（前 3 个组件的类描述符样本）：%s" % _ev)
+            else:
+                self.add_paragraph(
+                    "本包没有命中漏洞库覆盖的组件（%s 个组件的类路径均未出现）。"
+                    "这不等于没有第三方组件，只说明这份库不认识它们。" % (_db.get("components", 0) or 0))
+            if _vul.get("count"):
+                self.add_paragraph(
+                    "库内 %d 条 CVE 与上述组件相关，全部标记为「需人工确认」（未取到版本号）："
+                    % _vul.get("count", 0))
+                self.add_table(
+                    ["CVE", "组件", "严重度", "受影响版本", "修复版本"],
+                    [[f.get("cve_id", ""), f.get("component", ""), f.get("severity", ""),
+                      f.get("affected_versions", ""), f.get("fixed_version", "")]
+                     for f in (_vul.get("findings") or [])[:10]])
+            else:
+                self.add_paragraph("上述组件在本地库里没有对应 CVE 记录。")
+            self.add_paragraph(
+                "硬编码密钥：扫描 %s 条 DEX 字符串，模式命中 %s 条。命中的值已打码，不展示原始字符串；"
+                "是否为真实有效凭据需人工确认，因此不计入风险统计。"
+                % (_secs.get("scanned_strings", 0), _secs.get("count", 0)))
+        self.doc.add_paragraph()
+
         # 免责声明
         self.add_heading("免责声明", level=1)
         disclaimer = (
