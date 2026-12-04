@@ -141,7 +141,7 @@ Across four commercial packages (Anjuke, Zhihu, JD, Alipay), **234/234** finding
 From `docs/numbers.json` (frozen rule snapshot):
 
 - 119 rules — high 17 / medium 71 / low 31
-- 58 scanner modules, 149 Python files, 37,570 lines
+- 58 scanner modules, 149 Python files, 37,573 lines
 - 817 tests passing; 20 benchmark samples; 100% recall; 560 findings
 
 ## Rule freeze and number consistency
