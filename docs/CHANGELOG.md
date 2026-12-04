@@ -1,5 +1,23 @@
 # 更新日志
 
+## v19.4 (2026-12-04) — 交付包自检：一条命令确认这包能交付
+
+卖出去的是源码包。客户（或半年后的自己）拿到 zip，第一件事应该是"这包是不是它声称的那一版、
+数字对不对、规则锁在不在、报告还生不生成得出来"，而不是翻 README 猜。
+
+- 新增 `tools/verify_package.py`：解包后跑一条命令，逐项打印通过/失败，任何一项不对退非零。
+  1. **版本**：`scanner/version.py` 与 CHANGELOG 顶部标题一致，可选 `--expect-version` 核对；
+  2. **口径**：`tools/check_numbers.py` 退 0（对外材料数字与 `docs/numbers.json` 一致）；
+  3. **规则锁**：规则已冻结，且 `scanner.ruleset` 算出的指纹与冻结锁 combined 逐位相同；
+  4. **报告栈冒烟**：用合成数据跑 Word/HTML/PDF/JSON/CSV/Excel/Markdown 七种产物 + 三套场景化包，
+     断言文件真的生成、大小在阈值以上、开发版 findings 带 P0；
+  5. 可选 `--with-tests`：额外跑一次全量 pytest。
+- 用法：`python tools/verify_package.py --expect-version 19.4`，通过时最后一行是「全部 N 项通过：这包能交付。」
+- `tests/test_verify_package.py` 5 条：当前版本必过、期望版本不符必失败、规则锁与报告指纹一致、
+  报告栈冒烟真出文件、在本仓库跑 main() 退 0。
+
+版本号 19.3 → 19.4 一并对齐。规则未动、基准未重跑：仍是 119 条规则、20 样本召回 100%。
+
 ## v19.3 (2026-12-04) — 场景化报告包改成真产物
 
 原来「三套场景化报告包」是个空壳：Web 结果页上三个按钮点了只返回 `{"status":"generating"}`，

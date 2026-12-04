@@ -1,0 +1,193 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""交付包自检：拿到 zip 解包后跑这一条命令，确认这包能交付、能复核。
+
+为什么需要它：卖出去的是源码包，客户（或半年后的自己）拿到包，第一件事应该是
+"这包是不是它声称的那一版、数字对不对、规则锁在不在、报告还能不能生成"，
+而不是翻 README 猜。这里把这几件事做成可执行的检查，任何一项不对就退非零。
+
+检查项：
+  1. 版本一致：scanner.version 与 CHANGELOG 顶部标题、可选 --expect-version 对齐
+  2. 口径一致：tools/check_numbers.py 退 0（对外材料里的数字与 docs/numbers.json 一致）
+  3. 规则锁：规则已冻结，且 scanner.ruleset 算出的指纹与冻结锁 combined 逐位相同
+  4. 报告栈冒烟：用合成数据跑六种格式 + 三套场景化包，断言文件真的生成、大小正常
+  5. 可选 --with-tests：跑一次全量 pytest（几分钟）
+
+用法：
+    python tools/verify_package.py
+    python tools/verify_package.py --expect-version 19.3
+    python tools/verify_package.py --with-tests
+"""
+import argparse
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+PASS, FAIL = "[✓]", "[✗]"
+results = []
+
+
+def _record(name, ok, detail=""):
+    results.append((name, bool(ok), detail))
+    print("%s %s%s" % (PASS if ok else FAIL, name, ("  —  " + detail) if detail else ""))
+    return ok
+
+
+def _read(path, encoding="utf-8"):
+    with io.open(os.path.join(ROOT, path), encoding=encoding) as f:
+        return f.read()
+
+
+def _run(cmd):
+    p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+
+# --------------------------------------------------------------------- 1 版本
+def check_version(expect=None):
+    from scanner.version import __version__
+    changelog = _read("docs/CHANGELOG.md")
+    head = ""
+    for line in changelog.splitlines():
+        if line.startswith("## v"):
+            head = line[len("## v"):].split(" ")[0].strip()
+            break
+    ok = True
+    ok &= _record("版本单一来源 scanner/version.py = %s" % __version__, bool(__version__))
+    ok &= _record("CHANGELOG 顶部版本 = %s" % head, head == __version__,
+                  "" if head == __version__ else "顶部写的是 %s" % head)
+    if expect:
+        ok &= _record("与期望版本 %s 一致" % expect, str(expect) == str(__version__))
+    return ok
+
+
+# --------------------------------------------------------------------- 2 口径
+def check_numbers():
+    code, out = _run([sys.executable, os.path.join("tools", "check_numbers.py")])
+    tail = [l for l in out.strip().splitlines() if l.strip()][-1:] or [""]
+    return _record("对外材料数字与 docs/numbers.json 一致", code == 0, tail[0][:120])
+
+
+# --------------------------------------------------------------------- 3 规则锁
+def check_rule_lock():
+    lock_p = os.path.join(ROOT, "rules", ".rule_lock.json")
+    if not os.path.exists(lock_p):
+        return _record("规则已冻结（rules/.rule_lock.json 存在）", False, "没有冻结记录")
+    frozen = str(json.load(io.open(lock_p, encoding="utf-8")).get("combined") or "")
+    if not _record("规则已冻结", bool(frozen), "combined=%s…" % frozen[:16]):
+        return False
+    from scanner.ruleset import ruleset_info
+    mine = ruleset_info()["sha256"]
+    ok = _record("报告里的规则集指纹 = 冻结锁 combined", mine == frozen,
+                 "" if mine == frozen else "报告 %s… / 锁 %s…" % (mine[:16], frozen[:16]))
+    return ok
+
+
+# --------------------------------------------------------------------- 4 报告栈
+SCAN_DATA = {
+    "platform": "android",
+    "basic_info": {"app_name": "自检示例", "package_name": "com.selfcheck.demo",
+                   "version_name": "1.0.0"},
+    "artifact": {"sha256": "0" * 64, "size_bytes": 1024, "file_name": "selfcheck.apk"},
+    "permissions": ["android.permission.READ_CONTACTS"],
+    "packer": {"static_complete": True, "detected": False},
+}
+RESULTS = [{
+    "id": "PERM-001", "name": "申请读取联系人", "type": "permission", "risk_level": "high",
+    "description": "申请了读取联系人权限", "suggestion": "如非核心功能需要应移除",
+    "evidence": "full", "evidence_note": "自有代码调用",
+    "call_sites": ["Lcom/selfcheck/Demo;->onCreate"], "match_count": 1,
+}]
+SUMMARY = {"total": 1, "high": 1, "medium": 0, "low": 0, "info": 0}
+
+
+def check_reports(tmp_dir):
+    from scanner import ruleset
+    data = dict(SCAN_DATA, ruleset=ruleset.ruleset_info())
+    ok = True
+
+    from scanner.report_gen import ReportGenerator
+    from scanner.html_report import HTMLReportGenerator
+    from scanner.export_manager import ExportManager
+    fmts = {
+        "docx": (ReportGenerator().generate, "r.docx", 3000),
+        "html": (HTMLReportGenerator().generate, "r.html", 1000),
+        "pdf": (ExportManager.to_pdf, "r.pdf", 2000),
+        "json": (ExportManager.to_json, "r.json", 300),
+        "csv": (ExportManager.to_csv, "r.csv", 20),
+        "xlsx": (ExportManager.to_excel, "r.xlsx", 3000),
+        "md": (ExportManager.to_markdown, "r.md", 100),
+    }
+    for name, (fn, fname, floor) in fmts.items():
+        path = os.path.join(tmp_dir, fname)
+        try:
+            if name == "csv":
+                fn(RESULTS, path)
+            else:
+                fn(data, RESULTS, SUMMARY, path)
+            size = os.path.getsize(path)
+            ok &= _record("生成 %s 报告（%d 字节）" % (name, size), size > floor)
+        except Exception as e:
+            ok &= _record("生成 %s 报告" % name, False, "%s: %s" % (type(e).__name__, e))
+
+    # 场景化三包
+    try:
+        from scanner.report_packager import ReportPackager
+        built = ReportPackager(tmp_dir).build_all(data, RESULTS, SUMMARY, base_name="selfcheck")
+        total = 0
+        for key, d in built["dirs"].items():
+            total += len([n for n in os.listdir(d) if os.path.isfile(os.path.join(d, n))])
+        zips_ok = all(os.path.getsize(p) > 500 for p in built["zips"].values())
+        ok &= _record("场景化三包（%d 个文件 + 3 个 zip）" % total, total >= 12 and zips_ok)
+        findings = json.load(io.open(os.path.join(built["dirs"]["developer"], "findings.json"),
+                                     encoding="utf-8"))
+        ok &= _record("开发版 findings 带优先级", findings["findings"][0]["priority"] == "P0")
+    except Exception as e:
+        ok &= _record("场景化三包", False, "%s: %s" % (type(e).__name__, e))
+    return ok
+
+
+# --------------------------------------------------------------------- 5 测试
+def check_tests():
+    code, out = _run([sys.executable, "-m", "pytest", "-q"])
+    last = [l for l in out.strip().splitlines() if "passed" in l or "failed" in l][-1:]
+    return _record("全量 pytest", code == 0, (last[0] if last else "")[:120])
+
+
+def main():
+    ap = argparse.ArgumentParser(description="交付包自检")
+    ap.add_argument("--expect-version", help="期望版本号，例如 19.3")
+    ap.add_argument("--with-tests", action="store_true", help="额外跑一次全量 pytest（几分钟）")
+    args = ap.parse_args()
+
+    print("=" * 60)
+    print("  交付包自检  %s" % ROOT)
+    print("=" * 60)
+
+    check_version(args.expect_version)
+    check_numbers()
+    check_rule_lock()
+    with tempfile.TemporaryDirectory() as td:
+        check_reports(td)
+    if args.with_tests:
+        check_tests()
+
+    failed = [r for r in results if not r[1]]
+    print("-" * 60)
+    if failed:
+        print("%s %d/%d 项未通过：" % (FAIL, len(failed), len(results)))
+        for name, _, detail in failed:
+            print("    - %s %s" % (name, detail))
+        return 1
+    print("%s 全部 %d 项通过：这包能交付。" % (PASS, len(results)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
