@@ -660,9 +660,13 @@ renderSuggestions();
                           for c in comps[:3])
             parts.append('<p class="sec-note mono">逐条证据（前 3 个组件的类描述符样本）：%s</p>' % esc(ev))
         else:
-            parts.append('<p class="sec-note">本包没有命中漏洞库覆盖的组件（%s 个组件的类路径均未出现）。'
-                         '这不等于没有第三方组件，只说明这份库不认识它们。</p>'
-                         % esc(str(db.get("components", 0) or 0)))
+            if sec.get("components_applicable") is False:
+                parts.append('<p class="sec-note">%s</p>'
+                             % esc(str(sec.get("components_note") or "本节对当前平台不适用。")))
+            else:
+                parts.append('<p class="sec-note">本包没有命中漏洞库覆盖的组件（%s 个组件的类路径均未出现）。'
+                             '这不等于没有第三方组件，只说明这份库不认识它们。</p>'
+                             % esc(str(db.get("components", 0) or 0)))
         if vul.get("count"):
             parts.append(
                 "<p class='sec-note'>库内 <b>%d</b> 条 CVE 与上述组件相关，全部标记为「需人工确认」"

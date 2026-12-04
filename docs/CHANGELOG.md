@@ -1,5 +1,25 @@
 # 更新日志
 
+## v19.10 (2026-12-04) — iOS 包不再把「不适用」写成「没命中组件」
+
+v19.8/v19.9 的「组件与硬编码密钥」是按 Android 的类描述符设计的。但 `ipa_scanner` 对 IPA 明确返回
+`all_classes: []`（iOS 包里没有 DEX），于是这一节在 IPA 上会走到"零组件"分支，报告原话是
+**「本包没有命中漏洞库覆盖的组件」**——这句话对 iOS 是错的：不是扫了没命中，是这段对 iOS 根本不成立。
+买家拿一份 IPA 报告来对，看到"扫了 6 个组件的库、一个都没命中"，很容易以为工具在 iOS 上也能做组件识别。
+
+这一版把话说清：
+
+- `run_security_section` 增加平台判定：非 Android 时输出 `components_applicable=False` 与
+  `components_note`（「iOS 包没有 DEX 类描述符，组件与 CVE 两段不适用……密钥段照常执行，扫的是 Mach-O 字符串表」），
+  并把这条同时写进 `notes`。
+- 五个呈现处（Word / PDF / HTML / Web 结果页 / Markdown+Excel）在"零组件"分支前先看这个开关：
+  不适用就直说不适用，不再说"没命中"。
+- 密钥段在 iOS 上**不关**：iOS 走 `ipa_scanner` 的字符串表，凭据模式照样能扫出来，这条通路是真的，没必要一起砍掉。
+- 新增 3 条测试（`tests/test_security_section.py` 共 15 条）：iOS 必须 `components_applicable=False`
+  且文案含「不适用」、密钥段仍然执行；Android 保持 applicable；四个渲染源都必须读这个开关。
+- 一处诚实的边界：本轮没有 IPA 样本，iOS 分支只用构造数据 + 静态渲染源验证，
+  真机 IPA 实测留待拿到样本后再补（写在这里，避免以后被当成已验证）。
+
 ## v19.9 (2026-12-04) — 组件与密钥补齐到 Excel / Markdown，八种产物口径一致
 
 v19.8 把「组件 / CVE / 硬编码密钥」做成了真结果，但只进了 Word、PDF、HTML、Web 结果页、JSON 五处。

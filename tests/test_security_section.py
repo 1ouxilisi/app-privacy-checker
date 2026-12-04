@@ -210,3 +210,49 @@ def test_markdown_carries_components_and_secrets(tmp_path):
     assert "OkHttp" in md and "CVE-2021-0341" in md
     assert "需版本确认" in md
     assert "不计入上面的高/中/低风险统计" in md
+
+def _ios_scan_data():
+    data = {"platform": "ios", "all_classes": [], "all_strings": ["api_key=AKIAIOSFODNN7EXAMPLE1234"],
+            "basic_info": {"app_name": "t", "bundle_id": "com.t", "version": "1"},
+            "permissions": [], "privacy_policy_files": []}
+    data["security"] = ss.run_security_section(data, db_path="")
+    return data
+
+
+def test_ios_package_says_not_applicable_instead_of_zero_components():
+    """iOS 没有 DEX 类描述符：不能写成“本包没有命中组件”，那是把不适用说成扫过。"""
+    data = _ios_scan_data()
+    sec = data["security"]
+    assert sec["components_applicable"] is False
+    assert "iOS" in sec["components_note"] and "不适用" in sec["components_note"]
+    assert sec["components_count"] == 0
+    # 密钥段在 iOS 上仍然成立（扫 Mach-O 字符串表），不能被一起关掉
+    assert sec["hardcoded_secrets"]["scanned_strings"] >= 1
+    assert any("iOS" in n for n in sec["notes"])
+
+
+def test_android_package_keeps_components_applicable():
+    data = _scan_data(["Lcom/squareup/okhttp3/Call;"])
+    data["platform"] = "android"
+    sec = ss.run_security_section(data, db_path="")
+    assert sec["components_applicable"] is True
+    assert sec["components_note"] == ""
+    assert sec["components_count"] == 1
+
+
+def test_renderers_honor_not_applicable_flag(tmp_path):
+    """四个渲染器都要先看 applicable，再决定说不适用还是说没命中。"""
+    from scanner.export_manager import ExportManager
+
+    data = _ios_scan_data()
+    out_md = str(tmp_path / "ios.md")
+    ExportManager.to_markdown(data, [], {"high": 0, "medium": 0, "low": 0, "info": 0, "total": 0}, out_md)
+    md = io.open(out_md, encoding="utf-8").read()
+    assert "不适用" in md and "未匹配到漏洞库中的组件" not in md
+
+    word_src = io.open(os.path.join(ROOT, "scanner", "report_gen.py"), encoding="utf-8").read()
+    html_src = io.open(os.path.join(ROOT, "scanner", "html_report.py"), encoding="utf-8").read()
+    pdf_src = io.open(os.path.join(ROOT, "scanner", "export_manager.py"), encoding="utf-8").read()
+    tpl = io.open(os.path.join(ROOT, "templates", "v17_scan_result.html"), encoding="utf-8").read()
+    for src in (word_src, html_src, pdf_src, tpl):
+        assert "components_applicable" in src

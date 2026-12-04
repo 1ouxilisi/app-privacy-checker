@@ -1,4 +1,4 @@
-# App 隐私合规检测工具 v19.9
+# App 隐私合规检测工具 v19.10
 
 一款面向企业和开发者的 **App 隐私合规自动化检测工具**，支持 Android APK 和 iOS IPA 双平台静态扫描，119 条检测规则，6 种报告格式（另支持 Markdown），静态代码与配置分析，隐私政策智能分析，重打包检测，数据仪表盘。
 
@@ -37,7 +37,7 @@
 - **隐私政策分析**：URL 提取、内容抓取、10 项必备条款检测、高风险表述识别、内部加权指数与档位（不代表合规评级）
 - **重打包检测**：9 种工具残留识别、签名一致性、Manifest 篡改、DEX 完整性、风险评分
 - **签名加固检测**：9 家加固厂商识别、混淆程度评估
-- **组件漏洞与硬编码密钥**：本地漏洞库 42 个组件 / 79 条 CVE 按类描述符边界匹配识别包内组件；版本号取不到时只标「需人工确认」，不计入风险统计；密钥扫 DEX 字符串表，命中值打码、不输出原始字符串。Word / PDF / HTML / 结果页 / JSON / Excel / Markdown 七处呈现一致（CSV 只放逐条结果，避免破坏 `read_csv`）
+- **组件漏洞与硬编码密钥**：本地漏洞库 42 个组件 / 79 条 CVE 按类描述符边界匹配识别包内组件；版本号取不到时只标「需人工确认」，不计入风险统计；密钥扫 DEX 字符串表，命中值打码、不输出原始字符串。Word / PDF / HTML / 结果页 / JSON / Excel / Markdown 七处呈现一致（CSV 只放逐条结果，避免破坏 `read_csv`）；iOS 包无类描述符，组件与 CVE 两段明写「不适用」，密钥段照常扫 Mach-O 字符串表
 
 ### 企业级功能
 - **批量扫描**：目录批量、递归扫描、任务队列
@@ -62,7 +62,7 @@ pip install -r requirements.txt
 
 ### 解包后先自检
 ```bash
-python tools/verify_package.py --expect-version 19.9
+python tools/verify_package.py --expect-version 19.10
 # 15 项逐条打勾：版本 / 口径 / 规则锁 / 七种报告产物 / 三套场景化包
 # 通过时最后一行是「全部 N 项通过：这包能交付。」，任何一项不对退非零
 ```
@@ -313,7 +313,7 @@ app-privacy-checker/
 │   ├── network_data.yaml     # 网络与数据 14条
 │   └── privacy_compliance.yaml # 隐私合规 15条
 ├── templates/ static/        # Web 页面模板与静态资源
-├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径 / 导出格式，共 813 项测试）
+├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径 / 导出格式，共 816 项测试）
 └── docs/                     # 文档
     ├── 用户手册.md            # 使用手册
     └── CHANGELOG.md          # 更新日志

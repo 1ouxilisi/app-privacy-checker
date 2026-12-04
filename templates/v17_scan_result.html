@@ -414,6 +414,8 @@
                 <li>{{ c.name }} <code>{{ c.package_prefix }}</code> · 类命中 {{ c.class_hits }} · 库内 CVE {{ c.cve_count }}</li>
                 {% endfor %}
             </ul>
+            {% elif sec.components_applicable is sameas false %}
+            <p class="muted" style="margin-top:8px">{{ sec.components_note }}</p>
             {% endif %}
             {% if (sec.vulnerabilities or {}).count %}
             <p class="muted" style="margin-top:8px">

@@ -212,12 +212,22 @@ def scan_strings_for_secrets(scan_data: dict) -> dict:
 def run_security_section(scan_data: dict, db_path: str = "") -> dict:
     """入口：组件 / CVE / 密钥三段，带口径与已知取不到的东西。"""
     db = _load_db(db_path)
+    # iOS 包没有 DEX 类描述符（ipa_scanner 明确给 all_classes=[]），
+    # 这时说"本包没有命中漏洞库覆盖的组件"是错的：不是没命中，是这段对 iOS 不适用。
+    # 密钥段仍然成立——iOS 扫的是 Mach-O 里的字符串表，这条通路是通的。
+    _plat = str(scan_data.get("platform") or "").lower()
+    components_applicable = _plat not in ("ios",)
+    components_note = "" if components_applicable else (
+        "iOS 包没有 DEX 类描述符，组件与 CVE 两段不适用（iOS 侧看 Info.plist / ATS / URL Scheme 那几节）；"
+        "密钥段照常执行，扫的是 Mach-O 字符串表。")
     inventory = build_component_inventory(scan_data, db)
     vulns = match_vulnerabilities(inventory, db)
     secrets = scan_strings_for_secrets(scan_data)
     return {
         "components": inventory["components"],
         "components_count": inventory["components_count"],
+        "components_applicable": components_applicable,
+        "components_note": components_note,
         "db": {
             "components": inventory["db_components"],
             "cves": inventory["db_cves"],
@@ -234,7 +244,7 @@ def run_security_section(scan_data: dict, db_path: str = "") -> dict:
             "本地漏洞库是快照（%d 组件 / %d 条 CVE），不是实时 NVD。"
             % (inventory["db_components"], inventory["db_cves"]),
             "密钥只报模式命中并打码，不展示原始字符串，是否有效需人工确认。",
-        ],
+        ] + ([components_note] if components_note else []),
         "limits": [
             "组件版本号：Android 包里通常不带 Maven 坐标版本，本工具不从字符串猜版本。",
             "运行行为：静态分析不判断这些组件是否被真正调用。",

@@ -1,5 +1,5 @@
 """
-v19.9 Web扫描服务 - 真实APK/IPA扫描引擎集成
+v19.10 Web扫描服务 - 真实APK/IPA扫描引擎集成
 功能：异步扫描任务管理、状态查询、结果持久化、扫描进度
 """
 import os
@@ -187,7 +187,7 @@ class WebScanService:
             logger.error(f"扫描失败: {task.scan_id}, 错误: {e}", exc_info=True)
 
     def _run_security_scan(self, file_path: str, scan_data: Dict) -> Dict:
-        """组件与硬编码密钥（v19.9：走 security_section，证据可复核、不进风险统计）"""
+        """组件与硬编码密钥（v19.10：走 security_section，证据可复核、不进风险统计）"""
         try:
             from scanner.security_section import run_security_section
             return run_security_section(scan_data)

@@ -318,7 +318,8 @@ class ExportManager:
                 ["组件", "包前缀", "语言", "命中类数", "库内 CVE"],
                 [[c.get("name", ""), c.get("package_prefix", ""), c.get("language", ""),
                   c.get("class_hits", 0), c.get("cve_count", 0)] for c in comps]
-                or [["未匹配到漏洞库中的组件", "", "", 0, 0]],
+                or [[(sec.get("components_note") if sec.get("components_applicable") is False
+                      else "未匹配到漏洞库中的组件"), "", "", 0, 0]],
                 [26, 34, 10, 12, 10],
             )
             cve_rows = [
@@ -439,7 +440,11 @@ class ExportManager:
                         mcell(c.get("name")), mcell(c.get("package_prefix")),
                         mcell(c.get("language")), c.get("class_hits", 0), c.get("cve_count", 0)))
             else:
-                lines.append("未匹配到漏洞库中的组件（不等于包内没有第三方库，只说明没有库内这批包前缀）。")
+                if sec.get("components_applicable") is False:
+                    lines.append(sec.get("components_note") or "本节对当前平台不适用。")
+                else:
+                    lines.append("未匹配到漏洞库中的组件（不等于包内没有第三方库，"
+                                 "只说明没有库内这批包前缀）。")
             lines.append("")
             cves = _vu.get("findings") or []
             if cves:
@@ -718,9 +723,14 @@ class ExportManager:
                     "逐条证据（前 3 个组件的类描述符样本）：%s"
                     % "；".join(_ev_bits).replace("&", "&amp;").replace("<", "&lt;"), small))
             else:
-                story.append(Paragraph(
-                    "本包没有命中漏洞库覆盖的组件（%d 个组件的类路径均未出现），"
-                    "不等于没有第三方组件——只是这份库不认识它们。" % (_db.get("components", 0) or 0), small))
+                if _sec.get("components_applicable") is False:
+                    story.append(Paragraph(
+                        str(_sec.get("components_note") or "本节对当前平台不适用。")
+                        .replace("&", "&amp;").replace("<", "&lt;"), small))
+                else:
+                    story.append(Paragraph(
+                        "本包没有命中漏洞库覆盖的组件（%d 个组件的类路径均未出现），"
+                        "不等于没有第三方组件——只是这份库不认识它们。" % (_db.get("components", 0) or 0), small))
             if _sec_vul.get("count"):
                 story.append(Paragraph(
                     "库内 %d 条 CVE 与上述组件相关（严重度分布：%s），全部标记为「需人工确认」："
