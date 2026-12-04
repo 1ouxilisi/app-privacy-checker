@@ -178,6 +178,11 @@ class IPAScanner:
         except Exception as e:
             print(f"[警告] 字符串提取失败: {e}")
 
+    def _artifact(self):
+        """检测对象指纹（IPA 与 APK 同口径，见 apk_scanner.file_artifact）。"""
+        from scanner.apk_scanner import file_artifact
+        return file_artifact(self.ipa_path)
+
     def get_basic_info(self):
         """获取应用基本信息"""
         return {
@@ -277,6 +282,7 @@ class IPAScanner:
         return {
             "platform": "ios",
             "basic_info": self.get_basic_info(),
+            "artifact": self._artifact(),
             "permissions": self.get_permission_list(),
             "permission_details": self.get_permissions(),
             "url_schemes": self._get_url_schemes(),

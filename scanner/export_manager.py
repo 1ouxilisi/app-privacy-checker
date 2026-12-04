@@ -54,6 +54,7 @@ class ExportManager:
                 "version": basic.get("version_name", basic.get("version", "")),
                 "platform": scan_data.get("platform", "android"),
             },
+            "artifact": scan_data.get("artifact") or {},
             "summary": summary,
             "scan_mode": scan_data.get("scan_mode") or "standard",
             "fast_index": scan_data.get("fast_index"),
@@ -161,6 +162,11 @@ class ExportManager:
         ]
         # 加固识别：静态结论是否完整，必须在汇总页第一屏就能看到
         info_rows.extend([list(r) for r in _packer_rows(_packer(scan_data))])
+        _art = scan_data.get("artifact") or {}
+        if _art.get("sha256"):
+            info_rows.append(["安装包指纹", "sha256 " + _art["sha256"]])
+        if _art.get("size_bytes"):
+            info_rows.append(["文件大小", "%.1f MB" % (_art["size_bytes"] / 1048576.0)])
         if _packer(scan_data).get("detected"):
             info_rows.append(["加固特征", "；".join(_packer(scan_data).get("evidence", [])[:3])])
         info_rows.extend([
@@ -466,6 +472,12 @@ class ExportManager:
              else "standard（androguard 全量解析）"],
             ["规则条数", str(scan_data.get("rule_count") or _rule_total())],
         ]
+        _art = scan_data.get("artifact") or {}
+        if _art.get("sha256"):
+            scope.append(["安装包指纹", "sha256 %s" % _art["sha256"]])
+        if _art.get("size_bytes"):
+            scope.append(["文件大小", "%.1f MB（%d 字节）" % (
+                _art["size_bytes"] / 1048576.0, _art["size_bytes"])])
         scope.extend([[k, v] for k, v in _packer_rows(_packer(scan_data))])
         scope.extend([
             ["DEX 文件数", str(diag.get("dex_files", fx.get("dex_files", "-")))],

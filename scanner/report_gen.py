@@ -182,6 +182,12 @@ class ReportGenerator:
             ["Receiver 数", str(len(scan_data.get("receivers", [])))],
             ["Provider 数", str(len(scan_data.get("providers", [])))],
         ]
+        _art = scan_data.get("artifact") or {}
+        if _art.get("sha256"):
+            info_rows.append(["安装包指纹", "sha256 " + _art["sha256"]])
+        if _art.get("size_bytes"):
+            info_rows.append(["文件大小", "%.1f MB（%d 字节）" % (
+                _art["size_bytes"] / 1048576.0, _art["size_bytes"])])
         _pk = scan_data.get("packer") or {}
         if _pk:
             info_rows.append(["代码完整度",

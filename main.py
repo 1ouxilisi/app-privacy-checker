@@ -73,6 +73,13 @@ def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False, use
     if cached:
         # 命中历史缓存：跳过解析与规则匹配，直接复用上次结果
         scan_data = cached.get("scan_data")
+        # 老缓存里没有包指纹（artifact 是后加的），报告要能自证扫的是哪个文件，这里补算
+        if isinstance(scan_data, dict) and not (scan_data.get("artifact") or {}).get("sha256"):
+            try:
+                from scanner.apk_scanner import file_artifact
+                scan_data["artifact"] = file_artifact(file_path)
+            except Exception:
+                pass
         results = cached.get("results")
         summary = cached.get("summary") or {}
         if not summary.get("total"):

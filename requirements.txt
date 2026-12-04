@@ -1,4 +1,4 @@
-# App隐私合规检测系统 v19.0 - 核心依赖
+# App隐私合规检测系统 v19.1 - 核心依赖
 # 安装命令: pip install -r requirements.txt
 # 开发/测试/打包工具见 requirements-dev.txt（不在生产依赖内）
 

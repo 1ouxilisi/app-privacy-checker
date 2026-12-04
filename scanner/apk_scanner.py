@@ -23,6 +23,27 @@ from androguard.core.apk import APK
 from androguard.core.dex import DEX
 
 
+def file_artifact(path):
+    """检测对象指纹：报告要能回答「你扫的确实是这个文件吗」。
+
+    只用标准库，分块读，几十上百 MB 的包也不吃内存；读不了就返回 None 字段而不抛。
+    """
+    import hashlib
+    import os as _os
+
+    out = {"sha256": "", "size_bytes": 0, "file_name": _os.path.basename(path or "")}
+    try:
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+        out["sha256"] = h.hexdigest()
+        out["size_bytes"] = _os.path.getsize(path)
+    except Exception:
+        pass
+    return out
+
+
 class APKScanner:
     """APK 静态扫描器"""
 
@@ -315,6 +336,7 @@ class APKScanner:
         """获取完整的扫描数据，供规则引擎使用"""
         return {
             "basic_info": self.get_basic_info(),
+            "artifact": file_artifact(self.apk_path),
             "permissions": self.get_permissions(),
             "activities": self.get_activities(),
             "services": self.get_services(),

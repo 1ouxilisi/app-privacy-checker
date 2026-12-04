@@ -25,6 +25,7 @@ class HTMLReportGenerator:
         summary_json = json.dumps(summary, ensure_ascii=False)
         basic_json = json.dumps(basic, ensure_ascii=False)
         permissions = scan_data.get("permissions", [])
+        artifact = scan_data.get("artifact") or {}
         permissions_json = json.dumps(permissions, ensure_ascii=False)
 
         # 权限申请点：哪条权限、谁在申请、证据到哪一级（口径与 tools/permission_map.py 共用）
@@ -381,6 +382,8 @@ body {{
         <tr><td>版本</td><td>{basic.get('version_name', basic.get('version', '未知'))} ({basic.get('version_code', basic.get('build', '未知'))})</td></tr>
         <tr><td>最低系统版本</td><td>{basic.get('min_sdk', basic.get('min_ios', '未知'))}</td></tr>
         <tr><td>声明权限数</td><td>{len(permissions)}</td></tr>
+        <tr><td>安装包指纹</td><td style="font-family:var(--mono,monospace);font-size:12px;word-break:break-all">{artifact.get('sha256', '') or '未计算'}</td></tr>
+        <tr><td>文件大小</td><td>{'%.1f MB' % (artifact.get('size_bytes', 0) / 1048576.0) if artifact.get('size_bytes') else '未知'}</td></tr>
     </table>
 </div>
 
