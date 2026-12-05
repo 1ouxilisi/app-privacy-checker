@@ -48,15 +48,7 @@
                 <div class="role-name">{{ role.name }}</div>
                 <div class="role-desc">{{ role.desc }}</div>
                 <ul class="role-features">
-                    {% if role.id == 'analyst' %}
-                    <li>深度代码审计</li><li>漏洞扫描</li><li>RASP运行时保护</li>
-                    {% elif role.id == 'compliance' %}
-                    <li>隐私合规检测</li><li>风险指数（内部）</li><li>整改清单</li>
-                    {% elif role.id == 'developer' %}
-                    <li>快速扫描</li><li>修复建议</li><li>CI/CD集成</li>
-                    {% else %}
-                    <li>数据看板</li><li>风险汇总</li><li>趋势分析</li>
-                    {% endif %}
+                    {% for f in role.features %}<li>{{ f }}</li>{% endfor %}
                 </ul>
             </a>
             {% endfor %}
@@ -66,16 +58,14 @@
             <a href="/api/v17/health" class="btn btn-secondary">API状态</a>
         </div>
         <div class="stats-bar">
-            <div class="stat-item"><div class="stat-value">119</div><div class="stat-label">检测规则</div></div>
-            <div class="stat-item"><div class="stat-value">79</div><div class="stat-label">CVE（42 组件）</div></div>
-            <div class="stat-item"><div class="stat-value">35</div><div class="stat-label">RASP规则</div></div>
-            <div class="stat-item"><div class="stat-value">6</div><div class="stat-label">报告格式</div></div>
-            <div class="stat-item"><div class="stat-value">53</div><div class="stat-label">扫描模块</div></div>
+            <div class="stat-item"><div class="stat-value">{{ home.rules }}</div><div class="stat-label">检测规则（SDK {{ home.sdk }}）</div></div>
+            <div class="stat-item"><div class="stat-value">{{ home.cve_unique }}</div><div class="stat-label">CVE 去重数（{{ home.cve_entries }} 条版本区间 / {{ home.components }} 组件）</div></div>
+            <div class="stat-item"><div class="stat-value">{{ home.modules }}</div><div class="stat-label">扫描模块</div></div>
+            <div class="stat-item"><div class="stat-value">{{ home.formats }}</div><div class="stat-label">报告格式</div></div>
         </div>
     </div>
     <div class="footer">
         <p>App隐私合规检测工具 {{ version }} · 产品化收敛版 · {{ year }}</p>
-        <p>已注册蓝图: {{ blueprints|join(', ') }}</p>
     </div>
 </body>
 </html>

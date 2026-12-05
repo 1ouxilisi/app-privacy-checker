@@ -1,5 +1,5 @@
 """
-v19.16 Web扫描服务 - 真实APK/IPA扫描引擎集成
+v19.17 Web扫描服务 - 真实APK/IPA扫描引擎集成
 功能：异步扫描任务管理、状态查询、结果持久化、扫描进度
 """
 import os
@@ -87,6 +87,8 @@ class WebScanService:
         self._lock = threading.Lock()
         self._slots = threading.Semaphore(self.MAX_CONCURRENCY)
         self._waiting = 0
+        # 服务重启后内存任务表清空，但结果还在盘上：磁盘摘要缓存（scan_id -> (mtime, dict)）
+        self._disk_cache: Dict[str, tuple] = {}
         self._rules_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'rules')
         self.upload_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'uploads')
         # 上次进程留下的包：服务重启后没人再需要它们（结果已落盘），一并清掉
@@ -176,7 +178,7 @@ class WebScanService:
             task.message = "正在解析文件..."
 
             # 1. 规则引擎先建：扫描器要靠它的匹配过滤器去建"调用点 / 权限申请点"索引
-            #    （v19.16：此前这里直接 APKScanner(path) 不传 filters，scanner 里
+            #    （v19.17：此前这里直接 APKScanner(path) 不传 filters，scanner 里
             #     `if not self.filters: return` 一路空转，call_sites / perm_requests 恒为 {}，
             #     网页版因此比命令行少 10 条命中、权限申请点对照表也是空的）
             from scanner.apk_scanner import APKScanner
@@ -313,7 +315,7 @@ class WebScanService:
             self._slots.release()
 
     def _run_security_scan(self, file_path: str, scan_data: Dict, results=None) -> Dict:
-        """组件与硬编码密钥（v19.16：走 security_section，证据可复核、不进风险统计）"""
+        """组件与硬编码密钥（v19.17：走 security_section，证据可复核、不进风险统计）"""
         try:
             from scanner.security_section import run_security_section
             return run_security_section(scan_data, results=results)
@@ -328,7 +330,7 @@ class WebScanService:
             }
 
     def _save_result(self, task: ScanTask) -> bool:
-        """保存扫描结果到文件（v19.16：落盘前裁掉原始字符串表/方法表）"""
+        """保存扫描结果到文件（v19.17：落盘前裁掉原始字符串表/方法表）"""
         if not task.result:
             return False
         result_file = os.path.join(self.results_dir, f"{task.scan_id}.json")
@@ -392,12 +394,56 @@ class WebScanService:
         with self._lock:
             return self.tasks.get(scan_id)
 
-    def get_task_status(self, scan_id: str) -> Optional[Dict]:
-        """获取任务状态（字典格式）"""
-        task = self.get_task(scan_id)
-        if not task:
+    def _disk_status(self, scan_id: str) -> Optional[Dict]:
+        """服务重启后从落盘结果恢复一条"已完成"状态。
+
+        内存任务表在重启后就空了，但 scan_results/ 里的 JSON 还在。过去这段时间
+        状态接口返回 404、报告下载也 404，结果页却能看——同一份结果三种命。
+        """
+        if not self._SCAN_ID_RE.match(scan_id or ''):
             return None
-        return task.to_dict()
+        path = os.path.join(self.results_dir, f"{scan_id}.json")
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            return None
+        hit = self._disk_cache.get(scan_id)
+        if hit and hit[0] == mtime:
+            return hit[1]
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return None
+        summary = data.get('summary') or {}
+        info = data.get('app_info') or {}
+        ts = datetime.fromtimestamp(mtime).isoformat(timespec='seconds')
+        entry = {
+            'scan_id': scan_id,
+            'filename': info.get('app_name') or info.get('package_name') or scan_id,
+            'platform': info.get('platform', 'android'),
+            'scan_type': data.get('scan_mode') or 'full',
+            'depth': 'normal',
+            'status': 'completed',
+            'progress': 100,
+            'message': '服务重启后从磁盘结果恢复（内存任务表已清空）',
+            'created_at': ts,
+            'started_at': ts,
+            'completed_at': ts,
+            'error': None,
+            'has_result': True,
+            'from_disk': True,
+            'summary': summary,
+        }
+        self._disk_cache[scan_id] = (mtime, entry)
+        return entry
+
+    def get_task_status(self, scan_id: str) -> Optional[Dict]:
+        """获取任务状态（字典格式）；内存里没有就回落到磁盘结果。"""
+        task = self.get_task(scan_id)
+        if task:
+            return task.to_dict()
+        return self._disk_status(scan_id)
 
     def get_task_result(self, scan_id: str) -> Optional[Dict]:
         """获取扫描结果"""
@@ -415,10 +461,30 @@ class WebScanService:
         return task.result
 
     def list_tasks(self, limit: int = 20) -> List[Dict]:
-        """列出最近的扫描任务"""
+        """列出最近的扫描任务；内存里的排前面，磁盘里没被占位的补后面。
+
+        重启后内存任务表是空的，但客户回来找上一次的扫描时不该看到空列表。
+        """
         with self._lock:
             tasks = sorted(self.tasks.values(), key=lambda t: t.created_at, reverse=True)
-            return [t.to_dict() for t in tasks[:limit]]
+            out = [t.to_dict() for t in tasks[:limit]]
+            known = {d['scan_id'] for d in out}
+        if len(out) >= limit:
+            return out
+        try:
+            names = sorted((n for n in os.listdir(self.results_dir) if n.endswith('.json')), reverse=True)
+        except OSError:
+            return out
+        for name in names:
+            if len(out) >= limit:
+                break
+            sid = name[:-5]
+            if sid in known:
+                continue
+            entry = self._disk_status(sid)
+            if entry:
+                out.append(entry)
+        return out
 
     def get_stats(self) -> Dict:
         """获取扫描统计"""

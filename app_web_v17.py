@@ -1,10 +1,11 @@
 """
-v19.16 Web集成启动器 - 产品化收敛版
+v19.17 Web集成启动器 - 产品化收敛版
 自动注册所有安全蓝图，提供角色化首页和统一扫描入口
 使用方式：python app_web_v17.py
 """
 import os
 import sys
+import json
 import logging
 import secrets
 from datetime import datetime
@@ -76,7 +77,7 @@ def _upload_too_large(_err):
 
 blueprints_registered = []
 
-# v19.16 真实扫描服务
+# v19.17 真实扫描服务
 try:
     from scanner.web_scan_service import get_web_scan_service
     scan_service = get_web_scan_service()
@@ -94,18 +95,64 @@ except Exception as e:
     logger.warning(f"注册 web_integration 失败: {e}")
 
 
+_HOME_STATS = None
+
+
+def _home_stats():
+    """首页统计条：数字全部现算（numbers.json + 漏洞库），不手写。"""
+    global _HOME_STATS
+    if _HOME_STATS is not None:
+        return _HOME_STATS
+    nums = {}
+    try:
+        with open(os.path.join(PROJECT_ROOT, 'docs', 'numbers.json'), encoding='utf-8') as f:
+            nums = json.load(f)
+    except (OSError, ValueError):
+        pass
+    comps = entries = unique = 0
+    try:
+        with open(os.path.join(PROJECT_ROOT, 'data', 'vulnerability_database.json'), encoding='utf-8') as f:
+            db = json.load(f)
+        c = db.get('components', {})
+        comps = len(c)
+        items = [v for x in c.values() for v in x.get('vulnerabilities', [])]
+        entries = len(items)
+        unique = len({v.get('cve') for v in items if v.get('cve')})
+    except (OSError, ValueError):
+        pass
+    _HOME_STATS = {
+        'rules': nums.get('rules_total', 0),
+        'sdk': nums.get('sdk_rules', 0),
+        'modules': nums.get('scanner_modules', 0),
+        'cve_unique': unique,
+        'cve_entries': entries,
+        'components': comps,
+        'formats': 6,
+    }
+    return _HOME_STATS
+
+
 @app.route('/')
 def index():
     roles = [
-        {'id': 'analyst', 'name': '安全分析师', 'desc': '深度代码审计、漏洞扫描、RASP、API安全', 'icon': 'shield'},
-        {'id': 'compliance', 'name': '合规专员', 'desc': '隐私合规检测、权限分析、命中结构、整改清单', 'icon': 'check'},
-        {'id': 'developer', 'name': '开发者', 'desc': '快速扫描、修复建议、CI/CD集成、增量扫描', 'icon': 'code'},
-        {'id': 'manager', 'name': '管理者', 'desc': '数据看板、风险汇总、趋势分析、团队管理', 'icon': 'chart'},
+        {'id': 'analyst', 'name': '安全分析师', 'icon': 'shield',
+         'desc': '漏洞扫描、硬编码检测、组件 CVE、SDK 指纹',
+         'features': ['漏洞扫描', '硬编码检测', '组件 CVE', 'SDK 指纹']},
+        {'id': 'compliance', 'name': '合规专员', 'icon': 'check',
+         'desc': '隐私合规检测、权限分析、命中结构、整改清单',
+         'features': ['隐私合规检测', '权限分析', '命中结构', '整改清单']},
+        {'id': 'developer', 'name': '开发者', 'icon': 'code',
+         'desc': '快速扫描、修复建议、CI/CD 退出码、哈希缓存',
+         'features': ['快速扫描', '修复建议', 'CI/CD 退出码', '哈希缓存']},
+        {'id': 'manager', 'name': '管理者', 'icon': 'chart',
+         'desc': '实测看板、风险汇总、三套交付报告、整改前后对比',
+         'features': ['实测看板', '风险汇总', '三套报告', '差异对比']},
     ]
-    return render_template('v17_dashboard.html', roles=roles, blueprints=blueprints_registered, version=TOOL_VERSION, year=datetime.now().year)
+    return render_template('v17_dashboard.html', roles=roles, home=_home_stats(),
+                           version=TOOL_VERSION, year=datetime.now().year)
 
 
-# v19.16 角色能力三态：ready=界面上真有入口且报告里能看见；partial=有实现但覆盖有限；planned=只有设计，未接入
+# v19.17 角色能力三态：ready=界面上真有入口且报告里能看见；partial=有实现但覆盖有限；planned=只有设计，未接入
 ROLE_FEATURES = {
     'analyst': {'name': '安全分析师', 'features': [
         {'name': '漏洞扫描', 'state': 'ready', 'href': '/scan',
@@ -207,7 +254,7 @@ def role_dashboard(role_name):
 
 @app.route('/scan', methods=['GET', 'POST'])
 def unified_scan():
-    """v19.16 统一扫描入口 - 接入真实扫描引擎"""
+    """v19.17 统一扫描入口 - 接入真实扫描引擎"""
     if request.method == 'POST':
         if 'file' not in request.files:
             return jsonify({"error": "未选择文件"}), 400
@@ -234,7 +281,7 @@ def unified_scan():
 
 @app.route('/scan/<scan_id>')
 def scan_result(scan_id):
-    """扫描结果页面 - v19.16 接入真实数据"""
+    """扫描结果页面 - v19.17 接入真实数据"""
     task_status = None
     result_data = None
     if SCAN_SERVICE_ENABLED and scan_service:
@@ -299,7 +346,7 @@ def api_scan_list():
 def download_report(scan_id, report_type):
     """下载场景化报告包（监管版/开发版/管理版），真的生成 zip 再发。
 
-    v19.16 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
+    v19.17 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
     页面上三个按钮点了等于没点。现在按扫描任务里存的真实结果现生成三包，发对应那个 zip。
     """
     valid_types = {'regulatory': '监管版', 'developer': '开发版', 'manager': '管理版'}
@@ -307,10 +354,11 @@ def download_report(scan_id, report_type):
         return jsonify({"error": "无效的报告类型"}), 400
     if not SCAN_SERVICE_ENABLED or not scan_service:
         return jsonify({"error": "扫描服务未启用：场景化报告包需要 Web 扫描服务的结果"}), 503
-    if scan_service.get_task(scan_id) is None:
-        return jsonify({"error": "扫描任务不存在：%s" % scan_id}), 404
     result = scan_service.get_task_result(scan_id)
     if not result or not result.get("scan_data"):
+        # 内存里没有任务，且磁盘也没结果：才判"不存在"；有任务但没扫完则是 409
+        if scan_service.get_task(scan_id) is None:
+            return jsonify({"error": "扫描任务不存在：%s" % scan_id}), 404
         return jsonify({"error": "任务尚未完成，结果还不可用"}), 409
 
     from scanner.report_packager import get_report_packager
