@@ -1,5 +1,45 @@
 # 更新日志
 
+## v19.12 (2026-12-05) — 网页版跑一次就暴露的四个缺陷：命中少 10 条、可复核字段缺、结果页缺表、落盘 20 MB
+
+这一版没有新功能，全是"把 Web 入口真的跑一遍"才浮出来的问题。起因很朴素：按对外说法把
+`python app_web_v17.py` 起来、上传同一份 `test_app.apk`，网页版报 18 项，命令行报 28 项。
+
+**1）网页版没把规则过滤器交给扫描器（根因）**
+`web_scan_service` 直接 `APKScanner(path)`，而 `apk_scanner._build_call_sites()` 开头是
+`if not self.filters: return`。于是网页版的 `call_sites` / `perm_requests` 恒为 `{}`：
+- 依赖"应用自有代码调用点"的 10 条规则全部漏掉（BEH-001/004/005/009/011/013/014、DATA-002/003、NET-003）；
+- 权限申请点对照表在网页侧没有任何数据（v19.1 的能力只在 PDF/Word 生效）。
+修法：先建 `RuleEngine`，取 `engine.match_filters()`，再构造 `APKScanner(path, filters=...)`；
+失败时打警告继续，不把整个扫描拖死。
+
+**2）网页版结果没有"可复核三行"**
+命令行 JSON 一直有 `rule_count` / `scan_mode` / `parse_diagnostics` / `ruleset`，网页结果顶层只有
+12 个键，这些全缺——产品页写的"客户不信结论就看这三行"在网页版查不到。现在与命令行同构，
+另加 `version` / `artifact` / `call_site_stats`。
+
+**3）结果页从未渲染权限申请点对照表**
+PDF 第三节、Word 有，网页结果页没有。现在加两张卡：`本次扫描的可复核三行`（规则条数 / 扫描模式 /
+解析异常 / 版本 / 规则集指纹）与 `权限申请点对照表`（前 10 条，按证据级别从强到弱，标申请点与归属）。
+权限行由 `permission_view.permission_rows()` 现算，和 PDF/Word 同一套口径，不另写一份。
+
+**4）重启后历史结果页变空壳 + 每次扫描落盘 20.3 MB**
+`scan_result` 路由先判断内存里的 `task_status == completed`，重启后任务不在内存，落盘结果读不到，
+页面成了 11 KB 的空壳。改为直接从 `get_task_result()` 取（它有磁盘回读），`task_status` 缺失时补一个完成态。
+落盘则加上 `_trim_for_disk()`：`all_methods` / `all_strings` 两张原始表清空，长度记进
+`trimmed_for_disk`，`parse_diagnostics` 的计数不动。实测同一包 20.30 MB → 1.41 MB，页面与三套报告包不变。
+
+**实测（test_app.apk，同一规则集）**
+- 修前网页：18 项（高 0 / 中 2 / 低 16），`call_sites=0`、`perm_requests=0`、无 scan_mode
+- 修后网页：28 项（高 0 / 中 11 / 低 17），与命令行逐条一致；`call_sites.kept_targets=455`、
+  `perm_requests=5`、`rule_count=119`、`scan_mode=standard`、`parse_errors=0`
+- 结果页 41.7 KB，`权限申请点对照表` / `可复核三行` / `组件与硬编码密钥` 三块都在；重启后仍能打开
+- 三套包 `regulatory` 30.4 KB、`developer` 13.7 KB、`manager` 34.6 KB，全部 200
+
+新增 6 条测试（`tests/test_web_v1912_parity.py`），钉住：过滤器必须传给 scanner 且顺序正确、
+结果字段同构、瘦身只裁原始表不动计数、落盘确实写裁剪后的内容、模板两块与路由传参、
+重启后走磁盘回读。
+
 ## v19.11 (2026-12-04) — 「组件 6 个」不等于「包里只有 6 个库」
 
 v19.8 起报告里有「组件与硬编码密钥」一节，组件来自本地漏洞库的 42 个包前缀做边界匹配。

@@ -258,7 +258,7 @@ def test_renderers_honor_not_applicable_flag(tmp_path):
         assert "components_applicable" in src
 
 # ---------------------------------------------------------------------------
-# v19.11：规则侧 SDK 指纹 vs 漏洞库组件，两套口径必须分开列
+# v19.12：规则侧 SDK 指纹 vs 漏洞库组件，两套口径必须分开列
 # ---------------------------------------------------------------------------
 
 def _sdk_result(rid="SDK-001", name="集成友盟统计 SDK", risk="medium"):

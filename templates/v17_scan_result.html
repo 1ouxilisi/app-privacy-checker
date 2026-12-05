@@ -390,6 +390,50 @@
         </div>
         {% endif %}
 
+        {% if result_data and (result_data.rule_count or result_data.scan_mode) %}
+        <div class="card" style="margin:16px 0">
+            <h3 style="margin-bottom:8px">本次扫描的可复核三行</h3>
+            <div class="fp-stats">
+                <span>规则条数：{{ result_data.rule_count or '—' }}</span>
+                <span>扫描模式：{{ result_data.scan_mode or '—' }}</span>
+                <span>解析异常：{{ (result_data.parse_diagnostics or {}).get('parse_errors') if result_data.parse_diagnostics else '—' }}</span>
+                <span>工具版本：{{ result_data.version or version }}</span>
+                <span>规则集指纹：{{ ((result_data.ruleset or {}).combined or '—')[:16] }}</span>
+            </div>
+            <p class="muted" style="margin-top:8px">
+                这几项随结果一起落盘，不是页面上现算的：规则条数读 <code>rules/rules_manifest.json</code>，
+                规则集指纹与 PDF/Word 报告里印的是同一个值，解析异常为 0 才说明没有静默失败。
+                客户不信结论时，看这一行比听解释有用。
+            </p>
+        </div>
+        {% endif %}
+
+        {% if perm_rows %}
+        <div class="card" style="margin:16px 0">
+            <h3 style="margin-bottom:8px">权限申请点对照表（{{ perm_rows|length }}）</h3>
+            <p class="muted" style="margin-bottom:8px">{{ perm_brief }}。「方法级精确」指同一个方法体里既调了 <code>requestPermissions</code>、又出现这条权限名；「仅清单声明」只说明 Manifest 里有，不代表代码申请过。</p>
+            <table class="perm-table">
+                <thead>
+                    <tr><th>权限</th><th>风险</th><th>证据级别</th><th>申请点（前 2 个）</th><th>归属</th></tr>
+                </thead>
+                <tbody>
+                    {% for row in perm_rows[:10] %}
+                    <tr>
+                        <td><code>{{ row.perms|join(' / ') }}</code></td>
+                        <td>{{ {'high': '高', 'medium': '中', 'low': '低'}.get(row.risk, row.risk or '—') }}</td>
+                        <td>{{ row.level }}</td>
+                        <td><code>{{ row.classes[:2]|join(' / ') if row.classes else '—' }}</code></td>
+                        <td>{{ row.origins|join('、') if row.origins else '—' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% if perm_rows|length > 10 %}
+            <p class="muted" style="margin-top:6px">只显示前 10 条（按证据级别从强到弱）；完整表在 PDF 第三节 / Word 的报告导出里。</p>
+            {% endif %}
+        </div>
+        {% endif %}
+
         {% if result_data.security %}
         {% set sec = result_data.security %}
         <div class="card" style="margin:16px 0">

@@ -1,5 +1,5 @@
 """
-v19.11 Web扫描服务 - 真实APK/IPA扫描引擎集成
+v19.12 Web扫描服务 - 真实APK/IPA扫描引擎集成
 功能：异步扫描任务管理、状态查询、结果持久化、扫描进度
 """
 import os
@@ -13,6 +13,8 @@ from typing import Dict, List, Optional
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from scanner.version import __version__  # noqa: E402  版本单一来源
 
 logger = logging.getLogger(__name__)
 
@@ -89,14 +91,25 @@ class WebScanService:
             task.progress = 10
             task.message = "正在解析文件..."
 
-            # 1. 创建扫描器
+            # 1. 规则引擎先建：扫描器要靠它的匹配过滤器去建"调用点 / 权限申请点"索引
+            #    （v19.12：此前这里直接 APKScanner(path) 不传 filters，scanner 里
+            #     `if not self.filters: return` 一路空转，call_sites / perm_requests 恒为 {}，
+            #     网页版因此比命令行少 10 条命中、权限申请点对照表也是空的）
             from scanner.apk_scanner import APKScanner
             from scanner.ipa_scanner import IPAScanner
+            from scanner.rule_engine import RuleEngine
+
+            engine = RuleEngine(self._rules_dir)
+            engine_filters = None
+            try:
+                engine_filters = engine.match_filters()
+            except Exception as e:
+                logger.warning(f"取规则过滤器失败（调用点与权限申请点索引将缺失）: {e}")
 
             if task.platform == "iOS":
                 scanner = IPAScanner(task.file_path)
             else:
-                scanner = APKScanner(task.file_path)
+                scanner = APKScanner(task.file_path, filters=engine_filters)
 
             task.progress = 30
             task.message = "正在提取应用信息..."
@@ -109,9 +122,7 @@ class WebScanService:
             task.progress = 50
             task.message = "正在运行规则检测..."
 
-            # 3. 运行规则引擎
-            from scanner.rule_engine import RuleEngine
-            engine = RuleEngine(self._rules_dir)
+            # 3. 运行规则引擎（engine 已在上方建好）
             results = engine.run(scan_data)
             summary = engine.summarize(results)
 
@@ -125,12 +136,36 @@ class WebScanService:
             task.message = "正在整理结果..."
 
             # 5. 整理结果
+            #    与命令行 JSON 同构：可复核三行（rule_count / scan_mode /
+            #    parse_diagnostics.parse_errors）在网页侧原来根本没有，结果页和
+            #    三套报告包拿不到"这次用了多少条规则、走的哪种模式、解析有没有静默失败"。
+            _basic = scan_data.get("basic_info") or {}
+            try:
+                from scanner.export_manager import _rule_total
+                _rules_count = _rule_total()
+            except Exception:
+                _rules_count = 0
             full_result = {
                 "scan_id": task.scan_id,
                 "filename": task.filename,
                 "platform": task.platform,
                 "scan_type": task.scan_type,
                 "depth": task.depth,
+                "version": "v" + __version__,
+                "rule_count": _rules_count,
+                "app_info": {
+                    "app_name": _basic.get("app_name", ""),
+                    "package_name": _basic.get("package_name", _basic.get("bundle_id", "")),
+                    "version": _basic.get("version_name", _basic.get("version", "")),
+                    "platform": scan_data.get("platform", "android"),
+                },
+                "artifact": scan_data.get("artifact") or {},
+                "ruleset": scan_data.get("ruleset") or {},
+                "scan_mode": scan_data.get("scan_mode") or "standard",
+                "fast_index": scan_data.get("fast_index"),
+                "parse_diagnostics": scan_data.get("parse_diagnostics") or {},
+                "packer": scan_data.get("packer") or {},
+                "call_site_stats": scan_data.get("call_site_stats") or {},
                 "scan_data": scan_data,
                 "results": results,
                 "summary": summary,
@@ -187,7 +222,7 @@ class WebScanService:
             logger.error(f"扫描失败: {task.scan_id}, 错误: {e}", exc_info=True)
 
     def _run_security_scan(self, file_path: str, scan_data: Dict, results=None) -> Dict:
-        """组件与硬编码密钥（v19.11：走 security_section，证据可复核、不进风险统计）"""
+        """组件与硬编码密钥（v19.12：走 security_section，证据可复核、不进风险统计）"""
         try:
             from scanner.security_section import run_security_section
             return run_security_section(scan_data, results=results)
@@ -202,15 +237,39 @@ class WebScanService:
             }
 
     def _save_result(self, task: ScanTask):
-        """保存扫描结果到文件"""
+        """保存扫描结果到文件（v19.12：落盘前裁掉原始字符串表/方法表）"""
         if not task.result:
             return
         result_file = os.path.join(self.results_dir, f"{task.scan_id}.json")
         try:
+            payload = self._trim_for_disk(task.result)
             with open(result_file, 'w', encoding='utf-8') as f:
-                json.dump(task.result, f, ensure_ascii=False, indent=2, default=str)
+                json.dump(payload, f, ensure_ascii=False, indent=2, default=str)
         except Exception as e:
             logger.error(f"保存扫描结果失败: {e}")
+
+    # 单次扫描的原始表：all_methods 十万条、all_strings 十几万条，落盘占九成体积。
+    # 规则结果、组件/密钥、权限申请点都在扫描时算完并已在结果里，回读不需要这些原表；
+    # 报告里"扫了多少"看 parse_diagnostics，所以裁掉不会让任何一节变空。
+    _TRIM_KEYS = ("all_methods", "all_strings")
+
+    def _trim_for_disk(self, result: Dict) -> Dict:
+        out = dict(result)
+        scan_data = out.get("scan_data")
+        if not isinstance(scan_data, dict):
+            return out
+        sd = dict(scan_data)
+        trimmed = {}
+        for key in self._TRIM_KEYS:
+            val = sd.get(key)
+            if isinstance(val, (list, tuple, dict)) and val:
+                trimmed[key] = len(val)
+                sd[key] = [] if not isinstance(val, dict) else {}
+        if trimmed:
+            sd["trimmed_for_disk"] = trimmed
+            out["scan_data"] = sd
+            out["trimmed_for_disk"] = trimmed
+        return out
 
     def get_task(self, scan_id: str) -> Optional[ScanTask]:
         """获取扫描任务"""

@@ -1,5 +1,5 @@
 """
-v19.11 Web集成启动器 - 产品化收敛版
+v19.12 Web集成启动器 - 产品化收敛版
 自动注册所有安全蓝图，提供角色化首页和统一扫描入口
 使用方式：python app_web_v17.py
 """
@@ -66,7 +66,7 @@ os.makedirs(os.path.join(PROJECT_ROOT, 'reports'), exist_ok=True)
 
 blueprints_registered = []
 
-# v19.11 真实扫描服务
+# v19.12 真实扫描服务
 try:
     from scanner.web_scan_service import get_web_scan_service
     scan_service = get_web_scan_service()
@@ -111,7 +111,7 @@ def role_dashboard(role_name):
 
 @app.route('/scan', methods=['GET', 'POST'])
 def unified_scan():
-    """v19.11 统一扫描入口 - 接入真实扫描引擎"""
+    """v19.12 统一扫描入口 - 接入真实扫描引擎"""
     if request.method == 'POST':
         if 'file' not in request.files:
             return jsonify({"error": "未选择文件"}), 400
@@ -135,14 +135,34 @@ def unified_scan():
 
 @app.route('/scan/<scan_id>')
 def scan_result(scan_id):
-    """扫描结果页面 - v19.11 接入真实数据"""
+    """扫描结果页面 - v19.12 接入真实数据"""
     task_status = None
     result_data = None
     if SCAN_SERVICE_ENABLED and scan_service:
         task_status = scan_service.get_task_status(scan_id)
-        if task_status and task_status['status'] == 'completed':
-            result_data = scan_service.get_task_result(scan_id)
-    return render_template('v17_scan_result.html', scan_id=scan_id, version=TOOL_VERSION, task_status=task_status, result_data=result_data)
+        # 重启后任务不在内存里，但结果已经落盘；不从这里回读的话，
+        # 历史结果页会变成一个空壳（客户拿到的链接隔天就"打不开内容"）。
+        result_data = scan_service.get_task_result(scan_id)
+        if result_data and not task_status:
+            task_status = {"status": "completed", "progress": 100, "message": "扫描完成",
+                           "filename": (result_data or {}).get("filename", "")}
+    # 权限申请点对照表：命令行 PDF/Word 早就有，网页结果页一直没渲染，
+    # 读者在网页上只能看到"申请了哪些权限"，看不到"谁在申请、证据到哪一级"。
+    perm_rows, perm_brief = [], ""
+    if result_data:
+        try:
+            from scanner import permission_view
+            _pkg = ((result_data.get("app_info") or {}).get("package_name")
+                    or ((result_data.get("scan_data") or {}).get("basic_info") or {}).get("package_name", ""))
+            perm_rows = permission_view.permission_rows(result_data.get("results") or [], _pkg)
+            _stat = permission_view.level_counts(perm_rows)
+            perm_brief = "、".join("%s %d" % (k, _stat[k])
+                                  for k in permission_view.LEVEL_ORDER if k in _stat)
+        except Exception:
+            perm_rows, perm_brief = [], ""
+    return render_template('v17_scan_result.html', scan_id=scan_id, version=TOOL_VERSION,
+                           task_status=task_status, result_data=result_data,
+                           perm_rows=perm_rows, perm_brief=perm_brief)
 
 
 @app.route('/api/v17/scan/<scan_id>/status')
@@ -180,7 +200,7 @@ def api_scan_list():
 def download_report(scan_id, report_type):
     """下载场景化报告包（监管版/开发版/管理版），真的生成 zip 再发。
 
-    v19.11 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
+    v19.12 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
     页面上三个按钮点了等于没点。现在按扫描任务里存的真实结果现生成三包，发对应那个 zip。
     """
     valid_types = {'regulatory': '监管版', 'developer': '开发版', 'manager': '管理版'}

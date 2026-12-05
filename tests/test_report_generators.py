@@ -94,7 +94,7 @@ def test_pdf_carries_permission_table(tmp_path):
 
     text = "".join(p.get_text() for p in pymupdf.open(out))
     assert "权限申请点对照表（1）" in text
-    # v19.11：三、组件与硬编码密钥插在检测范围之后，权限表 → 四、逐条结果 → 五
+    # v19.12：三、组件与硬编码密钥插在检测范围之后，权限表 → 四、逐条结果 → 五
     assert "三、组件与硬编码密钥" in text
     assert "四、权限申请点对照表" in text
     assert "五、逐条结果" in text
