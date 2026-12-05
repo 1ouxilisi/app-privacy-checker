@@ -199,6 +199,26 @@ def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False, use
     return True, summary, results, scan_data
 
 
+SCAN_FORMATS = ("word", "pdf", "html", "json", "csv", "excel", "markdown")
+
+
+def expand_scan_formats(raw):
+    """把 --format 字符串展开成最终要导出的格式列表（保持顺序、去重）。
+
+    `all` 表示七种格式全出。2026-12-05 前 `all` 被硬写成六种（漏 markdown），
+    且 `all,markdown` 这类显式追加会被整体覆盖 —— 与帮助文本和 README 不符。
+    """
+    formats = [f.strip().lower() for f in (raw or "word").split(",") if f.strip()]
+    if "all" in formats:
+        formats = list(SCAN_FORMATS) + [f for f in formats
+                                        if f != "all" and f not in SCAN_FORMATS]
+    out = []
+    for f in formats:
+        if f not in out:
+            out.append(f)
+    return out
+
+
 def cmd_scan(args):
     """执行扫描命令"""
     rules_dir = args.rules or os.path.join(os.path.dirname(os.path.abspath(__file__)), "rules")
@@ -209,8 +229,7 @@ def cmd_scan(args):
     if bad:
         print(f"[错误] 不支持的导出格式: {', '.join(bad)}（可选 word/pdf/html/json/csv/excel/markdown/all）")
         sys.exit(1)
-    if "all" in formats:
-        formats = ["word", "pdf", "html", "json", "csv", "excel"]
+    formats = expand_scan_formats(args.format)
 
     # 收集待扫描文件
     files = []

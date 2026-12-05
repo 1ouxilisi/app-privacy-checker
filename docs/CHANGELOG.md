@@ -1,5 +1,46 @@
 # 更新日志
 
+## v19.19 (2026-12-05) — `--format all` 只出六种格式，而帮助文本和 README 都写"七种全出"
+
+起因是给交付样张做复核：`交付样张\README.md` 让客户照下面这条命令自己跑一遍——
+
+```
+python main.py scan -f test_app.apk -o out/F-Droid --format all
+```
+
+跑出来只有 6 个文件，没有 Markdown。`main.py` 第 212 行：
+
+```python
+if "all" in formats:
+    formats = ["word", "pdf", "html", "json", "csv", "excel"]
+```
+
+两个问题叠在一起：`all` 的展开列表漏了 `markdown`；而且它是**整体覆盖**，客户写
+`--format all,markdown` 想补回来也没用——`markdown` 照样被丢掉。而 `--help`、
+`main.py` 顶部示例、README 三处写的都是 `word/pdf/html/json/csv/excel/markdown/all`，
+`docs/PRICING` 与报价里也把 Markdown（进 Git、进工单系统）算成一档交付物。
+
+**修法**：把格式展开抽成 `SCAN_FORMATS` 常量 + `expand_scan_formats(raw)`，
+`all` = 七种全出，其余显式项去重保序追加（`all,markdown` 不再被吞），非法值仍在
+`cmd_scan` 里报中文错误并 `exit(1)`。
+
+**实测**：三个样张包用 `--format all` 重跑，各出 7 个文件（F-Droid 47 s / 安居客 76 s / 知乎 116 s）。
+
+**顺带把交付样张从 v19.12 重出到本版**。三包数字跨 6 个版本零漂移，只有工具版本标签变了：
+
+| 样张 | 命中 | 高/中/低 | 组件 | 库内 CVE | 规则 | scan_mode | 解析异常 |
+|---|---|---|---|---|---|---|---|
+| F-Droid | 28 | 0/11/17 | 6 | 13 | 119 | standard | 0 |
+| 安居客 | 55 | 3/21/31 | 15 | 29 | 119 | fast-large | 0 |
+| 知乎 | 63 | 5/25/33 | 14 | 27 | 119 | fast-large | 0 |
+
+这组"数字不变、只有版本号前进"本身就是可复核的证据：v19.12 → v19.19 改的是部署、
+上传卫生、并发闸门、角色页、磁盘回落、报告 security 接线与格式展开，没有一条动到规则与
+报告内容口径。样张 README 里原先"v19.13–v19.15 未重扫"的说明随之删掉。
+
+新增 `tests/test_export_formats.py` +4（`all` 展开 7 种、`all,markdown` 不被吞、
+去重保序、帮助文本与实现一致），全量 **870 passed**。
+
 ## v19.18 (2026-12-05) — 报告里"组件与硬编码密钥"那一章，一直是空的
 
 顺着结果页往下点，发现三套交付报告的核心章节对不上账。逐个说：

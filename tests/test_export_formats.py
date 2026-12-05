@@ -61,3 +61,33 @@ def test_json_export_carries_self_proof_fields(outdir):
     for key in ("tool_version", "rule_count", "scan_mode", "parse_diagnostics"):
         assert key in d
     assert d["rule_count"] > 0
+
+
+# --- v19.19：CLI 的 --format 展开 -------------------------------------------
+# 修复前 `all` 被硬写成六种（漏 markdown），`all,markdown` 会被整体覆盖，
+# 而帮助文本和 README 都写"七种格式全出"。
+
+def test_all_expands_to_seven_formats():
+    from main import SCAN_FORMATS, expand_scan_formats
+    out = expand_scan_formats("all")
+    assert list(out) == list(SCAN_FORMATS)
+    assert len(out) == 7 and "markdown" in out
+
+
+def test_all_plus_explicit_is_not_swallowed():
+    from main import expand_scan_formats
+    out = expand_scan_formats("all,markdown")
+    assert out.count("markdown") == 1 and len(out) == 7
+
+
+def test_format_order_and_dedup():
+    from main import expand_scan_formats
+    assert expand_scan_formats("json,word,json") == ["json", "word"]
+    assert expand_scan_formats(None) == ["word"]
+    assert expand_scan_formats("markdown") == ["markdown"]
+
+
+def test_help_text_matches_impl():
+    main_py = os.path.join(ROOT, "main.py")
+    src = open(main_py, encoding="utf-8").read()
+    assert "word/pdf/html/json/csv/excel/markdown/all" in src
