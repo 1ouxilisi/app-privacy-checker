@@ -1,5 +1,5 @@
 """
-v19.13 Web集成启动器 - 产品化收敛版
+v19.14 Web集成启动器 - 产品化收敛版
 自动注册所有安全蓝图，提供角色化首页和统一扫描入口
 使用方式：python app_web_v17.py
 """
@@ -76,7 +76,7 @@ def _upload_too_large(_err):
 
 blueprints_registered = []
 
-# v19.13 真实扫描服务
+# v19.14 真实扫描服务
 try:
     from scanner.web_scan_service import get_web_scan_service
     scan_service = get_web_scan_service()
@@ -121,7 +121,7 @@ def role_dashboard(role_name):
 
 @app.route('/scan', methods=['GET', 'POST'])
 def unified_scan():
-    """v19.13 统一扫描入口 - 接入真实扫描引擎"""
+    """v19.14 统一扫描入口 - 接入真实扫描引擎"""
     if request.method == 'POST':
         if 'file' not in request.files:
             return jsonify({"error": "未选择文件"}), 400
@@ -129,13 +129,16 @@ def unified_scan():
         if file.filename == '':
             return jsonify({"error": "文件名为空"}), 400
         if file:
-            filename = secure_filename(file.filename)
-            filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+            filename = secure_filename(file.filename) or 'upload.bin'
+            # 两个人同时传同名包时，直接用原名会互相覆盖：A 的任务扫到的其实是 B 的文件。
+            # 落盘名加时间+随机前缀，展示名仍用原名。
+            stored = f"{datetime.now().strftime('%H%M%S')}_{secrets.token_hex(3)}_{filename}"
+            filepath = os.path.join(app.config['UPLOAD_FOLDER'], stored)
             file.save(filepath)
             scan_type = request.form.get('scan_type', 'full')
             depth = request.form.get('depth', 'normal')
             if SCAN_SERVICE_ENABLED and scan_service:
-                task = scan_service.submit_scan(filepath, scan_type, depth)
+                task = scan_service.submit_scan(filepath, scan_type, depth, display_name=filename)
                 return jsonify({"scan_id": task.scan_id, "filename": filename, "platform": task.platform, "status": task.status, "progress": task.progress, "message": task.message, "real_scan": True})
             else:
                 scan_id = datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -145,7 +148,7 @@ def unified_scan():
 
 @app.route('/scan/<scan_id>')
 def scan_result(scan_id):
-    """扫描结果页面 - v19.13 接入真实数据"""
+    """扫描结果页面 - v19.14 接入真实数据"""
     task_status = None
     result_data = None
     if SCAN_SERVICE_ENABLED and scan_service:
@@ -210,7 +213,7 @@ def api_scan_list():
 def download_report(scan_id, report_type):
     """下载场景化报告包（监管版/开发版/管理版），真的生成 zip 再发。
 
-    v19.13 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
+    v19.14 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
     页面上三个按钮点了等于没点。现在按扫描任务里存的真实结果现生成三包，发对应那个 zip。
     """
     valid_types = {'regulatory': '监管版', 'developer': '开发版', 'manager': '管理版'}

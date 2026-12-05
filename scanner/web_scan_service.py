@@ -1,5 +1,5 @@
 """
-v19.13 Web扫描服务 - 真实APK/IPA扫描引擎集成
+v19.14 Web扫描服务 - 真实APK/IPA扫描引擎集成
 功能：异步扫描任务管理、状态查询、结果持久化、扫描进度
 """
 import os
@@ -23,7 +23,8 @@ logger = logging.getLogger(__name__)
 class ScanTask:
     """扫描任务"""
 
-    def __init__(self, scan_id: str, file_path: str, scan_type: str = "full", depth: str = "normal"):
+    def __init__(self, scan_id: str, file_path: str, scan_type: str = "full", depth: str = "normal",
+                 display_name: str = ""):
         self.scan_id = scan_id
         self.file_path = file_path
         self.scan_type = scan_type
@@ -36,7 +37,8 @@ class ScanTask:
         self.completed_at = None
         self.result = None
         self.error = None
-        self.filename = os.path.basename(file_path)
+        # 落盘用的文件名带随机前缀防并发覆盖，展示名仍是用户上传时的原名
+        self.filename = display_name or os.path.basename(file_path)
         self.platform = "iOS" if file_path.lower().endswith('.ipa') else "Android"
 
     def to_dict(self) -> Dict:
@@ -63,6 +65,9 @@ class WebScanService:
     # 结果保留个数：每份结果 1–2 MB，跑久了 scan_results/ 会一直长。
     # 只清理 scan_id 格式（YYYYMMDD_HHMMSS_xxxx）的 json，同目录其他文件一律不动。
     KEEP_RESULTS = int(os.environ.get("PRIVACY_CHECKER_KEEP_RESULTS", "50"))
+    # 上传包是客户的 APK，扫完就该删，没有理由在磁盘上过夜。
+    # 排查问题时可设 PRIVACY_CHECKER_KEEP_UPLOADS=1 保留。
+    KEEP_UPLOADS = os.environ.get("PRIVACY_CHECKER_KEEP_UPLOADS", "0").strip().lower() in ("1", "true", "yes")
     _SCAN_ID_RE = re.compile(r"^\d{8}_\d{6}_\d+$")
 
     def __init__(self, results_dir: str = ""):
@@ -73,11 +78,47 @@ class WebScanService:
         self.tasks: Dict[str, ScanTask] = {}
         self._lock = threading.Lock()
         self._rules_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'rules')
+        self.upload_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'uploads')
+        # 上次进程留下的包：服务重启后没人再需要它们（结果已落盘），一并清掉
+        self._prune_uploads()
 
-    def submit_scan(self, file_path: str, scan_type: str = "full", depth: str = "normal") -> ScanTask:
-        """提交扫描任务"""
+    def _prune_uploads(self) -> list:
+        """启动时清空 uploads/（不删目录本身）。KEEP_UPLOADS 为真时不动。"""
+        if self.KEEP_UPLOADS or not os.path.isdir(self.upload_dir):
+            return []
+        removed = []
+        for name in os.listdir(self.upload_dir):
+            p = os.path.join(self.upload_dir, name)
+            if os.path.isfile(p):
+                try:
+                    os.remove(p)
+                    removed.append(name)
+                except OSError:
+                    pass
+        if removed:
+            logger.info(f"清理了 {len(removed)} 个上次遗留的上传包")
+        return removed
+
+    def _release_upload(self, task: ScanTask) -> bool:
+        """扫描结束（成功或失败）就删掉这次上传的包。"""
+        if self.KEEP_UPLOADS:
+            return False
+        p = getattr(task, 'file_path', '') or ''
+        if not p or not os.path.isfile(p):
+            return False
+        try:
+            os.remove(p)
+            logger.info(f"已删除上传包: {os.path.basename(p)}")
+            return True
+        except OSError as e:
+            logger.warning(f"删除上传包失败: {e}")
+            return False
+
+    def submit_scan(self, file_path: str, scan_type: str = "full", depth: str = "normal",
+                    display_name: str = "") -> ScanTask:
+        """提交扫描任务（display_name 只影响展示，落盘文件名可以带前缀防覆盖）"""
         scan_id = datetime.now().strftime('%Y%m%d_%H%M%S_') + str(int(time.time() * 1000))[-4:]
-        task = ScanTask(scan_id, file_path, scan_type, depth)
+        task = ScanTask(scan_id, file_path, scan_type, depth, display_name=display_name)
 
         with self._lock:
             self.tasks[scan_id] = task
@@ -98,7 +139,7 @@ class WebScanService:
             task.message = "正在解析文件..."
 
             # 1. 规则引擎先建：扫描器要靠它的匹配过滤器去建"调用点 / 权限申请点"索引
-            #    （v19.13：此前这里直接 APKScanner(path) 不传 filters，scanner 里
+            #    （v19.14：此前这里直接 APKScanner(path) 不传 filters，scanner 里
             #     `if not self.filters: return` 一路空转，call_sites / perm_requests 恒为 {}，
             #     网页版因此比命令行少 10 条命中、权限申请点对照表也是空的）
             from scanner.apk_scanner import APKScanner
@@ -226,9 +267,12 @@ class WebScanService:
             task.message = f"扫描失败: {e}"
             task.completed_at = datetime.now().isoformat()
             logger.error(f"扫描失败: {task.scan_id}, 错误: {e}", exc_info=True)
+        finally:
+            # 成功或失败都把上传包删掉（已经落盘的报告不依赖原文件）
+            self._release_upload(task)
 
     def _run_security_scan(self, file_path: str, scan_data: Dict, results=None) -> Dict:
-        """组件与硬编码密钥（v19.13：走 security_section，证据可复核、不进风险统计）"""
+        """组件与硬编码密钥（v19.14：走 security_section，证据可复核、不进风险统计）"""
         try:
             from scanner.security_section import run_security_section
             return run_security_section(scan_data, results=results)
@@ -243,7 +287,7 @@ class WebScanService:
             }
 
     def _save_result(self, task: ScanTask):
-        """保存扫描结果到文件（v19.13：落盘前裁掉原始字符串表/方法表）"""
+        """保存扫描结果到文件（v19.14：落盘前裁掉原始字符串表/方法表）"""
         if not task.result:
             return
         result_file = os.path.join(self.results_dir, f"{task.scan_id}.json")
