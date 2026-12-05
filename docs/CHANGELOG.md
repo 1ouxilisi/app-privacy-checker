@@ -1,5 +1,52 @@
 # 更新日志
 
+## v19.20 (2026-12-05) — `/security/scan` 写着"六大安全能力一键全维度"，其中四个不是真跑
+
+顺着路由表走查时发现一条完全没被首页链接、但**能直接访问**的第二套入口：`/security/scan`
+（v16 的 blueprint，`app_web_v17.py` 第 91 行真的注册了它）。页面副标题是：
+
+> 整合RASP运行时保护、深度代码审计、漏洞扫描、API安全测试、硬编码检测、SOC集成**六大安全能力，一键全维度扫描**
+
+逐维度对代码，7 个维度里只有 3 个是拿输入真跑的：
+
+| 维度 | 页面写的 | 代码实际 |
+|---|---|---|
+| 静态隐私合规 | 扫描 | `score = scan_data["compliance_score"]`，**用户自己填的分**，不填默认 80 |
+| RASP 运行时保护 | 评估 | 常数公式：base 70，高危 >5 减 10，规则数 ≥10 加 10；不接触任何运行时数据 |
+| 深度代码审计 | 审计 | 真跑，但 `score` 直接用审计模块的 **risk_score（越高越危险）**，方向反了 |
+| 组件漏洞扫描 | 扫描 | 真跑（按包名查本地库） |
+| API 安全测试 | 测试 | 路由里写死 `api_endpoints=[]`，表单也没有该输入 → **恒跳过**，但复选框默认勾选 |
+| 硬编码敏感信息 | 检测 | 真跑 |
+| SOC 安全运营 | 集成 | `_init_modules` **从未注册 soc 模块** → 永远失败返回 50 分，且这 50 分照样进加权总分；`soc_capabilities` 里 cef_export / syslog_export / webhook_alerts / incident_response / compliance_reporting **硬编码 True** |
+
+最刺眼的是最后一行：一个"CEF 导出 / Syslog 导出 / Webhook 告警 / 事件响应 / 合规报告"全 ✓ 的能力表，
+代码里一个都没实现。客户把结果页截图发出去，就是拿不存在的能力对外承诺。
+
+**修法**（不改任何真跑逻辑，只把身份说清）：
+
+1. 每个维度加 `mode` 与一句话说明：`scan`（真扫描）/ `user_input`（自报分）/ `heuristic`（示意分）/
+   `needs_input`（需外部输入，本页没有）/ `unavailable`（模块不存在）。页面按 mode 渲染徽章，
+   **只有"真扫描"默认勾选**。
+2. `_assess_soc` 模块缺失时返回 `skipped` + `score: None`，不再给 50 分、不再进总分；
+   能力布尔值改为从模块真读，读不到就是 `false`（原来那张全 ✓ 的表已删）。
+3. `_assess_rasp` 标 `measured: false` + `method: heuristic_from_findings`，并写明推算依据。
+4. `_scan_static` 标 `score_source: compliance_score(user input, default 80)`。
+5. **修方向错误**：`_scan_code_audit` 的 `score` 改为 `100 - risk_score`（原来风险 90 分显示成安全 90 分）。
+6. 新增 `measured_security_score`（只统计真跑维度）与 `score_scope`（哪些维度被排除、为什么），
+   结果页把"实测分"做大字、"含示意分的综合评分"降为小字并注明不可对外引用；历史页表头改"综合评分（含示意分）"。
+7. 页面与标题去掉"全维度安全扫描 / 六大能力"，改成"安全项自查（代码级）"，并在页头给一条指引：
+   要传 APK 出合规报告走 `/scan`。
+
+实测（真实提交一次：一段含硬编码口令的代码 + 一个包名）：
+
+- `/security/scan`：7 个维度分别标 真扫描 3 / 自报分 1 / 示意分 1 / 未接入 1 / 需外部输入 1，默认只勾 3 个
+- 结果页：`实测分 42.6（code_audit / vulnerability / secrets）`，`综合评分 56.2`（排除 static / rasp / soc）
+- 维度卡：静态 80「自报分 · 不计入实测分」、RASP 70「示意分 · 不计入实测分」、SOC 不出现分数
+
+新增 `tests/test_security_dimension_honesty.py` 9 条（SOC 不计分、能力不硬编码 True、RASP/静态不标实测、
+实测分排除示意维度、mode 齐全、页面无"六大能力"、审计分方向），并把
+`test_vuln_aggregator_threat_modules.py` 的维度键断言跟到新契约。全量 **879 passed**。
+
 ## v19.19 (2026-12-05) — `--format all` 只出六种格式，而帮助文本和 README 都写"七种全出"
 
 起因是给交付样张做复核：`交付样张\README.md` 让客户照下面这条命令自己跑一遍——

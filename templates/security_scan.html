@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>全维度安全扫描 - App隐私合规检测工具</title>
+    <title>安全项自查（代码级） - App隐私合规检测工具</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background: #f5f7fa; color: #333; line-height: 1.6; }
@@ -52,21 +52,22 @@
 <body>
     <div class="container">
         <div class="header">
-            <h1>全维度安全扫描</h1>
-            <p>整合RASP运行时保护、深度代码审计、漏洞扫描、API安全测试、硬编码检测、SOC集成六大安全能力，一键全维度扫描</p>
+            <h1>安全项自查（代码级）</h1>
+            <p>这不是第二套 App 合规扫描。这里接收你粘贴的源码、包名与扫描数据，做代码审计、组件漏洞查询与硬编码检测；
+                RASP 只给示意分、SOC 未接入、API 测试本页不收端点。要传 APK 出合规报告，请走 <a href="/scan" style="color:#fff;text-decoration:underline">/scan</a>。</p>
         </div>
 
         <div class="stats-row">
             <div class="stat-card">
                 <div class="stat-value">{{ dimensions|length if dimensions else 7 }}</div>
-                <div class="stat-label">扫描维度</div>
+                <div class="stat-label">可选维度</div>
             </div>
             <div class="stat-card">
                 <div class="stat-value">{{ history_count if history_count else 0 }}</div>
                 <div class="stat-label">历史扫描</div>
             </div>
             <div class="stat-card">
-                <div class="stat-value">v19.19</div>
+                <div class="stat-value">{{ version if version else "v?" }}</div>
                 <div class="stat-label">工具版本</div>
             </div>
         </div>
@@ -94,19 +95,27 @@
                 </div>
 
                 <div class="form-group">
-                    <label>扫描维度（默认全选）</label>
+                    <label>扫描维度（只有「真扫描」默认勾选）</label>
                     <div class="dimensions-grid">
                         {% for dim_key, dim_info in dimensions.items() %}
-                        <div class="dimension-item">
-                            <input type="checkbox" id="dim_{{ dim_key }}" name="dimensions" value="{{ dim_key }}" checked>
-                            <label for="dim_{{ dim_key }}">{{ dim_info.name }}</label>
+                        <div class="dimension-item" title="{{ dim_info.note }}">
+                            <input type="checkbox" id="dim_{{ dim_key }}" name="dimensions" value="{{ dim_key }}"
+                                   {% if dim_info.mode == 'scan' %}checked{% endif %}>
+                            <label for="dim_{{ dim_key }}">
+                                {{ dim_info.name }}
+                                <span class="badge {% if dim_info.mode == 'scan' %}badge-good{% elif dim_info.mode == 'unavailable' %}badge-critical{% else %}badge-fair{% endif %}">{{ dim_info.mode_label }}</span>
+                            </label>
                         </div>
                         {% endfor %}
                     </div>
+                    <p style="margin-top:10px;font-size:13px;color:#888">
+                        真扫描＝拿你提交的源码/包名真跑；自报分＝分数取自你填的 compliance_score；示意分＝按条目数推算；
+                        需外部输入＝本页没有对应输入框，选了也跳过；未接入＝代码里没有该模块。鼠标悬停每个维度可看具体说明。
+                    </p>
                 </div>
 
                 <div style="text-align: center; margin-top: 24px;">
-                    <button type="submit" class="btn btn-primary">开始全维度扫描</button>
+                    <button type="submit" class="btn btn-primary">开始自查</button>
                     <a href="/security/scan/history" class="btn btn-secondary">查看历史</a>
                 </div>
             </form>
@@ -143,7 +152,9 @@
         {% endif %}
 
         <div class="alert alert-info">
-            <strong>提示：</strong>全维度安全扫描会同时执行静态检测、RASP评估、代码审计、漏洞扫描、API安全测试、硬编码检测和SOC运营评估，扫描时间可能较长，请耐心等待。
+            <strong>分数怎么读：</strong>代码审计、组件漏洞、硬编码三项是拿你提交的内容真跑，只有它们的加权分才是「实测分」；
+            RASP 是按条目数推算的示意分，SOC 没有模块、不计分，API 安全本页不收端点。结果页会把「实测分」与「含示意分的总分」
+            分开显示，不要把后者当成扫描器的综合安全评分。
         </div>
     </div>
 </body>

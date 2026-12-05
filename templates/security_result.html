@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>扫描结果 - {{ scan_id }} - App隐私合规检测工具</title>
+    <title>自查结果 - {{ scan_id }} - App隐私合规检测工具</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; color: #333; line-height: 1.6; }
@@ -64,7 +64,7 @@
     <div class="container">
         <div class="header">
             <div>
-                <h1>全维度安全扫描结果</h1>
+                <h1>安全项自查结果</h1>
                 <div class="scan-id">扫描ID: {{ scan_id }} | 扫描时间: {{ result.scanned_at if result else '' }}</div>
                 <div style="margin-top: 12px;">
                     <span class="level-badge level-{{ result.security_level if result else 'unknown' }}">
@@ -73,10 +73,19 @@
                 </div>
             </div>
             <div class="score-circle">
-                <div class="score-value">{{ result.overall_security_score if result else 0 }}</div>
-                <div class="score-label">综合评分</div>
+                <div class="score-value">{{ result.measured_security_score if result and result.measured_security_score is not none else "—" }}</div>
+                <div class="score-label">实测分（仅真跑维度）</div>
             </div>
         </div>
+
+        {% if result and result.measured_security_score is not none %}
+        <div class="card">
+            <p style="font-size:13px;color:#666">
+                实测分 = 只统计真跑的维度（{{ result.score_scope.measured_dimensions|join(' / ') }}）；排除 {{ result.score_scope.excluded_dimensions|join(' / ') }}。
+                含自报分与示意分的「综合评分」为 <b>{{ result.overall_security_score }}</b>，等级「{{ result.security_level }}」按它算，<b>不要把这个数字当作扫描器实测评分对外引用</b>。
+            </p>
+        </div>
+        {% endif %}
 
         <div class="card">
             <h2>下载报告</h2>
@@ -95,9 +104,11 @@
             <div class="dimensions-grid">
                 {% for dim_key, dim_info in result.dimension_scores.items() %}
                 <div class="dimension-card">
-                    <div class="dimension-name">{{ dim_info.name }}</div>
+                    <div class="dimension-name">{{ dim_info.name }}
+                        <span class="badge {% if dim_info.mode == 'scan' %}badge-good{% elif dim_info.mode == 'unavailable' %}badge-critical{% else %}badge-fair{% endif %}">{{ dim_info.mode_label }}</span>
+                    </div>
                     <div class="dimension-score">{{ dim_info.score }}</div>
-                    <div class="dimension-meta">权重: {{ dim_info.weight }}</div>
+                    <div class="dimension-meta">权重: {{ dim_info.weight }}{% if not dim_info.measured %} · 不计入实测分{% endif %}</div>
                     <div class="progress-bar">
                         <div class="progress-fill" style="width: {{ dim_info.score }}%;"></div>
                     </div>

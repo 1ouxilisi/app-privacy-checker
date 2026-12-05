@@ -1,5 +1,5 @@
 """
-Web系统深度集成模块 v19.19
+Web系统深度集成模块 v19.20
 功能：
 - 安全API蓝图一键注册
 - 全维度安全扫描页面路由
@@ -58,6 +58,7 @@ def security_scan_page():
 
     return render_template('security_scan.html',
                            dimensions=dimensions,
+                           version="v" + __version__,
                            history_count=len(_scan_history),
                            recent_scans=_scan_history[-10:])
 

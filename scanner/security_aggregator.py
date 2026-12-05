@@ -46,6 +46,28 @@ class SecurityLevel(Enum):
 class SecurityAggregator:
     """安全扫描聚合器"""
 
+    # 每个维度的真实身份（2026-12-05 补）：页面上把 7 个维度都写成"六大安全能力，一键全维度"，
+    # 实际只有 3 个维度是拿输入真跑的，其余是自报分、示意分、无输入跳过、根本没有模块。
+    # mode: scan=真跑；user_input=分数来自用户输入；heuristic=推算示意分；
+    #       needs_input=本页不提供所需输入，恒跳过；unavailable=没有该模块
+    DIMENSION_MODES = {
+        "static": ("user_input", "分数取自你填的 compliance_score（不填按 80），不是本工具算的"),
+        "rasp": ("heuristic", "未接入运行时，按静态条目数与本地规则条数推算示意分，不计入实测分"),
+        "code_audit": ("scan", "真跑：对提交的源码做规则审计"),
+        "vulnerability": ("scan", "真跑：按包名查本地漏洞库"),
+        "api_security": ("needs_input", "本页不收 API 端点，选择即跳过"),
+        "secrets": ("scan", "真跑：对提交的源码扫凭据模式"),
+        "soc": ("unavailable", "没有 SOC/SIEM 模块，不计分"),
+    }
+
+    MODE_LABELS = {
+        "scan": "真扫描",
+        "user_input": "自报分",
+        "heuristic": "示意分",
+        "needs_input": "需外部输入",
+        "unavailable": "未接入",
+    }
+
     def __init__(self):
         self.dimensions = {
             ScanDimension.STATIC.value: {"name": "静态隐私合规检测", "weight": 20, "enabled": True},
@@ -56,6 +78,11 @@ class SecurityAggregator:
             ScanDimension.HARDCODED_SECRETS.value: {"name": "硬编码敏感信息", "weight": 15, "enabled": True},
             ScanDimension.SOC_INTEGRATION.value: {"name": "SOC安全运营", "weight": 5, "enabled": True},
         }
+        for key, dim in self.dimensions.items():
+            mode, note = self.DIMENSION_MODES.get(key, ("scan", ""))
+            dim["mode"] = mode
+            dim["mode_label"] = self.MODE_LABELS.get(mode, mode)
+            dim["note"] = note
         self.scan_history: List[Dict] = []
         self._init_modules()
 
@@ -171,6 +198,7 @@ class SecurityAggregator:
 
         # 计算综合安全评分
         overall_score = self._calculate_overall_score(results)
+        measured = self._calculate_measured_score(results)
         security_level = self._score_to_level(overall_score)
 
         # 汇总所有发现
@@ -184,6 +212,13 @@ class SecurityAggregator:
             "dimensions_scanned": total_dimensions,
             "dimensions_completed": completed,
             "overall_security_score": overall_score,
+            "measured_security_score": measured["score"],
+            "score_scope": {
+                "measured_dimensions": measured["dimensions"],
+                "excluded_dimensions": measured["excluded"],
+                "note": "measured_security_score 只统计真跑维度；overall_security_score 另含"
+                        "自报分（static）与示意分（rasp）维度，两者不可混用、不可对外当作同一口径",
+            },
             "security_level": security_level.value,
             "dimension_scores": self._calculate_dimension_scores(results),
             "results": results,
@@ -222,6 +257,8 @@ class SecurityAggregator:
 
         return {
             "score": min(100, score),
+            "measured": False,
+            "score_source": "compliance_score(user input, default 80)",
             "issues_count": len(issues),
             "by_severity": dict(by_severity),
             "platform": scan_data.get("platform", "unknown"),
@@ -229,10 +266,11 @@ class SecurityAggregator:
         }
 
     def _assess_rasp(self, scan_data: Dict) -> Dict:
-        """RASP运行时保护评估"""
+        """RASP 示意分（不是运行时实测）"""
         rasp = self._modules.get('rasp')
         if not rasp:
-            return {"score": 50, "error": "RASP模块不可用"}
+            return {"score": None, "measured": False, "skipped": True,
+                    "reason": "RASP 模块不可用"}
 
         # 基于静态扫描结果评估RASP需求
         issues = scan_data.get("issues", [])
@@ -250,6 +288,9 @@ class SecurityAggregator:
 
         return {
             "score": min(100, base_score),
+            "measured": False,
+            "method": "heuristic_from_findings",
+            "basis": "按传入静态结果的高危条目数与本地 RASP 规则条数推算，未接入目标应用的运行时数据",
             "rules_count": rules_count,
             "high_risk_behaviors": high_risk_behaviors,
             "recommendation": "建议集成RASP SDK到应用中，实现运行时自我保护",
@@ -263,8 +304,14 @@ class SecurityAggregator:
             return {"score": 50, "error": "代码审计模块不可用"}
 
         result = auditor.audit(code, "java", file_path or "inline")
+        risk_score = result.get("summary", {}).get("risk_score", 0)
+        if not isinstance(risk_score, (int, float)):
+            risk_score = 0
         return {
-            "score": result.get("summary", {}).get("risk_score", 80),
+            # 审计模块给的是"风险分"（越高越危险），这里是"安全分"（越高越安全），方向必须反过来。
+            # 2026-12-05 前这里直接把 risk_score 当 score 用，等于越危险分越高。
+            "score": max(0.0, min(100.0, 100 - risk_score)),
+            "risk_score": risk_score,
             "vulnerabilities_count": len(result.get("vulnerabilities", [])),
             "by_severity": result.get("summary", {}).get("by_severity", {}),
             "by_type": result.get("summary", {}).get("by_type", {}),
@@ -347,12 +394,21 @@ class SecurityAggregator:
         }
 
     def _assess_soc(self, results: Dict) -> Dict:
-        """SOC安全运营评估"""
+        """SOC 就绪度评估。
+
+        本工具没有 SOC/SIEM 对接模块（`_init_modules` 从未注册 'soc'），所以不再给出
+        任何"能力已具备"的布尔值。2026-12-05 之前这里写死了 cef_export / syslog_export /
+        webhook_alerts / incident_response / compliance_reporting = True，代码里一个都没实现。
+        """
         soc = self._modules.get('soc')
         if not soc:
-            return {"score": 50, "error": "SOC模块不可用"}
+            return {
+                "score": None, "measured": False, "skipped": True,
+                "reason": "未接入 SOC/SIEM（本工具无该模块）",
+                "capabilities_implemented": False,
+            }
 
-        # 基于其他维度的结果评估SOC需求
+        # 基于其他维度的结果评估 SOC 需求（仍是推算，不是实测）
         total_critical = 0
         total_high = 0
         for dim, result in results.items():
@@ -361,14 +417,12 @@ class SecurityAggregator:
                 total_critical += by_sev.get("critical", 0)
                 total_high += by_sev.get("high", 0)
 
-        # 评估SOC就绪度
         base_score = 60
         if total_critical > 0:
             base_score -= 15
         if total_high > 5:
             base_score -= 10
 
-        # 检查SOC能力
         stats = soc.get_stats() if hasattr(soc, 'get_stats') else {}
         if stats.get("syslog_outputs", 0) > 0:
             base_score += 10
@@ -377,34 +431,38 @@ class SecurityAggregator:
         if stats.get("hunt_queries", 0) > 0:
             base_score += 10
 
+        caps = {}
+        for name in ("cef_export", "syslog_export", "webhook_alerts",
+                     "incident_response", "compliance_reporting", "threat_hunting"):
+            caps[name] = bool(getattr(soc, name, False) or stats.get(name, False))
+
         return {
             "score": min(100, base_score),
+            "measured": False,
+            "method": "readiness_from_findings",
             "critical_findings": total_critical,
             "high_findings": total_high,
-            "soc_capabilities": {
-                "cef_export": True,
-                "syslog_export": True,
-                "webhook_alerts": True,
-                "threat_hunting": stats.get("hunt_queries", 8) > 0,
-                "incident_response": True,
-                "compliance_reporting": True,
-            },
+            "soc_capabilities": caps,
+            "capabilities_implemented": any(caps.values()),
             "recommendation": "建议配置Syslog/Webhook输出到SIEM平台，建立安全运营流程",
         }
 
     def _calculate_dimension_scores(self, results: Dict) -> Dict:
-        """计算各维度评分"""
+        """计算各维度评分（带 mode：真扫描 / 自报分 / 示意分 / 需外部输入 / 未接入）"""
         scores = {}
         for dim_key, dim_info in self.dimensions.items():
             result = results.get(dim_key, {})
             if isinstance(result, dict):
-                score = result.get("score", 0)
+                score = result.get("score")
                 if isinstance(score, (int, float)):
                     scores[dim_key] = {
                         "name": dim_info["name"],
                         "score": round(score, 1),
                         "weight": dim_info["weight"],
                         "enabled": dim_info["enabled"],
+                        "mode": dim_info.get("mode", "scan"),
+                        "mode_label": dim_info.get("mode_label", "真扫描"),
+                        "measured": result.get("measured", True) is not False,
                     }
         return scores
 
@@ -426,6 +484,39 @@ class SecurityAggregator:
         if total_weight == 0:
             return 0
         return round(weighted_sum / total_weight, 1)
+
+    def _calculate_measured_score(self, results: Dict) -> Dict:
+        """只统计"真跑"的维度：measured 不为 False、且未跳过。
+
+        对外讲"安全评分"应当只引这个数；overall_security_score 里掺着自报分与示意分。
+        """
+        total_weight = 0
+        weighted_sum = 0
+        used: List[str] = []
+        excluded: List[str] = []
+        for dim_key, dim_info in self.dimensions.items():
+            if not dim_info['enabled']:
+                continue
+            result = results.get(dim_key, {})
+            if (not isinstance(result, dict) or result.get("skipped", False)
+                    or result.get("measured") is False):
+                excluded.append(dim_key)
+                continue
+            score = result.get("score")
+            if isinstance(score, (int, float)):
+                total_weight += dim_info['weight']
+                weighted_sum += score * dim_info['weight']
+                used.append(dim_key)
+            else:
+                excluded.append(dim_key)
+        if total_weight == 0:
+            return {"score": None, "dimensions": [], "excluded": excluded, "weight": 0}
+        return {
+            "score": round(weighted_sum / total_weight, 1),
+            "dimensions": used,
+            "excluded": excluded,
+            "weight": total_weight,
+        }
 
     @staticmethod
     def _score_to_level(score: float) -> SecurityLevel:
@@ -547,8 +638,11 @@ class SecurityAggregator:
         }
 
     def get_dimension_config(self) -> Dict:
-        """获取维度配置"""
-        return {dim: {"name": info["name"], "weight": info["weight"], "enabled": info["enabled"]}
+        """获取维度配置（含真实身份 mode，页面据此标注三态）"""
+        return {dim: {"name": info["name"], "weight": info["weight"], "enabled": info["enabled"],
+                      "mode": info.get("mode", "scan"),
+                      "mode_label": info.get("mode_label", "真扫描"),
+                      "note": info.get("note", "")}
                 for dim, info in self.dimensions.items()}
 
     def configure_dimension(self, dim_key: str, enabled: bool = None, weight: int = None):

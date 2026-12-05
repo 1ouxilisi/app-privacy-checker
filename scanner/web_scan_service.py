@@ -1,5 +1,5 @@
 """
-v19.19 Web扫描服务 - 真实APK/IPA扫描引擎集成
+v19.20 Web扫描服务 - 真实APK/IPA扫描引擎集成
 功能：异步扫描任务管理、状态查询、结果持久化、扫描进度
 """
 import os
@@ -59,7 +59,7 @@ class ScanTask:
             "error": self.error,
             # 结果写盘后会从内存释放，所以"有没有结果"看 summary 与内存里的对象
             "has_result": self.result is not None or bool(self.summary),
-            # 刚扫完的任务也带 summary：v19.19 之前只有磁盘恢复出来的任务有，
+            # 刚扫完的任务也带 summary：v19.20 之前只有磁盘恢复出来的任务有，
             # 于是"刚扫完 total 为空、重启后才出现数字"，前端拿不到计数。
             "summary": self.summary or {},
             "from_disk": False,
@@ -182,7 +182,7 @@ class WebScanService:
             task.message = "正在解析文件..."
 
             # 1. 规则引擎先建：扫描器要靠它的匹配过滤器去建"调用点 / 权限申请点"索引
-            #    （v19.19：此前这里直接 APKScanner(path) 不传 filters，scanner 里
+            #    （v19.20：此前这里直接 APKScanner(path) 不传 filters，scanner 里
             #     `if not self.filters: return` 一路空转，call_sites / perm_requests 恒为 {}，
             #     网页版因此比命令行少 10 条命中、权限申请点对照表也是空的）
             from scanner.apk_scanner import APKScanner
@@ -319,7 +319,7 @@ class WebScanService:
             self._slots.release()
 
     def _run_security_scan(self, file_path: str, scan_data: Dict, results=None) -> Dict:
-        """组件与硬编码密钥（v19.19：走 security_section，证据可复核、不进风险统计）"""
+        """组件与硬编码密钥（v19.20：走 security_section，证据可复核、不进风险统计）"""
         try:
             from scanner.security_section import run_security_section
             return run_security_section(scan_data, results=results)
@@ -334,7 +334,7 @@ class WebScanService:
             }
 
     def _save_result(self, task: ScanTask) -> bool:
-        """保存扫描结果到文件（v19.19：落盘前裁掉原始字符串表/方法表）"""
+        """保存扫描结果到文件（v19.20：落盘前裁掉原始字符串表/方法表）"""
         if not task.result:
             return False
         result_file = os.path.join(self.results_dir, f"{task.scan_id}.json")
