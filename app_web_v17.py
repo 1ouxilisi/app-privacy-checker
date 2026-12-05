@@ -1,5 +1,5 @@
 """
-v19.14 Web集成启动器 - 产品化收敛版
+v19.15 Web集成启动器 - 产品化收敛版
 自动注册所有安全蓝图，提供角色化首页和统一扫描入口
 使用方式：python app_web_v17.py
 """
@@ -76,7 +76,7 @@ def _upload_too_large(_err):
 
 blueprints_registered = []
 
-# v19.14 真实扫描服务
+# v19.15 真实扫描服务
 try:
     from scanner.web_scan_service import get_web_scan_service
     scan_service = get_web_scan_service()
@@ -121,7 +121,7 @@ def role_dashboard(role_name):
 
 @app.route('/scan', methods=['GET', 'POST'])
 def unified_scan():
-    """v19.14 统一扫描入口 - 接入真实扫描引擎"""
+    """v19.15 统一扫描入口 - 接入真实扫描引擎"""
     if request.method == 'POST':
         if 'file' not in request.files:
             return jsonify({"error": "未选择文件"}), 400
@@ -148,7 +148,7 @@ def unified_scan():
 
 @app.route('/scan/<scan_id>')
 def scan_result(scan_id):
-    """扫描结果页面 - v19.14 接入真实数据"""
+    """扫描结果页面 - v19.15 接入真实数据"""
     task_status = None
     result_data = None
     if SCAN_SERVICE_ENABLED and scan_service:
@@ -213,7 +213,7 @@ def api_scan_list():
 def download_report(scan_id, report_type):
     """下载场景化报告包（监管版/开发版/管理版），真的生成 zip 再发。
 
-    v19.14 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
+    v19.15 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
     页面上三个按钮点了等于没点。现在按扫描任务里存的真实结果现生成三包，发对应那个 zip。
     """
     valid_types = {'regulatory': '监管版', 'developer': '开发版', 'manager': '管理版'}

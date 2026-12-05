@@ -1,5 +1,5 @@
 """
-v19.14 Web扫描服务 - 真实APK/IPA扫描引擎集成
+v19.15 Web扫描服务 - 真实APK/IPA扫描引擎集成
 功能：异步扫描任务管理、状态查询、结果持久化、扫描进度
 """
 import os
@@ -36,6 +36,8 @@ class ScanTask:
         self.started_at = None
         self.completed_at = None
         self.result = None
+        # 结果落盘后 result 会被释放，summary 常驻内存供状态/列表/统计使用
+        self.summary = {}
         self.error = None
         # 落盘用的文件名带随机前缀防并发覆盖，展示名仍是用户上传时的原名
         self.filename = display_name or os.path.basename(file_path)
@@ -55,7 +57,8 @@ class ScanTask:
             "started_at": self.started_at,
             "completed_at": self.completed_at,
             "error": self.error,
-            "has_result": self.result is not None,
+            # 结果写盘后会从内存释放，所以"有没有结果"看 summary 与内存里的对象
+            "has_result": self.result is not None or bool(self.summary),
         }
 
 
@@ -68,6 +71,11 @@ class WebScanService:
     # 上传包是客户的 APK，扫完就该删，没有理由在磁盘上过夜。
     # 排查问题时可设 PRIVACY_CHECKER_KEEP_UPLOADS=1 保留。
     KEEP_UPLOADS = os.environ.get("PRIVACY_CHECKER_KEEP_UPLOADS", "0").strip().lower() in ("1", "true", "yes")
+    # 并发上限：对外说的是"4C8G 约 3 并发"（单次 standard 峰值内存约 650 MB），
+    # 但此前是每来一个请求就开一个线程，没有任何上限——十个人同时传包就能把机器打爆。
+    MAX_CONCURRENCY = max(1, int(os.environ.get("PRIVACY_CHECKER_MAX_CONCURRENCY", "3")))
+    # 内存里保留的任务条数（元信息 + summary，交通里程表用，不含结果）
+    MAX_TASKS_IN_MEMORY = 200
     _SCAN_ID_RE = re.compile(r"^\d{8}_\d{6}_\d+$")
 
     def __init__(self, results_dir: str = ""):
@@ -77,6 +85,8 @@ class WebScanService:
         os.makedirs(self.results_dir, exist_ok=True)
         self.tasks: Dict[str, ScanTask] = {}
         self._lock = threading.Lock()
+        self._slots = threading.Semaphore(self.MAX_CONCURRENCY)
+        self._waiting = 0
         self._rules_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'rules')
         self.upload_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'uploads')
         # 上次进程留下的包：服务重启后没人再需要它们（结果已落盘），一并清掉
@@ -114,6 +124,31 @@ class WebScanService:
             logger.warning(f"删除上传包失败: {e}")
             return False
 
+    def _enter_queue(self, task: ScanTask):
+        """拿并发名额；拿不到就保持 pending 并显示排队位次，拿到后由调用方转 running。"""
+        if self._slots.acquire(blocking=False):
+            return
+        with self._lock:
+            self._waiting += 1
+            pos = self._waiting
+        task.status = 'pending'
+        task.message = f"排队中（前面还有 {pos} 个，并发上限 {self.MAX_CONCURRENCY}）"
+        logger.info(f"任务排队: {task.scan_id}, 位次 {pos}")
+        self._slots.acquire()
+        with self._lock:
+            self._waiting -= 1
+        task.message = "已排到，开始扫描"
+
+    def _trim_tasks(self):
+        """内存里只留最近 MAX_TASKS_IN_MEMORY 条任务元信息（结果在磁盘上）。"""
+        with self._lock:
+            if len(self.tasks) <= self.MAX_TASKS_IN_MEMORY:
+                return
+            keep = sorted(self.tasks.values(), key=lambda t: t.created_at, reverse=True)[:self.MAX_TASKS_IN_MEMORY]
+            keep_ids = {t.scan_id for t in keep}
+            for sid in [s for s in self.tasks if s not in keep_ids and self.tasks[s].status not in ('running', 'pending')]:
+                self.tasks.pop(sid, None)
+
     def submit_scan(self, file_path: str, scan_type: str = "full", depth: str = "normal",
                     display_name: str = "") -> ScanTask:
         """提交扫描任务（display_name 只影响展示，落盘文件名可以带前缀防覆盖）"""
@@ -122,6 +157,7 @@ class WebScanService:
 
         with self._lock:
             self.tasks[scan_id] = task
+        self._trim_tasks()
 
         # 异步执行扫描
         thread = threading.Thread(target=self._run_scan, args=(task,), daemon=True)
@@ -132,6 +168,7 @@ class WebScanService:
 
     def _run_scan(self, task: ScanTask):
         """执行扫描（在线程中运行）"""
+        self._enter_queue(task)
         try:
             task.status = "running"
             task.started_at = datetime.now().isoformat()
@@ -139,7 +176,7 @@ class WebScanService:
             task.message = "正在解析文件..."
 
             # 1. 规则引擎先建：扫描器要靠它的匹配过滤器去建"调用点 / 权限申请点"索引
-            #    （v19.14：此前这里直接 APKScanner(path) 不传 filters，scanner 里
+            #    （v19.15：此前这里直接 APKScanner(path) 不传 filters，scanner 里
             #     `if not self.filters: return` 一路空转，call_sites / perm_requests 恒为 {}，
             #     网页版因此比命令行少 10 条命中、权限申请点对照表也是空的）
             from scanner.apk_scanner import APKScanner
@@ -252,12 +289,15 @@ class WebScanService:
                 logger.warning(f"[分析] 命中结构分析失败（不影响核心扫描）: {e}")
 
             task.result = full_result
+            task.summary = summary or {}
             task.status = "completed"
             task.completed_at = datetime.now().isoformat()
             task.progress = 100
             task.message = "扫描完成"
-            # 6. 持久化结果
-            self._save_result(task)
+            # 6. 持久化结果，写盘成功后再把内存里的大对象放掉
+            #    （每份结果几十 MB 常驻内存，几个人同时扫就能把这台机器吃满；磁盘那份足够回看）
+            if self._save_result(task):
+                task.result = None
 
             logger.info(f"扫描完成: {task.scan_id}, 高{summary.get('high',0)} 中{summary.get('medium',0)} 低{summary.get('low',0)}")
 
@@ -268,11 +308,12 @@ class WebScanService:
             task.completed_at = datetime.now().isoformat()
             logger.error(f"扫描失败: {task.scan_id}, 错误: {e}", exc_info=True)
         finally:
-            # 成功或失败都把上传包删掉（已经落盘的报告不依赖原文件）
+            # 成功或失败都把上传包删掉（已经落盘的报告不依赖原文件），并交回并发名额
             self._release_upload(task)
+            self._slots.release()
 
     def _run_security_scan(self, file_path: str, scan_data: Dict, results=None) -> Dict:
-        """组件与硬编码密钥（v19.14：走 security_section，证据可复核、不进风险统计）"""
+        """组件与硬编码密钥（v19.15：走 security_section，证据可复核、不进风险统计）"""
         try:
             from scanner.security_section import run_security_section
             return run_security_section(scan_data, results=results)
@@ -286,18 +327,20 @@ class WebScanService:
                 "limits": [],
             }
 
-    def _save_result(self, task: ScanTask):
-        """保存扫描结果到文件（v19.14：落盘前裁掉原始字符串表/方法表）"""
+    def _save_result(self, task: ScanTask) -> bool:
+        """保存扫描结果到文件（v19.15：落盘前裁掉原始字符串表/方法表）"""
         if not task.result:
-            return
+            return False
         result_file = os.path.join(self.results_dir, f"{task.scan_id}.json")
         try:
             payload = self._trim_for_disk(task.result)
             with open(result_file, 'w', encoding='utf-8') as f:
                 json.dump(payload, f, ensure_ascii=False, indent=2, default=str)
             self._prune_results()
+            return True
         except Exception as e:
             logger.error(f"保存扫描结果失败: {e}")
+            return False
 
     def _prune_results(self, keep: int = None) -> list:
         """只留最近 keep 份结果，返回被删文件名（便于日志/测试核对）。"""
@@ -389,10 +432,9 @@ class WebScanService:
             total_issues = 0
             high_issues = 0
             for t in self.tasks.values():
-                if t.result and 'summary' in t.result:
-                    s = t.result['summary']
-                    total_issues += s.get('total', 0)
-                    high_issues += s.get('high', 0)
+                s = t.summary or {}
+                total_issues += s.get('total', 0)
+                high_issues += s.get('high', 0)
 
             return {
                 "total_tasks": total,
@@ -400,6 +442,8 @@ class WebScanService:
                 "running": running,
                 "failed": failed,
                 "pending": pending,
+                "waiting": self._waiting,
+                "max_concurrency": self.MAX_CONCURRENCY,
                 "total_issues": total_issues,
                 "high_issues": high_issues,
             }

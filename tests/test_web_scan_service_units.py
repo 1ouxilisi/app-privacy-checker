@@ -77,7 +77,8 @@ def test_list_tasks_sorted_desc_and_limited(tmp_path):
 def test_get_stats_counts_by_status_and_summary(tmp_path):
     service = WebScanService(str(tmp_path))
     service.tasks["done"] = _make_task("done", status="completed")
-    service.tasks["done"].result = {"summary": {"total": 5, "high": 2}}
+    # v19.15：结果写盘后 result 会被释放，summary 常驻内存，统计只读 summary
+    service.tasks["done"].summary = {"total": 5, "high": 2}
     service.tasks["run"] = _make_task("run", status="running")
     service.tasks["fail"] = _make_task("fail", status="failed")
     service.tasks["wait"] = _make_task("wait", status="pending")

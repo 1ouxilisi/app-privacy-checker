@@ -6,9 +6,9 @@
   "rule_info": 0,
   "sdk_rules": 50,
   "scanner_modules": 59,
-  "py_files": 152,
-  "code_lines": 38217,
-  "tests": 841,
+  "py_files": 153,
+  "code_lines": 38356,
+  "tests": 847,
   "bench_samples": 20,
   "bench_recall": 100.0,
   "bench_findings": 560
