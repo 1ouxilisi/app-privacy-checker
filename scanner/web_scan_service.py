@@ -1,8 +1,9 @@
 """
-v19.12 Web扫描服务 - 真实APK/IPA扫描引擎集成
+v19.13 Web扫描服务 - 真实APK/IPA扫描引擎集成
 功能：异步扫描任务管理、状态查询、结果持久化、扫描进度
 """
 import os
+import re
 import sys
 import json
 import threading
@@ -59,6 +60,11 @@ class ScanTask:
 class WebScanService:
     """Web扫描服务"""
 
+    # 结果保留个数：每份结果 1–2 MB，跑久了 scan_results/ 会一直长。
+    # 只清理 scan_id 格式（YYYYMMDD_HHMMSS_xxxx）的 json，同目录其他文件一律不动。
+    KEEP_RESULTS = int(os.environ.get("PRIVACY_CHECKER_KEEP_RESULTS", "50"))
+    _SCAN_ID_RE = re.compile(r"^\d{8}_\d{6}_\d+$")
+
     def __init__(self, results_dir: str = ""):
         self.results_dir = results_dir or os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'scan_results'
@@ -92,7 +98,7 @@ class WebScanService:
             task.message = "正在解析文件..."
 
             # 1. 规则引擎先建：扫描器要靠它的匹配过滤器去建"调用点 / 权限申请点"索引
-            #    （v19.12：此前这里直接 APKScanner(path) 不传 filters，scanner 里
+            #    （v19.13：此前这里直接 APKScanner(path) 不传 filters，scanner 里
             #     `if not self.filters: return` 一路空转，call_sites / perm_requests 恒为 {}，
             #     网页版因此比命令行少 10 条命中、权限申请点对照表也是空的）
             from scanner.apk_scanner import APKScanner
@@ -222,7 +228,7 @@ class WebScanService:
             logger.error(f"扫描失败: {task.scan_id}, 错误: {e}", exc_info=True)
 
     def _run_security_scan(self, file_path: str, scan_data: Dict, results=None) -> Dict:
-        """组件与硬编码密钥（v19.12：走 security_section，证据可复核、不进风险统计）"""
+        """组件与硬编码密钥（v19.13：走 security_section，证据可复核、不进风险统计）"""
         try:
             from scanner.security_section import run_security_section
             return run_security_section(scan_data, results=results)
@@ -237,7 +243,7 @@ class WebScanService:
             }
 
     def _save_result(self, task: ScanTask):
-        """保存扫描结果到文件（v19.12：落盘前裁掉原始字符串表/方法表）"""
+        """保存扫描结果到文件（v19.13：落盘前裁掉原始字符串表/方法表）"""
         if not task.result:
             return
         result_file = os.path.join(self.results_dir, f"{task.scan_id}.json")
@@ -245,8 +251,31 @@ class WebScanService:
             payload = self._trim_for_disk(task.result)
             with open(result_file, 'w', encoding='utf-8') as f:
                 json.dump(payload, f, ensure_ascii=False, indent=2, default=str)
+            self._prune_results()
         except Exception as e:
             logger.error(f"保存扫描结果失败: {e}")
+
+    def _prune_results(self, keep: int = None) -> list:
+        """只留最近 keep 份结果，返回被删文件名（便于日志/测试核对）。"""
+        keep = self.KEEP_RESULTS if keep is None else keep
+        if keep <= 0:
+            return []
+        try:
+            names = [f for f in os.listdir(self.results_dir)
+                     if f.endswith(".json") and self._SCAN_ID_RE.match(f[:-5])]
+        except OSError:
+            return []
+        names.sort(key=lambda f: os.path.getmtime(os.path.join(self.results_dir, f)), reverse=True)
+        removed = []
+        for name in names[keep:]:
+            try:
+                os.remove(os.path.join(self.results_dir, name))
+                removed.append(name)
+            except OSError:
+                pass
+        if removed:
+            logger.info(f"结果保留 {keep} 份，清理了 {len(removed)} 份旧结果")
+        return removed
 
     # 单次扫描的原始表：all_methods 十万条、all_strings 十几万条，落盘占九成体积。
     # 规则结果、组件/密钥、权限申请点都在扫描时算完并已在结果里，回读不需要这些原表；

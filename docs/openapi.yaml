@@ -8,7 +8,7 @@ info:
     检测维度：权限合规、SDK检测、敏感行为、组件安全、网络安全、隐私合规、代码安全、OWASP Mobile Top 10。
     
     免责声明：本工具基于静态分析技术生成检测结果，仅供参考，不构成法律意见。仅限检测自己拥有或已获授权的应用。
-  version: "19.12"
+  version: "19.13"
   contact:
     name: App Privacy Checker
   license:
@@ -79,7 +79,7 @@ paths:
                 file:
                   type: string
                   format: binary
-                  description: APK 或 IPA 文件（最大 500MB）
+                  description: APK 或 IPA 文件（默认上限 200MB，超过返回 413；可用 MAX_UPLOAD_MB 放宽）
       responses:
         '200':
           description: 上传成功，扫描已启动
@@ -353,7 +353,7 @@ paths:
                 properties:
                   version:
                     type: string
-                    example: "v19.12"
+                    example: "v19.13"
                   name:
                     type: string
                     example: "App 隐私合规检测工具"

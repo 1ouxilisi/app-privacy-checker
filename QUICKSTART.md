@@ -1,4 +1,4 @@
-# App隐私合规检测系统 v19.12 - 快速开始
+# App隐私合规检测系统 v19.13 - 快速开始
 
 ## 5分钟跑起来
 
@@ -9,7 +9,7 @@
 pip install -r requirements.txt
 
 # 1.5 自检（确认这包是它声称的那一版，报告栈能用）
-python tools/verify_package.py --expect-version 19.12
+python tools/verify_package.py --expect-version 19.13
 
 # 2. 启动Web服务
 python app_web_v17.py
@@ -89,20 +89,15 @@ AppPrivacyChecker-v18/
 
 ## 环境变量配置
 
-复制 `.env.example` 为 `.env` 并修改：
+复制 `.env.example` 为 `.env` 并修改。下面这些变量在代码里真实读取，改了就生效：
 
 ```bash
-# Flask配置
-SECRET_KEY=your-secret-key-here    # 生产环境务必设置
-FLASK_ENV=production
-MAX_CONTENT_LENGTH=524288000
-
-# Web服务配置
-WEB_HOST=0.0.0.0
-WEB_PORT=5000
-
-# 用户认证（本地使用建议关闭，团队共享建议开启）
-ENABLE_AUTH=false
+SECRET_KEY=your-secret-key-here     # 不设则每次启动随机生成
+HOST=127.0.0.1                      # 默认只听本机；对局域网/外网开放改成 0.0.0.0（无登录鉴权，需自备反代与访问控制）
+PORT=5000
+MAX_UPLOAD_MB=200                   # 超过直接 413，不会拖死进程
+PRIVACY_CHECKER_KEEP_RESULTS=50     # 只留最近 N 份结果，旧的自动清
+FLASK_DEBUG=false
 ```
 
 ## 常见问题
@@ -127,6 +122,6 @@ A: 设置环境变量 `FLASK_DEBUG=true` 后启动。生产环境请勿开启。
 
 ## 版本信息
 
-- 当前版本：v19.12
+- 当前版本：v19.13
 - 代码规模：2.3 万行 / 52模块 / 46个测试
 - 最后更新：2026-08-26

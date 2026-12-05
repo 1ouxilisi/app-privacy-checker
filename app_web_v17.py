@@ -1,5 +1,5 @@
 """
-v19.12 Web集成启动器 - 产品化收敛版
+v19.13 Web集成启动器 - 产品化收敛版
 自动注册所有安全蓝图，提供角色化首页和统一扫描入口
 使用方式：python app_web_v17.py
 """
@@ -59,14 +59,24 @@ _default_secret = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
 if not os.environ.get('SECRET_KEY'):
     logger.warning("未设置SECRET_KEY环境变量，已生成随机密钥。生产环境请设置固定SECRET_KEY。")
 app.config['SECRET_KEY'] = _default_secret
-app.config['MAX_CONTENT_LENGTH'] = 500 * 1024 * 1024
+# 上传上限按对外口径：200 MB 以内的包能在 4 分钟内出报告；超过就明确拒绝而不是拖死进程。
+app.config['MAX_CONTENT_LENGTH'] = int(os.environ.get('MAX_UPLOAD_MB', '200')) * 1024 * 1024
 app.config['UPLOAD_FOLDER'] = os.path.join(PROJECT_ROOT, 'uploads')
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 os.makedirs(os.path.join(PROJECT_ROOT, 'reports'), exist_ok=True)
 
+
+@app.errorhandler(413)
+def _upload_too_large(_err):
+    limit_mb = app.config['MAX_CONTENT_LENGTH'] // (1024 * 1024)
+    msg = f"文件超过 {limit_mb} MB 上传上限，未开始扫描。可设 MAX_UPLOAD_MB 环境变量放宽。"
+    if request.method == 'POST' or request.path.startswith('/api/') or request.is_json:
+        return jsonify({"success": False, "error": msg, "max_mb": limit_mb}), 413
+    return msg, 413
+
 blueprints_registered = []
 
-# v19.12 真实扫描服务
+# v19.13 真实扫描服务
 try:
     from scanner.web_scan_service import get_web_scan_service
     scan_service = get_web_scan_service()
@@ -111,7 +121,7 @@ def role_dashboard(role_name):
 
 @app.route('/scan', methods=['GET', 'POST'])
 def unified_scan():
-    """v19.12 统一扫描入口 - 接入真实扫描引擎"""
+    """v19.13 统一扫描入口 - 接入真实扫描引擎"""
     if request.method == 'POST':
         if 'file' not in request.files:
             return jsonify({"error": "未选择文件"}), 400
@@ -135,7 +145,7 @@ def unified_scan():
 
 @app.route('/scan/<scan_id>')
 def scan_result(scan_id):
-    """扫描结果页面 - v19.12 接入真实数据"""
+    """扫描结果页面 - v19.13 接入真实数据"""
     task_status = None
     result_data = None
     if SCAN_SERVICE_ENABLED and scan_service:
@@ -200,7 +210,7 @@ def api_scan_list():
 def download_report(scan_id, report_type):
     """下载场景化报告包（监管版/开发版/管理版），真的生成 zip 再发。
 
-    v19.12 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
+    v19.13 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
     页面上三个按钮点了等于没点。现在按扫描任务里存的真实结果现生成三包，发对应那个 zip。
     """
     valid_types = {'regulatory': '监管版', 'developer': '开发版', 'manager': '管理版'}
@@ -352,12 +362,21 @@ def api_ai_mark_fp():
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
+    # 默认只听本机：这台机器上没有登录态和鉴权，绑 0.0.0.0 等于同网段任何人
+    # 都能传包、看别人的报告。要演示给局域网/外网，显式设 HOST=0.0.0.0 并自己加反代与访问控制。
+    host = os.environ.get('HOST', '127.0.0.1')
     debug_mode = os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'
     logger.info("=" * 60)
     logger.info(f"App隐私合规检测工具 {TOOL_VERSION} AI智能分析版")
     logger.info(f"已注册蓝图: {', '.join(blueprints_registered)}")
     logger.info(f"AI功能: 智能分析 + 误报过滤 + 风险优先级 + 整改计划")
     logger.info(f"Debug模式: {'开启' if debug_mode else '关闭'}")
-    logger.info(f"访问地址: http://localhost:{port}")
+    if host in ('127.0.0.1', 'localhost'):
+        logger.info(f"访问地址: http://127.0.0.1:{port}（仅本机可访问）")
+    else:
+        logger.warning(f"监听 {host}:{port} —— 同网段任何人都能上传包并看到报告，"
+                       f"对外使用请放在反向代理后并加访问控制")
+    logger.info(f"上传上限: {app.config['MAX_CONTENT_LENGTH'] // (1024 * 1024)} MB；"
+                f"结果保留: {scan_service.KEEP_RESULTS if SCAN_SERVICE_ENABLED else '-'} 份")
     logger.info("=" * 60)
-    app.run(host='0.0.0.0', port=port, debug=debug_mode)
+    app.run(host=host, port=port, debug=debug_mode)
