@@ -24,6 +24,14 @@
         .btn { display: inline-block; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-size: 14px; font-weight: 500; margin-right: 8px; }
         .btn-primary { background: #667eea; color: white; }
         .btn-outline { border: 1px solid #ddd; color: #555; }
+        .stat-card .sub { font-size: 11px; color: #aaa; margin-top: 6px; line-height: 1.4; }
+        .feature-list li { display: block; }
+        .feature-list .frow { display: flex; justify-content: space-between; align-items: center; }
+        .feature-list .frow a { color: #333; text-decoration: none; }
+        .feature-list .frow a:hover { color: #667eea; }
+        .feature-list .fnote { font-size: 12px; color: #999; margin-top: 4px; line-height: 1.5; }
+        .badge-partial { background: #fff8e1; color: #b26a00; }
+        .badge-planned { background: #f2f2f2; color: #999; }
     </style>
 </head>
 <body>
@@ -32,24 +40,30 @@
         <a href="/">← 返回首页</a>
     </div>
     <div class="container">
-        <div class="stats-grid">
-            <div class="stat-card"><div class="label">今日扫描</div><div class="value">0</div></div>
-            <div class="stat-card"><div class="label">累计扫描</div><div class="value">0</div></div>
-            <div class="stat-card"><div class="label">待整改项</div><div class="value">0</div></div>
-            <div class="stat-card"><div class="label">风险指数（内部）</div><div class="value">-</div></div>
+                <div class="stats-grid">
+            <div class="stat-card"><div class="label">累计扫描（落盘）</div><div class="value">{{ dash.disk_results }}</div><div class="sub">scan_results 目录 JSON 份数，重启不清零</div></div>
+            <div class="stat-card"><div class="label">今日扫描</div><div class="value">{{ dash.today_results }}</div><div class="sub">按 scan_id 日期前缀统计</div></div>
+            <div class="stat-card"><div class="label">已完成问题合计</div><div class="value">{{ dash.issues }}</div><div class="sub">本进程任务 summary 合计（高危 {{ dash.high_issues }}），重启清零</div></div>
+            <div class="stat-card"><div class="label">运行中 / 排队</div><div class="value">{{ dash.active }}</div><div class="sub">并发上限 {{ dash.max_concurrency }}</div></div>
         </div>
         <div class="panel">
             <h2>核心功能</h2>
-            <ul class="feature-list">
-                {% for feature in features %}
-                <li>{{ feature }}<span class="badge">可用</span></li>
+                        <ul class="feature-list">
+                {% for f in features %}
+                <li>
+                    <div class="frow">
+                        {% if f.href %}<a href="{{ f.href }}">{{ f.name }}</a>{% else %}{{ f.name }}{% endif %}
+                        {% if f.state == 'ready' %}<span class="badge">可用</span>{% elif f.state == 'partial' %}<span class="badge badge-partial">部分可用</span>{% else %}<span class="badge badge-planned">未接入</span>{% endif %}
+                    </div>
+                    <div class="fnote">{{ f.note }}</div>
+                </li>
                 {% endfor %}
             </ul>
         </div>
         <div class="panel">
             <h2>快捷操作</h2>
             <a href="/scan" class="btn btn-primary">新建扫描</a>
-            <a href="/api/v17/stats" class="btn btn-outline">查看系统统计</a>
+            <a href="/api/v17/health" class="btn btn-outline">服务健康检查</a>
         </div>
     </div>
 </body>

@@ -1,5 +1,5 @@
 """
-v19.15 Web集成启动器 - 产品化收敛版
+v19.16 Web集成启动器 - 产品化收敛版
 自动注册所有安全蓝图，提供角色化首页和统一扫描入口
 使用方式：python app_web_v17.py
 """
@@ -76,7 +76,7 @@ def _upload_too_large(_err):
 
 blueprints_registered = []
 
-# v19.15 真实扫描服务
+# v19.16 真实扫描服务
 try:
     from scanner.web_scan_service import get_web_scan_service
     scan_service = get_web_scan_service()
@@ -105,23 +105,109 @@ def index():
     return render_template('v17_dashboard.html', roles=roles, blueprints=blueprints_registered, version=TOOL_VERSION, year=datetime.now().year)
 
 
+# v19.16 角色能力三态：ready=界面上真有入口且报告里能看见；partial=有实现但覆盖有限；planned=只有设计，未接入
+ROLE_FEATURES = {
+    'analyst': {'name': '安全分析师', 'features': [
+        {'name': '漏洞扫描', 'state': 'ready', 'href': '/scan',
+         'note': '报告 security.vulnerabilities 给出库内 CVE；DEX 取不到 Maven 版本号时统一标"需版本确认"'},
+        {'name': '硬编码检测', 'state': 'ready', 'href': '/scan',
+         'note': '报告 security.hardcoded_secrets 逐条给文件与命中片段'},
+        {'name': '深度代码审计', 'state': 'partial', 'href': '/scan',
+         'note': '规则级静态分析（119 条规则），不含运行时行为追踪与人工审计'},
+        {'name': 'API安全测试', 'state': 'partial', 'href': '',
+         'note': 'scanner/api_security_tester.py 有实现，未接入本次扫描报告'},
+        {'name': 'RASP运行时保护', 'state': 'planned', 'href': '',
+         'note': 'runtime_protection.py 与规则库在仓库，未接入扫描流程，无界面入口'},
+        {'name': 'SOC集成', 'state': 'planned', 'href': '',
+         'note': '未实现，不承诺'},
+    ]},
+    'compliance': {'name': '合规专员', 'features': [
+        {'name': '隐私合规检测', 'state': 'ready', 'href': '/scan',
+         'note': '119 条规则，按《个人信息保护法》《App违法违规收集使用个人信息行为认定方法》对照'},
+        {'name': '权限分析', 'state': 'ready', 'href': '/scan',
+         'note': '权限申请点对照表：方法级/类内/未分级三级归位'},
+        {'name': '命中结构分析', 'state': 'ready', 'href': '/scan',
+         'note': '每条命中带 evidence/evidence_source/call_sites'},
+        {'name': '整改清单', 'state': 'ready', 'href': '/scan',
+         'note': 'P0/P1/P2 三级优先级，附 priority_action'},
+        {'name': '客户交付报告', 'state': 'ready', 'href': '/scan',
+         'note': '监管/开发/管理三套报告，六种格式'},
+        {'name': '隐私政策分析', 'state': 'partial', 'href': '',
+         'note': '能识别 App 内隐私政策文本与链接，不做逐条条款合规比对'},
+    ]},
+    'developer': {'name': '开发者', 'features': [
+        {'name': '快速扫描', 'state': 'ready', 'href': '/scan',
+         'note': '单 APK 常见 74~167 秒，结果落盘 1.4 MB/份'},
+        {'name': '修复建议', 'state': 'ready', 'href': '/scan',
+         'note': '每条命中带 suggestion 字段，开发版报告按文件/类归并'},
+        {'name': 'CI/CD集成', 'state': 'ready', 'href': '',
+         'note': 'CLI --format json 加 --fail-on-high/--fail-on-any 返回非零退出码'},
+        {'name': '增量扫描', 'state': 'partial', 'href': '',
+         'note': 'scan_cache 按文件哈希复用解析结果（--no-cache 可关），不是只扫变更代码段'},
+        {'name': 'API文档', 'state': 'ready', 'href': '/api/v17/health',
+         'note': 'docs/openapi.yaml 随包交付；此链接是健康检查接口，不是文档页'},
+        {'name': 'IDE插件', 'state': 'planned', 'href': '',
+         'note': '未实现，不承诺'},
+    ]},
+    'manager': {'name': '管理者', 'features': [
+        {'name': '数据看板', 'state': 'ready', 'href': '/scan',
+         'note': '本页四格数据取自 scan_results 目录与服务实时状态，非写死'},
+        {'name': '风险汇总', 'state': 'ready', 'href': '/scan',
+         'note': 'summary 给 total/high/medium/low 与 priority_counts'},
+        {'name': '趋势分析', 'state': 'partial', 'href': '',
+         'note': '可用 CLI 差异对比（整改前后两份 JSON）看单次变化，无时间序列图表'},
+        {'name': '整改进度', 'state': 'planned', 'href': '',
+         'note': '目前只有优先级排序，不跟踪工单状态'},
+        {'name': '部门对比', 'state': 'planned', 'href': '',
+         'note': '未实现，不承诺'},
+        {'name': '审计日志', 'state': 'planned', 'href': '',
+         'note': '未实现，不承诺'},
+    ]},
+}
+
+
+def _dashboard_stats():
+    """角色页四格数据：两份来自磁盘（持久），两份来自本进程任务表。"""
+    stats = scan_service.get_stats()
+    disk = today = 0
+    try:
+        names = os.listdir(scan_service.results_dir)
+    except OSError:
+        names = []
+    prefix = datetime.now().strftime('%Y%m%d')
+    for n in names:
+        if n.endswith('.json'):
+            disk += 1
+            if n.startswith(prefix):
+                today += 1
+    return {
+        'disk_results': disk,
+        'today_results': today,
+        'issues': stats.get('total_issues', 0),
+        'high_issues': stats.get('high_issues', 0),
+        'active': stats.get('running', 0) + stats.get('pending', 0) + stats.get('waiting', 0),
+        'max_concurrency': stats.get('max_concurrency', 0),
+    }
+
+
 @app.route('/role/<role_name>')
 def role_dashboard(role_name):
-    valid_roles = {
-        'analyst': {'name': '安全分析师', 'features': ['深度代码审计', '漏洞扫描', 'RASP运行时保护', 'API安全测试', '硬编码检测', 'SOC集成']},
-        'compliance': {'name': '合规专员', 'features': ['隐私合规检测', '权限分析', '命中结构分析', '整改清单', '客户交付报告', '隐私政策分析']},
-        'developer': {'name': '开发者', 'features': ['快速扫描', '修复建议', 'CI/CD集成', '增量扫描', 'API文档', 'IDE插件']},
-        'manager': {'name': '管理者', 'features': ['数据看板', '风险汇总', '趋势分析', '部门对比', '整改进度', '审计日志']},
-    }
-    if role_name not in valid_roles:
+    if role_name not in ROLE_FEATURES:
         return redirect(url_for('index'))
-    role_info = valid_roles[role_name]
-    return render_template(f'v17_role_{role_name}.html', role=role_name, role_name=role_info['name'], features=role_info['features'], version=TOOL_VERSION)
+    role_info = ROLE_FEATURES[role_name]
+    return render_template(
+        f'v17_role_{role_name}.html',
+        role=role_name,
+        role_name=role_info['name'],
+        features=role_info['features'],
+        dash=_dashboard_stats(),
+        version=TOOL_VERSION,
+    )
 
 
 @app.route('/scan', methods=['GET', 'POST'])
 def unified_scan():
-    """v19.15 统一扫描入口 - 接入真实扫描引擎"""
+    """v19.16 统一扫描入口 - 接入真实扫描引擎"""
     if request.method == 'POST':
         if 'file' not in request.files:
             return jsonify({"error": "未选择文件"}), 400
@@ -148,7 +234,7 @@ def unified_scan():
 
 @app.route('/scan/<scan_id>')
 def scan_result(scan_id):
-    """扫描结果页面 - v19.15 接入真实数据"""
+    """扫描结果页面 - v19.16 接入真实数据"""
     task_status = None
     result_data = None
     if SCAN_SERVICE_ENABLED and scan_service:
@@ -213,7 +299,7 @@ def api_scan_list():
 def download_report(scan_id, report_type):
     """下载场景化报告包（监管版/开发版/管理版），真的生成 zip 再发。
 
-    v19.15 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
+    v19.16 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
     页面上三个按钮点了等于没点。现在按扫描任务里存的真实结果现生成三包，发对应那个 zip。
     """
     valid_types = {'regulatory': '监管版', 'developer': '开发版', 'manager': '管理版'}
