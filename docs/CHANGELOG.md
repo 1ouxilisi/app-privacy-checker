@@ -1,5 +1,39 @@
 # 更新日志
 
+## v19.21 (2026-12-05) — 包里躺着 12 个打不开的页面，其中登录、注册、个人中心会让人以为有账号体系
+
+交付包里有 22 个模板，真正挂到路由上的只有 10 个（v19.20 之后）。其余 12 个是历次改版留下的，
+一直随包发出。客户解开源码会看到一个"完整产品"：
+
+| 死模板 | 它会让人以为什么 |
+|---|---|
+| `login.html` / `register.html` / `profile.html` / `admin.html` | 有账号体系、有权限分级 |
+| `index.html` | 首页有个上传框，`fetch('/upload')`——该路由不存在 |
+| `dashboard.html` | 有个管理看板，`fetch('/api/dashboard/stats')`——该端点不存在 |
+| `about.html` | "✅ 隐私政策智能分析"，实际未接入 |
+| `landing_page.html` | 一个 14.5 KB 的落地页，没有任何路由指过来 |
+| `result.html` / `scan.html` / `history.html` | v16 的旧结果页/扫描页/历史页，已被 `v17_*` 取代 |
+| `base.html` | 只被上面这些死模板 `extends`，本身也随之失效 |
+
+合计 52 KB。它们不是"暂时没接"，是**永远到不了**——`app_web_v17.py` 只有 4 处 `render_template`，
+另有 `security_*` 三个由 v16 蓝图注册。
+
+**处理**：12 个模板全部删除；同批删掉 `scanner/web_enhanced.py`（8.1 KB）——它注册的
+`/api/db/stats`、`/api/history`、`/api/security/status`、`/api/security/logs` 从未被
+`app_web_v17.py` 挂载，唯一引用方是 `tests/test_web_api_routes.py` 里给它单独起 Flask app 的 4 条测试
+（这 4 条也一并删除，其余打 `web_security_api` 的 8 条保留）。
+
+**加一道闸门**：新增 `tests/test_templates_alive.py`，扫 `templates/*.html`，逐个要求
+①被某个 `.py` 的 `render_template('x.html')` 或 `render_template(f'prefix_{…}.html')` 引用，
+②或被另一个活模板 `extends`/`include`；两条都不满足就测试失败并打印清单。另加三条：
+主干 10 个模板必须在、删掉的 12 个不许回来、`templates/README.md` 必须逐个写清活模板对应哪个路由。
+
+实测（重启后 v19.21）：`/` 200、`/scan` 200、`/role/analyst` 200、`/security/scan` 200、
+`/security/scan/history` 200，删除未影响任何一条路由。包从 259 文件降到 247 文件，代码行 39,126 → 38,917，
+扫描模块 59 → 58。
+
+全量 **881 passed**（`test_honest_claims.py` 里扫页面"合规评分"表述的参数化列表同步换成现存 6 个页面）。
+
 ## v19.20 (2026-12-05) — `/security/scan` 写着"六大安全能力一键全维度"，其中四个不是真跑
 
 顺着路由表走查时发现一条完全没被首页链接、但**能直接访问**的第二套入口：`/security/scan`

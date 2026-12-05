@@ -63,7 +63,7 @@ def test_json_export_carries_self_proof_fields(outdir):
     assert d["rule_count"] > 0
 
 
-# --- v19.20：CLI 的 --format 展开 -------------------------------------------
+# --- v19.21：CLI 的 --format 展开 -------------------------------------------
 # 修复前 `all` 被硬写成六种（漏 markdown），`all,markdown` 会被整体覆盖，
 # 而帮助文本和 README 都写"七种格式全出"。
 

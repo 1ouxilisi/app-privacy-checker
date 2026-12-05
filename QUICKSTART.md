@@ -1,4 +1,4 @@
-# App隐私合规检测系统 v19.20 - 快速开始
+# App隐私合规检测系统 v19.21 - 快速开始
 
 ## 5分钟跑起来
 
@@ -9,7 +9,7 @@
 pip install -r requirements.txt
 
 # 1.5 自检（确认这包是它声称的那一版，报告栈能用）
-python tools/verify_package.py --expect-version 19.20
+python tools/verify_package.py --expect-version 19.21
 
 # 2. 启动Web服务
 python app_web_v17.py
@@ -78,13 +78,13 @@ AppPrivacyChecker-v18/
 ├── docker-compose.yml   # Docker Compose配置
 ├── nginx.conf           # Nginx反向代理配置
 ├── .env.example         # 环境变量示例
-├── scanner/             # 核心模块（53个Python文件）
-├── templates/           # Web模板（22个HTML）
+├── scanner/             # 核心模块（58 个扫描引擎模块）
+├── templates/           # Web 页面模板（10 个 HTML，清单见 templates/README.md）
 ├── rules/               # 检测规则（7套YAML）
 ├── data/                # 数据文件（漏洞库等）
 ├── docs/                # 文档（用户手册/法律文件等）
 ├── tools/               # 工具脚本
-└── tests/               # 测试用例（46个测试）
+└── tests/               # 测试用例（75 个测试文件，881 条用例）
 ```
 
 ## 环境变量配置
@@ -122,6 +122,6 @@ A: 设置环境变量 `FLASK_DEBUG=true` 后启动。生产环境请勿开启。
 
 ## 版本信息
 
-- 当前版本：v19.20
+- 当前版本：v19.21
 - 代码规模：2.3 万行 / 52模块 / 46个测试
 - 最后更新：2026-08-26

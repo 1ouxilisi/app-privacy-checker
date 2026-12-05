@@ -1,5 +1,5 @@
 """
-v19.20 Web集成启动器 - 产品化收敛版
+v19.21 Web集成启动器 - 产品化收敛版
 自动注册所有安全蓝图，提供角色化首页和统一扫描入口
 使用方式：python app_web_v17.py
 """
@@ -77,7 +77,7 @@ def _upload_too_large(_err):
 
 blueprints_registered = []
 
-# v19.20 真实扫描服务
+# v19.21 真实扫描服务
 try:
     from scanner.web_scan_service import get_web_scan_service
     scan_service = get_web_scan_service()
@@ -152,7 +152,7 @@ def index():
                            version=TOOL_VERSION, year=datetime.now().year)
 
 
-# v19.20 角色能力三态：ready=界面上真有入口且报告里能看见；partial=有实现但覆盖有限；planned=只有设计，未接入
+# v19.21 角色能力三态：ready=界面上真有入口且报告里能看见；partial=有实现但覆盖有限；planned=只有设计，未接入
 ROLE_FEATURES = {
     'analyst': {'name': '安全分析师', 'features': [
         {'name': '漏洞扫描', 'state': 'ready', 'href': '/scan',
@@ -254,7 +254,7 @@ def role_dashboard(role_name):
 
 @app.route('/scan', methods=['GET', 'POST'])
 def unified_scan():
-    """v19.20 统一扫描入口 - 接入真实扫描引擎"""
+    """v19.21 统一扫描入口 - 接入真实扫描引擎"""
     if request.method == 'POST':
         if 'file' not in request.files:
             return jsonify({"error": "未选择文件"}), 400
@@ -263,7 +263,7 @@ def unified_scan():
             return jsonify({"error": "文件名为空"}), 400
         if file:
             # 落盘名要安全（secure_filename 会把中文整段删掉），但报告抬头必须用客户原文件名：
-            # 国内包名基本都带中文，v19.20 之前 display_name 用的是 secure 后的结果，
+            # 国内包名基本都带中文，v19.21 之前 display_name 用的是 secure 后的结果，
             # 报告里就只剩一个"apk"。
             safe_name = secure_filename(file.filename) or 'upload.bin'
             raw_name = os.path.basename(file.filename.replace('\\', '/')).replace('\n', ' ').strip()
@@ -284,7 +284,7 @@ def unified_scan():
 
 @app.route('/scan/<scan_id>')
 def scan_result(scan_id):
-    """扫描结果页面 - v19.20 接入真实数据"""
+    """扫描结果页面 - v19.21 接入真实数据"""
     task_status = None
     result_data = None
     if SCAN_SERVICE_ENABLED and scan_service:
@@ -351,7 +351,7 @@ def api_scan_list():
 def _scan_data_with_security(result):
     """把扫描结果顶层的 security 段并进 scan_data。
 
-    v19.20 之前：Web 报告直接把 result["scan_data"] 交给 packager，而 security（组件 / CVE /
+    v19.21 之前：Web 报告直接把 result["scan_data"] 交给 packager，而 security（组件 / CVE /
     硬编码）是并列在 result 顶层的另一块。结果就是三套交付报告里的"组件与硬编码密钥"一节
     一直是空的——开发版 sbom.json 的 components 与 known_cves 都是 []，尽管同一份结果里
     明明扫出了组件。命令行 `python main.py package` 在 main.py:148 自己塞过这一步，Web 漏了。
@@ -367,7 +367,7 @@ def _scan_data_with_security(result):
 def download_report(scan_id, report_type):
     """下载场景化报告包（监管版/开发版/管理版），真的生成 zip 再发。
 
-    v19.20 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
+    v19.21 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
     页面上三个按钮点了等于没点。现在按扫描任务里存的真实结果现生成三包，发对应那个 zip。
     """
     valid_types = {'regulatory': '监管版', 'developer': '开发版', 'manager': '管理版'}

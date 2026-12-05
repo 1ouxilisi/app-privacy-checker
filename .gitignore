@@ -74,3 +74,6 @@ xunhupay_screenshot.png
 
 # ===== Removed-module archive =====
 _archive/
+
+# 复验临时解压目录
+relcheck*/
