@@ -1,5 +1,5 @@
 """
-v19.17 Web扫描服务 - 真实APK/IPA扫描引擎集成
+v19.18 Web扫描服务 - 真实APK/IPA扫描引擎集成
 功能：异步扫描任务管理、状态查询、结果持久化、扫描进度
 """
 import os
@@ -59,6 +59,10 @@ class ScanTask:
             "error": self.error,
             # 结果写盘后会从内存释放，所以"有没有结果"看 summary 与内存里的对象
             "has_result": self.result is not None or bool(self.summary),
+            # 刚扫完的任务也带 summary：v19.18 之前只有磁盘恢复出来的任务有，
+            # 于是"刚扫完 total 为空、重启后才出现数字"，前端拿不到计数。
+            "summary": self.summary or {},
+            "from_disk": False,
         }
 
 
@@ -178,7 +182,7 @@ class WebScanService:
             task.message = "正在解析文件..."
 
             # 1. 规则引擎先建：扫描器要靠它的匹配过滤器去建"调用点 / 权限申请点"索引
-            #    （v19.17：此前这里直接 APKScanner(path) 不传 filters，scanner 里
+            #    （v19.18：此前这里直接 APKScanner(path) 不传 filters，scanner 里
             #     `if not self.filters: return` 一路空转，call_sites / perm_requests 恒为 {}，
             #     网页版因此比命令行少 10 条命中、权限申请点对照表也是空的）
             from scanner.apk_scanner import APKScanner
@@ -315,7 +319,7 @@ class WebScanService:
             self._slots.release()
 
     def _run_security_scan(self, file_path: str, scan_data: Dict, results=None) -> Dict:
-        """组件与硬编码密钥（v19.17：走 security_section，证据可复核、不进风险统计）"""
+        """组件与硬编码密钥（v19.18：走 security_section，证据可复核、不进风险统计）"""
         try:
             from scanner.security_section import run_security_section
             return run_security_section(scan_data, results=results)
@@ -330,12 +334,15 @@ class WebScanService:
             }
 
     def _save_result(self, task: ScanTask) -> bool:
-        """保存扫描结果到文件（v19.17：落盘前裁掉原始字符串表/方法表）"""
+        """保存扫描结果到文件（v19.18：落盘前裁掉原始字符串表/方法表）"""
         if not task.result:
             return False
         result_file = os.path.join(self.results_dir, f"{task.scan_id}.json")
         try:
             payload = self._trim_for_disk(task.result)
+            # 客户原文件名（可能是中文）跟着结果一起落盘：重启后列表与报告抬头还能认出来，
+            # 而不是只剩 APK 里的英文应用名。
+            payload.setdefault('display_name', getattr(task, 'display_name', '') or task.filename or '')
             with open(result_file, 'w', encoding='utf-8') as f:
                 json.dump(payload, f, ensure_ascii=False, indent=2, default=str)
             self._prune_results()
@@ -420,7 +427,7 @@ class WebScanService:
         ts = datetime.fromtimestamp(mtime).isoformat(timespec='seconds')
         entry = {
             'scan_id': scan_id,
-            'filename': info.get('app_name') or info.get('package_name') or scan_id,
+            'filename': data.get('display_name') or info.get('app_name') or info.get('package_name') or scan_id,
             'platform': info.get('platform', 'android'),
             'scan_type': data.get('scan_mode') or 'full',
             'depth': 'normal',

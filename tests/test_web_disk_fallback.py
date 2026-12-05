@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""v19.17：服务重启后，磁盘结果要能被状态接口、任务列表、报告下载认出来。"""
+"""v19.18：服务重启后，磁盘结果要能被状态接口、任务列表、报告下载认出来。"""
 import json
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from scanner.web_scan_service import WebScanService
+from scanner.web_scan_service import ScanTask, WebScanService
 
 SID = "20261205_120000_9999"
 
@@ -75,3 +75,28 @@ def test_report_route_accepts_disk_result(tmp_path, monkeypatch):
     client = web.app.test_client()
     r = client.get(f"/report/{SID}/regulatory")
     assert r.status_code != 404, r.get_data(as_text=True)[:200]
+
+
+def test_display_name_survives_restart(tmp_path, monkeypatch):
+    payload = {
+        'scan_data': {'basic_info': {'app_name': 'F-Droid'}},
+        'results': [],
+        'summary': {'total': 1},
+        'app_info': {'app_name': 'F-Droid'},
+        'display_name': '客户应用.apk',
+    }
+    with open(str(tmp_path / (SID + '.json')), 'w', encoding='utf-8') as f:
+        import json as _j
+        _j.dump(payload, f, ensure_ascii=False)
+    svc = _svc(tmp_path, monkeypatch)
+    assert svc.get_task_status(SID)['filename'] == '客户应用.apk'
+
+
+def test_save_result_keeps_display_name(tmp_path, monkeypatch):
+    """v19.18 回归：_save_result 里取错属性会整份结果都存不下（重启后结果直接消失）。"""
+    svc = _svc(tmp_path, monkeypatch)
+    task = ScanTask("20261205_120000_7777", "C:/tmp/客户应用.apk", display_name="客户应用.apk")
+    task.result = {"scan_data": {"basic_info": {}}, "results": [], "summary": {"total": 1}}
+    assert svc._save_result(task) is True
+    saved = json.load(open(str(tmp_path / (task.scan_id + ".json")), encoding="utf-8"))
+    assert saved["display_name"] == "客户应用.apk"

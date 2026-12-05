@@ -184,7 +184,7 @@ def test_pricing_is_not_corrupted_by_version_bumps():
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     # 定价文档不随源码包发布（商业材料单独走），包内没有这个文件就跳过这一半检查
-    BAD = "19.17" + " 元"
+    BAD = "19.18" + " 元"
     pricing_path = os.path.join(root, "docs", "定价策略与商业模式.md")
     if os.path.exists(pricing_path):
         pricing = io.open(pricing_path, encoding="utf-8").read()

@@ -1,5 +1,5 @@
 """
-v19.17 Web集成启动器 - 产品化收敛版
+v19.18 Web集成启动器 - 产品化收敛版
 自动注册所有安全蓝图，提供角色化首页和统一扫描入口
 使用方式：python app_web_v17.py
 """
@@ -77,7 +77,7 @@ def _upload_too_large(_err):
 
 blueprints_registered = []
 
-# v19.17 真实扫描服务
+# v19.18 真实扫描服务
 try:
     from scanner.web_scan_service import get_web_scan_service
     scan_service = get_web_scan_service()
@@ -152,7 +152,7 @@ def index():
                            version=TOOL_VERSION, year=datetime.now().year)
 
 
-# v19.17 角色能力三态：ready=界面上真有入口且报告里能看见；partial=有实现但覆盖有限；planned=只有设计，未接入
+# v19.18 角色能力三态：ready=界面上真有入口且报告里能看见；partial=有实现但覆盖有限；planned=只有设计，未接入
 ROLE_FEATURES = {
     'analyst': {'name': '安全分析师', 'features': [
         {'name': '漏洞扫描', 'state': 'ready', 'href': '/scan',
@@ -254,7 +254,7 @@ def role_dashboard(role_name):
 
 @app.route('/scan', methods=['GET', 'POST'])
 def unified_scan():
-    """v19.17 统一扫描入口 - 接入真实扫描引擎"""
+    """v19.18 统一扫描入口 - 接入真实扫描引擎"""
     if request.method == 'POST':
         if 'file' not in request.files:
             return jsonify({"error": "未选择文件"}), 400
@@ -262,17 +262,20 @@ def unified_scan():
         if file.filename == '':
             return jsonify({"error": "文件名为空"}), 400
         if file:
-            filename = secure_filename(file.filename) or 'upload.bin'
-            # 两个人同时传同名包时，直接用原名会互相覆盖：A 的任务扫到的其实是 B 的文件。
-            # 落盘名加时间+随机前缀，展示名仍用原名。
-            stored = f"{datetime.now().strftime('%H%M%S')}_{secrets.token_hex(3)}_{filename}"
+            # 落盘名要安全（secure_filename 会把中文整段删掉），但报告抬头必须用客户原文件名：
+            # 国内包名基本都带中文，v19.18 之前 display_name 用的是 secure 后的结果，
+            # 报告里就只剩一个"apk"。
+            safe_name = secure_filename(file.filename) or 'upload.bin'
+            raw_name = os.path.basename(file.filename.replace('\\', '/')).replace('\n', ' ').strip()
+            raw_name = raw_name[:120] or safe_name
+            stored = f"{datetime.now().strftime('%H%M%S')}_{secrets.token_hex(3)}_{safe_name}"
             filepath = os.path.join(app.config['UPLOAD_FOLDER'], stored)
             file.save(filepath)
             scan_type = request.form.get('scan_type', 'full')
             depth = request.form.get('depth', 'normal')
             if SCAN_SERVICE_ENABLED and scan_service:
-                task = scan_service.submit_scan(filepath, scan_type, depth, display_name=filename)
-                return jsonify({"scan_id": task.scan_id, "filename": filename, "platform": task.platform, "status": task.status, "progress": task.progress, "message": task.message, "real_scan": True})
+                task = scan_service.submit_scan(filepath, scan_type, depth, display_name=raw_name)
+                return jsonify({"scan_id": task.scan_id, "filename": raw_name, "platform": task.platform, "status": task.status, "progress": task.progress, "message": task.message, "real_scan": True})
             else:
                 scan_id = datetime.now().strftime('%Y%m%d_%H%M%S')
                 return jsonify({"scan_id": scan_id, "filename": filename, "status": "queued", "message": "扫描服务未启用，使用模拟模式", "real_scan": False})
@@ -281,7 +284,7 @@ def unified_scan():
 
 @app.route('/scan/<scan_id>')
 def scan_result(scan_id):
-    """扫描结果页面 - v19.17 接入真实数据"""
+    """扫描结果页面 - v19.18 接入真实数据"""
     task_status = None
     result_data = None
     if SCAN_SERVICE_ENABLED and scan_service:
@@ -306,8 +309,11 @@ def scan_result(scan_id):
                                   for k in permission_view.LEVEL_ORDER if k in _stat)
         except Exception:
             perm_rows, perm_brief = [], ""
+    _res = result_data or {}
     return render_template('v17_scan_result.html', scan_id=scan_id, version=TOOL_VERSION,
                            task_status=task_status, result_data=result_data,
+                           scan_data=_res.get('scan_data') or {},
+                           app_info=_res.get('app_info') or {},
                            perm_rows=perm_rows, perm_brief=perm_brief)
 
 
@@ -342,11 +348,26 @@ def api_scan_list():
     return jsonify({"tasks": scan_service.list_tasks(limit), "stats": scan_service.get_stats()})
 
 
+def _scan_data_with_security(result):
+    """把扫描结果顶层的 security 段并进 scan_data。
+
+    v19.18 之前：Web 报告直接把 result["scan_data"] 交给 packager，而 security（组件 / CVE /
+    硬编码）是并列在 result 顶层的另一块。结果就是三套交付报告里的"组件与硬编码密钥"一节
+    一直是空的——开发版 sbom.json 的 components 与 known_cves 都是 []，尽管同一份结果里
+    明明扫出了组件。命令行 `python main.py package` 在 main.py:148 自己塞过这一步，Web 漏了。
+    """
+    scan_data = dict(result.get("scan_data") or {})
+    security = result.get("security")
+    if security and not scan_data.get("security"):
+        scan_data["security"] = security
+    return scan_data
+
+
 @app.route('/report/<scan_id>/<report_type>')
 def download_report(scan_id, report_type):
     """下载场景化报告包（监管版/开发版/管理版），真的生成 zip 再发。
 
-    v19.17 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
+    v19.18 之前这里只返回 {"status": "generating"}，从来没有生成过任何文件——
     页面上三个按钮点了等于没点。现在按扫描任务里存的真实结果现生成三包，发对应那个 zip。
     """
     valid_types = {'regulatory': '监管版', 'developer': '开发版', 'manager': '管理版'}
@@ -363,7 +384,8 @@ def download_report(scan_id, report_type):
 
     from scanner.report_packager import get_report_packager
     packager = get_report_packager()
-    built = packager.build_all(result.get("scan_data") or {}, result.get("results") or [],
+    scan_data = _scan_data_with_security(result)
+    built = packager.build_all(scan_data, result.get("results") or [],
                                result.get("summary") or {}, base_name=str(scan_id))
     zip_path = built["zips"][report_type]
     return send_file(zip_path, as_attachment=True,

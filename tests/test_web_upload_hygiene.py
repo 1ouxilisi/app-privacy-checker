@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v19.17：上传包的卫生问题。
+"""v19.18：上传包的卫生问题。
 
 隐私检测工具自己把客户的 APK 长期留在 uploads/ 里，比"报告写得漂亮"更伤信任；
 两个人同时传同名包时，后一个覆盖前一个，A 的任务会扫到 B 的文件。这组测试钉住两条。
@@ -90,4 +90,6 @@ def test_display_name_kept_while_disk_name_differs(tmp_path):
 def test_upload_route_prefixes_stored_name():
     src = _src('app_web_v17.py')
     assert "secrets.token_hex(3)" in src
-    assert 'display_name=filename' in src
+    assert 'display_name=raw_name' in src
+    # 中文包名不能被 secure_filename 吃掉（v19.18）
+    assert 'raw_name = os.path.basename' in src

@@ -1,5 +1,42 @@
 # 更新日志
 
+## v19.18 (2026-12-05) — 报告里"组件与硬编码密钥"那一章，一直是空的
+
+顺着结果页往下点，发现三套交付报告的核心章节对不上账。逐个说：
+
+**1）security 段没进报告（最重）**
+`download_report` 把 `result["scan_data"]` 交给 packager，而组件 / CVE / 硬编码是并列在 `result`
+顶层的另一块。`report_packager` 第 194 行从 `scan_data["security"]` 取——永远是 `{}`。所以：
+监管版 PDF 没有"组件与硬编码密钥"表、开发版 `sbom.json` 的 `components` 与 `known_cves` 都是 `[]`、
+管理版看板没有组件段。命令行 `python main.py package` 在 main.py:148 自己塞过这一步，Web 漏了。
+实测（F-Droid 包，扫出 6 组件 / 13 条 CVE）：修复前 sbom `components: []`；修复后
+`components: 6`、`known_cves: 13`，监管版 PDF 出现 6 行组件表 + 13 行 CVE 表 + 硬编码 0 条说明，
+管理版看板同样成表，监管版 zip 从 31.1 KB → 34.9 KB。
+
+**2）扫描页的上传流程是断的**
+`/scan` 表单是原生 POST，后端返回 JSON，浏览器就把 `{"scan_id": …}` 摊在页面上——用户得自己复制
+任务号拼 URL 才看得到结果。改成内联 fetch 提交，拿到 `scan_id` 直接跳 `/scan/<id>`，失败弹后端
+的中文 error；上传中按钮置灰。原来那句"拖拽 APK/IPA 到此处"也没有任何拖拽实现，删掉。
+
+**3）两个下拉选项，后端一个都没读**
+"扫描类型（全维度/隐私合规/安全审计/漏洞扫描）"和"扫描深度（深度/标准/快速）"只被存进
+`ScanTask.scan_type/depth`，`_run_scan` 从头到尾没用过——选什么都是同一条全量扫描。选项收起，
+页面改写成一句实话："统一执行全量静态扫描，不设快速/深度档位"。
+
+**4）中文包名在报告里显示成"apk"**
+`secure_filename("客户应用.apk")` 会删掉全部中文，而 `display_name` 用的就是它。现在落盘用
+secure 名、展示用原始文件名（去路径、截 120 字），结果页"文件"与报告抬头都是"客户应用.apk"。
+
+**5）刚扫完的任务查不到计数；落盘一失败连结果都没了**
+`ScanTask.to_dict()` 不带 `summary`，只有磁盘恢复的任务带——于是"刚扫完 total 为空、重启后才冒出数字"。
+补上 `summary` 与 `from_disk: false`。另外新增的"把 display_name 写进结果"第一版取错属性
+（`task.display_name` 不存在，实际字段是 `filename`），`_save_result` 抛异常被兜住，等于整份结果
+没存下来——已修，并补了回归测试（存盘返回 True 且文件里有原名）。
+
+新增 `tests/test_report_security_wiring.py`(4)、`tests/test_scan_page_flow.py`(3)、
+`test_web_disk_fallback.py` +2，全量 **866 passed**。实测链路：中文名上传 → 40 s 完成 → 结果页
+`F-Droid / org.fdroid.fdroid / 1.19.2 / 28 命中` → 重启进程后同一链接仍完整 → 三包下载 200。
+
 ## v19.17 (2026-12-05) — 服务重启一次，报告下载就 404：同一份结果三种命
 
 走查报告下载时撞上的：`/report/<id>/regulatory` 返回 404（81 字节的 `{"error":"扫描任务不存在"}`），

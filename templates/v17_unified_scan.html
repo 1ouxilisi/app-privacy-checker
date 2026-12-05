@@ -31,32 +31,55 @@
         <form action="/scan" method="post" enctype="multipart/form-data">
             <div class="upload-area">
                 <div class="icon">📁</div>
-                <p>拖拽APK/IPA文件到此处，或点击选择文件</p>
+                <p>选择 APK / IPA 文件（单包最大 200 MB）</p>
                 <input type="file" name="file" id="file" accept=".apk,.ipa,.zip">
                 <label for="file">选择文件</label>
             </div>
             <div class="options">
-                <h3>扫描选项</h3>
-                <div class="option-group">
-                    <label>扫描类型</label>
-                    <select name="scan_type">
-                        <option value="full">全维度扫描（推荐）</option>
-                        <option value="privacy">隐私合规检测</option>
-                        <option value="security">安全审计</option>
-                        <option value="vulnerability">漏洞扫描</option>
-                    </select>
-                </div>
-                <div class="option-group">
-                    <label>扫描深度</label>
-                    <select name="depth">
-                        <option value="deep">深度扫描（较慢，更全面）</option>
-                        <option value="normal" selected>标准扫描</option>
-                        <option value="fast">快速扫描（仅高危检测）</option>
-                    </select>
-                </div>
+                <h3>扫描说明</h3>
+                <p style="font-size:13px;color:#777;line-height:1.7;">
+                    当前版本统一执行全量静态扫描：119 条隐私规则 + 权限申请点对照 + 组件/CVE/SDK 指纹 + 硬编码检查，
+                    不设"快速 / 深度"档位，也不改检测范围——页面上给了选项却不起作用，比不给更糟。
+                    扫描在后台队列执行（默认并发 3），提交后可在结果页看到排队位置。
+                </p>
             </div>
             <button type="submit" class="submit-btn">开始扫描</button>
         </form>
     </div>
+    <script>
+    // v19.18 之前表单是原生 POST：浏览器把返回的 JSON 直接摊在页面上，用户得自己
+    // 复制 scan_id 拼 /scan/<id> 才能看结果——Web 上传这条路其实是断的。
+    (function () {
+        var form = document.querySelector('form');
+        var btn = document.querySelector('.submit-btn');
+        var input = document.getElementById('file');
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            if (!input.files || !input.files.length) { alert('请先选择 APK / IPA 文件'); return; }
+            var fd = new FormData(form);
+            btn.disabled = true;
+            btn.textContent = '上传中…';
+            fetch('/scan', { method: 'POST', body: fd })
+                .then(function (r) {
+                    return r.json().catch(function () { return {}; }).then(function (d) {
+                        return { ok: r.ok, status: r.status, data: d };
+                    });
+                })
+                .then(function (res) {
+                    if (!res.ok) {
+                        alert(res.data.error || ('提交失败 HTTP ' + res.status));
+                        return;
+                    }
+                    if (res.data.scan_id) {
+                        window.location.href = '/scan/' + res.data.scan_id;
+                    } else {
+                        alert('提交失败：未返回任务号');
+                    }
+                })
+                .catch(function (err) { alert('上传失败：' + err.message); })
+                .then(function () { btn.disabled = false; btn.textContent = '开始扫描'; });
+        });
+    })();
+    </script>
 </body>
 </html>

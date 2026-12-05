@@ -236,12 +236,12 @@
         <div class="app-info">
             <h3>应用信息</h3>
             <div class="info-grid">
-                <div class="info-item"><div class="label">应用名称</div><div class="value">{{ scan_data.app_name or result_data.filename or '未知' }}</div></div>
-                <div class="info-item"><div class="label">平台</div><div class="value">{{ result_data.platform or '未知' }}</div></div>
-                <div class="info-item"><div class="label">版本</div><div class="value">{{ scan_data.version_name or '未知' }}</div></div>
-                <div class="info-item"><div class="label">包名</div><div class="value">{{ scan_data.package_name or '未知' }}</div></div>
-                <div class="info-item"><div class="label">扫描时间</div><div class="value">{{ result_data.scanned_at or '未知' }}</div></div>
-                <div class="info-item"><div class="label">扫描类型</div><div class="value">{{ result_data.scan_type or 'full' }}</div></div>
+                <div class="info-item"><div class="label">应用名称</div><div class="value">{{ app_info.app_name or (scan_data.basic_info or {}).get('app_name') or result_data.filename or '未知' }}</div></div>
+                <div class="info-item"><div class="label">平台</div><div class="value">{{ app_info.platform or task_status.platform or '未知' }}</div></div>
+                <div class="info-item"><div class="label">版本</div><div class="value">{{ app_info.version or (scan_data.basic_info or {}).get('version') or '未知' }}</div></div>
+                <div class="info-item"><div class="label">包名</div><div class="value">{{ app_info.package_name or (scan_data.basic_info or {}).get('package_name') or '未知' }}</div></div>
+                <div class="info-item"><div class="label">扫描时间</div><div class="value">{{ task_status.completed_at or task_status.created_at or '未知' }}</div></div>
+                <div class="info-item"><div class="label">扫描类型</div><div class="value">{{ task_status.scan_type or 'full' }}</div></div>
             </div>
         </div>
 
