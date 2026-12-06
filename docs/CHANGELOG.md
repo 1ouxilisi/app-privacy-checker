@@ -1,5 +1,49 @@
 # 更新日志
 
+## v19.29 (2026-12-06) — iOS 报告永远写「未检测到隐私政策文件」，可包里明明有
+
+前面几轮 iOS 分支一直只有 `tests/test_ipa_scanner_match.py`，它用
+`object.__new__(IPAScanner)` 直接注入内存状态，把 `_parse()`（unzip、读 binary
+Info.plist、找 `Payload/*.app`、按 `CFBundleExecutable` 定位 Mach-O、抽字符串、
+枚举 `Frameworks/` 与 `PlugIns/`）整条真实路径绕过去了。这一轮先造一个程序化 IPA
+把这条路真跑通，再顺着它查出三个缺口：
+
+| 缺口 | 现象 | 后果 |
+|---|---|---|
+| `privacy_policy_urls` 只产不消 | 全仓 grep 只命中生产者 `ipa_scanner.py`，七种格式的第七章都只读 `privacy_policy_files` | iOS 报告永远写「未检测到明显的隐私政策文件」，哪怕包里有个 `https://…/privacy` |
+| URL 正则含裸 `user` | `http://api.demo.com/user/profile` 被判为隐私政策链接 | 误报，把接口地址当政策地址 |
+| 字符串只取 ASCII | `请阅读并同意《隐私政策》` 整句因含非 ASCII 被逐字节切断丢弃 | 「包里有政策措辞」永远查不到，假阴性 |
+
+**改法：**
+
+- `scanner/ipa_scanner.py`：URL 匹配收窄为 `privacy` / `agreement` / `terms` /
+  `user[_-](agreement|privacy|terms)`；新增 `check_privacy_mentions()`（政策措辞文本，
+  每条截断 80 字、最多 10 条）与 `_scan_privacy_files()`（`os.walk` 按文件名关键词，
+  最多 20 个，相对路径）；`_extract_strings()` 改两路——第一路 ASCII 逐字节产出与旧逻辑
+  完全一致，第二路新增 `_utf8_strings()` 按控制符切段做 UTF-8 解码，只收含非 ASCII、
+  长度 4–300 的串作为加法追加（所以是「多查到」而不是「改变旧结果」）。
+- `scanner/report_sections.py`：新增 `privacy_policy_view(scan_data)`，统一给出
+  `platform / files / urls / mentions / empty / empty_note`；iOS 的空结果说明写
+  「运行时从网络加载……App Store 隐私标签」，Android 保留原文案。
+- 五处渲染（Markdown、CLI PDF、HTML、GUI PDF、Word）的第七章统一改成三栏：
+  包内文件（N 个）/ 字符串中的隐私政策·协议链接 / 出现政策·协议措辞的文本，
+  并固定一句「这三栏只证明包里有没有提过政策，不评价政策内容是否合规」。
+  Android 输出不变（有反向断言）。
+- `tools/verify_package.py` 新增第 20 项**iOS 隐私政策三路**：拿构造 IPA 跑
+  `IPAScanner` + `privacy_policy_view`，断言文件/链接/措辞三路都非空、
+  `/user/profile` 不误报、中文措辞命中、五处渲染都含三栏标题。
+- 测试 926→932：`tests/test_ipa_end_to_end.py` 6 项（真包解析字段 / 隐私政策三路 /
+  ASCII 行为不变 / 空结果边界说明按平台 / 七格式三栏同源 / 真空包给空结论）。
+
+实测（程序化 IPA 1613 字节）：`strings` 14 条（12 ASCII + 2 中文）；`privacy_policy_files`
+`['PrivacyInfo.xcprivacy']`；`privacy_policy_urls` `['https://example.com/privacy']`；
+`privacy_policy_mentions` `['请阅读并同意《隐私政策》后继续', '已阅读用户协议']`；
+`detected_sdks` 微信/友盟/极光；`RuleEngine` 3 条（NET-001、PRIV-001、PRIV-004）。
+
+口径：119 条规则（24 条对 iOS 有输入）/ 59 个扫描模块 / 169 个 Python 文件 /
+41,614 行 / **932 条测试** / 20 样本 560 项召回 100.0% / 权限 0/236、SDK 0/942。
+全量 **932 passed**（0 skipped）。
+
 ## v19.28 (2026-12-06) — iOS 报告印「规则 119 条」，但只有 24 条有输入
 
 v19.27 收尾后拿构造的 iOS 数据走一遍 `ExportManager.to_markdown`，看到：

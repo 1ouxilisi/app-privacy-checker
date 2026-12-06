@@ -352,14 +352,23 @@ class ReportGenerator:
 
         # 六、隐私政策文件检测
         self.add_heading(report_sections.heading("privacy_policy"), level=1)
-        privacy_files = scan_data.get("privacy_policy_files", [])
-        if privacy_files:
-            self.add_paragraph("检测到以下可能的隐私政策相关文件：")
-            for f in privacy_files:
-                self.add_paragraph(f"  - {f}")
+        pp = report_sections.privacy_policy_view(scan_data)
+        if pp["empty"]:
+            self.add_paragraph(pp["empty_note"], color=self.RISK_COLORS["medium"])
         else:
-            self.add_paragraph("未在应用安装包中检测到明显的隐私政策文件。建议确认应用内是否通过网络加载隐私政策。",
-                                color=self.RISK_COLORS["medium"])
+            if pp["files"]:
+                self.add_paragraph("包内文件（%d 个）：" % len(pp["files"]))
+                for f in pp["files"]:
+                    self.add_paragraph(f"  - {f}")
+            if pp["urls"]:
+                self.add_paragraph("字符串中的隐私政策 / 协议链接（%d 个）：" % len(pp["urls"]))
+                for u in pp["urls"][:5]:
+                    self.add_paragraph(f"  - {u}")
+            if pp["mentions"]:
+                self.add_paragraph("出现政策 / 协议措辞的文本（%d 条，已截断）：" % len(pp["mentions"]))
+                for m in pp["mentions"][:5]:
+                    self.add_paragraph(f"  - {m}")
+            self.add_paragraph("这三栏只证明包里有没有提过政策，不评价政策内容是否合规。")
         self.doc.add_paragraph()
 
         # 七、整改建议汇总

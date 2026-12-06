@@ -408,6 +408,88 @@ def check_rule_scope(tmp_dir):
                    "%d 条中 %d 条字符串规则可用 / 其余 %d 条无输入" % (total, live, dead))
 
 
+# ------------------------------------------------- 10 iOS 隐私政策三路
+def check_ios_privacy_three_ways(tmp_dir):
+    """iOS 报告不能只写「未检测到隐私政策文件」——包里三路都要看得见。
+
+    v19.29 之前 `privacy_policy_urls` 只产不消（七种格式没有一个渲染器读它），
+    `_extract_strings` 只取 ASCII（中文「请阅读并同意《隐私政策》」整句丢失）。
+    这一项用程序化 IPA 核对：包内文件 / 政策链接 / 文本措辞三路都非空、
+    接口路径 `/user/profile` 不误报、渲染里真出现这三栏。
+    """
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "_ipa_fixture", os.path.join(ROOT, "tools", "ipa_fixture.py"))
+    fx = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fx)
+
+    from scanner import report_sections
+    from scanner.export_manager import ExportManager
+    from scanner.html_report import HTMLReportGenerator
+    from scanner.ipa_scanner import IPAScanner
+    from scanner.report_gen import ReportGenerator
+    from scanner.rule_engine import RuleEngine
+
+    ipa = os.path.join(tmp_dir, "selfcheck.ipa")
+    fx.make_ipa(ipa)
+    data = IPAScanner(ipa).get_full_report_data()
+    bad = []
+    if data.get("privacy_policy_files") != ["PrivacyInfo.xcprivacy"]:
+        bad.append("包内政策文件没扫到：%s" % data.get("privacy_policy_files"))
+    if data.get("privacy_policy_urls") != ["https://example.com/privacy"]:
+        bad.append("政策链接不对（/user/profile 是否误报）：%s" % data.get("privacy_policy_urls"))
+    if not any("隐私政策" in m for m in (data.get("privacy_policy_mentions") or [])):
+        bad.append("中文政策措辞没提取到：%s" % data.get("privacy_policy_mentions"))
+    view = report_sections.privacy_policy_view(data)
+    if not (view["files"] and view["urls"] and view["mentions"]) or view["empty"]:
+        bad.append("privacy_policy_view 三路不齐：files=%s urls=%s mentions=%s empty=%s"
+                   % (view["files"], view["urls"], view["mentions"], view["empty"]))
+    if "App Store 隐私标签" not in view["empty_note"]:
+        bad.append("iOS 空结果说明没有平台口径")
+
+    eng = RuleEngine(os.path.join(ROOT, "rules"))
+    results = eng.run(data)
+    summary = eng.summarize(results)
+
+    md = os.path.join(tmp_dir, "ios_priv.md")
+    ExportManager.to_markdown(data, results, summary, md)
+    text = io.open(md, encoding="utf-8").read()
+    for need in ("PrivacyInfo.xcprivacy", "字符串中的隐私政策 / 协议链接",
+                 "出现政策 / 协议措辞的文本"):
+        if need not in text:
+            bad.append("md 第七章缺「%s」" % need)
+            break
+
+    html_path = os.path.join(tmp_dir, "ios_priv.html")
+    HTMLReportGenerator().generate(data, results, summary, html_path)
+    if "字符串中的隐私政策 / 协议链接" not in io.open(html_path, encoding="utf-8").read():
+        bad.append("HTML 第七章没有政策链接一栏")
+
+    docx_path = os.path.join(tmp_dir, "ios_priv.docx")
+    ReportGenerator().generate(data, results, summary, docx_path)
+    from docx import Document
+    words = "\n".join(p.text for p in Document(docx_path).paragraphs)
+    if "PrivacyInfo.xcprivacy" not in words:
+        bad.append("Word 第七章没有包内政策文件")
+
+    pdf_path = os.path.join(tmp_dir, "ios_priv.pdf")
+    ExportManager.to_pdf(data, results, summary, pdf_path)
+    try:
+        import pymupdf
+        pdf_text = "".join(pg.get_text() for pg in pymupdf.open(pdf_path))
+        if "PrivacyInfo.xcprivacy" not in pdf_text:
+            bad.append("PDF 第七章没有包内政策文件")
+    except ImportError:
+        pass
+
+    if bad:
+        return _record("iOS 隐私政策三路", False, "；".join(bad))
+    return _record("iOS 隐私政策三路", True,
+                   "文件 %d / 链接 %d / 措辞 %d，/user/profile 未误报"
+                   % (len(view["files"]), len(view["urls"]), len(view["mentions"])))
+
+
 # --------------------------------------------------------------------- 8 测试
 def check_tests():
     code, out = _run([sys.executable, "-m", "pytest", "-q"])
@@ -434,6 +516,7 @@ def main():
         check_priority_parity(td)
         check_manager_onepager(td)
         check_rule_scope(td)
+        check_ios_privacy_three_ways(td)
     if args.with_tests:
         check_tests()
 

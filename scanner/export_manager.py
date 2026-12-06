@@ -487,20 +487,34 @@ class ExportManager:
             lines.append("结果里没有权限类条目。")
         lines.append("")
 
-        # 六、隐私政策文件检测
-        _ppf = report_sections.privacy_policy_files(scan_data)
+        # 六、隐私政策文件检测（文件 / 链接 / 文本提及三栏，同一视图）
+        _pp = report_sections.privacy_policy_view(scan_data)
         lines.append("## " + report_sections.heading("privacy_policy"))
         lines.append("")
-        if _ppf:
-            lines.append("检测到 %d 个可能是隐私政策的文件：" % len(_ppf))
+        if _pp["empty"]:
+            lines.append(_pp["empty_note"])
             lines.append("")
-            for _f in _ppf:
-                lines.append("- %s" % mdc(_f))
         else:
-            lines.append("未在安装包中检测到明显的隐私政策文件。这不等于应用没有隐私政策——"
-                         "很多应用是运行时从网络加载；建议确认应用内与官网入口是否可达、"
-                         "内容是否与实际收集行为一致。")
-        lines.append("")
+            if _pp["files"]:
+                lines.append("包内文件（%d 个）：" % len(_pp["files"]))
+                lines.append("")
+                for _f in _pp["files"]:
+                    lines.append("- %s" % mdc(_f))
+                lines.append("")
+            if _pp["urls"]:
+                lines.append("字符串中的隐私政策 / 协议链接（%d 个）：" % len(_pp["urls"]))
+                lines.append("")
+                for _u in _pp["urls"][:5]:
+                    lines.append("- %s" % mdc(_u))
+                lines.append("")
+            if _pp["mentions"]:
+                lines.append("出现政策 / 协议措辞的文本（%d 条，已截断）：" % len(_pp["mentions"]))
+                lines.append("")
+                for _m in _pp["mentions"][:5]:
+                    lines.append("- %s" % mdc(_m))
+                lines.append("")
+            lines.append("> 这三栏只证明包里有没有提过政策，不评价政策内容是否合规。")
+            lines.append("")
 
         # 七、整改建议汇总（前面先给整改顺序：Word/HTML/PDF 都有这一块，Markdown 不能缺）
         _prio_rows = report_sections.priority_rows(results, scan_data)
@@ -969,17 +983,24 @@ class ExportManager:
         story.append(PageBreak())
 
         # 隐私政策文件检测：与 Word / HTML / Markdown 同一份数据、同一句边界说明
-        _pp_files = report_sections.privacy_policy_files(scan_data)
+        _pp = report_sections.privacy_policy_view(scan_data)
         story.append(Paragraph(report_sections.heading("privacy_policy"), h2))
-        if _pp_files:
-            story.append(Paragraph("检测到 %d 个可能是隐私政策的文件：" % len(_pp_files), small))
-            for _f in _pp_files:
-                story.append(Paragraph("• " + str(_f).replace("&", "&amp;").replace("<", "&lt;"), small))
+        if _pp["empty"]:
+            story.append(Paragraph(_pp["empty_note"], small))
         else:
-            story.append(Paragraph(
-                "未在安装包中检测到明显的隐私政策文件。这不等于应用没有隐私政策——"
-                "很多应用是运行时从网络加载；建议确认应用内与官网入口是否可达、"
-                "内容是否与实际收集行为一致。", small))
+            if _pp["files"]:
+                story.append(Paragraph("包内文件（%d 个）：" % len(_pp["files"]), small))
+                for _f in _pp["files"]:
+                    story.append(Paragraph("• " + str(_f).replace("&", "&amp;").replace("<", "&lt;"), small))
+            if _pp["urls"]:
+                story.append(Paragraph("字符串中的隐私政策 / 协议链接（%d 个）：" % len(_pp["urls"]), small))
+                for _u in _pp["urls"][:5]:
+                    story.append(Paragraph("• " + str(_u).replace("&", "&amp;").replace("<", "&lt;"), small))
+            if _pp["mentions"]:
+                story.append(Paragraph("出现政策 / 协议措辞的文本（%d 条，已截断）：" % len(_pp["mentions"]), small))
+                for _m in _pp["mentions"][:5]:
+                    story.append(Paragraph("• " + str(_m).replace("&", "&amp;").replace("<", "&lt;"), small))
+            story.append(Paragraph("这三栏只证明包里有没有提过政策，不评价政策内容是否合规。", small))
         story.append(Spacer(1, 8))
 
 

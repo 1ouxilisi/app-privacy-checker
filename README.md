@@ -1,4 +1,4 @@
-# App 隐私合规检测工具 v19.28
+# App 隐私合规检测工具 v19.29
 
 一款面向企业和开发者的 **App 隐私合规自动化检测工具**，支持 Android APK 和 iOS IPA 双平台静态扫描，119 条检测规则，7 种报告格式（4 种文档型章节一致 + 3 种数据载体），静态代码与配置分析，隐私政策智能分析，重打包检测，数据仪表盘。
 
@@ -70,8 +70,8 @@ pip install -r requirements.txt
 
 ### 解包后先自检
 ```bash
-python tools/verify_package.py --expect-version 19.28
-# 19 项逐条打勾：版本 / 口径 / 规则锁 / 七种报告产物 / 三套场景化包 / 四格式章节顺序 / 七格式整改优先级一致 / 管理版一页纸时间与 P 数 / iOS 规则适用性
+python tools/verify_package.py --expect-version 19.29
+# 20 项逐条打勾：版本 / 口径 / 规则锁 / 七种报告产物 / 三套场景化包 / 四格式章节顺序 / 七格式整改优先级一致 / 管理版一页纸时间与 P 数 / iOS 规则适用性 / iOS 隐私政策三路（包内文件·政策链接·文本措辞）
 # 通过时最后一行是「全部 N 项通过：这包能交付。」，任何一项不对退非零
 ```
 
@@ -321,7 +321,7 @@ app-privacy-checker/
 │   ├── network_data.yaml     # 网络与数据 14条
 │   └── privacy_compliance.yaml # 隐私合规 15条
 ├── templates/ static/        # Web 页面模板与静态资源
-├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径 / 导出格式，共 926 项测试）
+├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径 / 导出格式，共 932 项测试）
 └── docs/                     # 文档
     ├── 用户手册.md            # 使用手册
     └── CHANGELOG.md          # 更新日志

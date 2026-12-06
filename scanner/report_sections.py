@@ -259,6 +259,37 @@ def privacy_policy_files(scan_data):
     return [str(x) for x in ((scan_data or {}).get("privacy_policy_files") or [])]
 
 
+def privacy_policy_view(scan_data):
+    """隐私政策章的四格式统一视图：包内文件 / 字符串链接 / 文本提及。
+
+    Android 只有「包内文件」这一路（zip 内文件名含 privacy / 隐私 / 协议）；
+    iOS 包没有这类文件也能从 Mach-O 字符串里检出政策链接。早先 iOS 提取了
+    `privacy_policy_urls` 但没有任何渲染器读它，报告永远写「未检测到文件」——
+    扫描做了，读者看不见，等于没做。
+    """
+    sc = scan_data or {}
+    platform = str(sc.get("platform") or "android").lower()
+    files = [str(x) for x in (sc.get("privacy_policy_files") or [])]
+    urls = [str(x) for x in (sc.get("privacy_policy_urls") or [])]
+    mentions = [str(x) for x in (sc.get("privacy_policy_mentions") or [])]
+    if platform == "ios":
+        empty_note = ("包内文件名与可执行文件字符串里都没有政策链接或协议文本。"
+                      "这不等于应用没有隐私政策——iOS 多在运行时从网络加载，"
+                      "或以富文本形式在应用内展示；建议确认应用内入口与 App Store 隐私标签是否一致。")
+    else:
+        empty_note = ("未在安装包中检测到明显的隐私政策文件。这不等于应用没有隐私政策——"
+                      "很多应用是运行时从网络加载；建议确认应用内与官网入口是否可达、"
+                      "内容是否与实际收集行为一致。")
+    return {
+        "platform": platform,
+        "files": files,
+        "urls": urls,
+        "mentions": mentions,
+        "empty": not (files or urls or mentions),
+        "empty_note": empty_note,
+    }
+
+
 def remediation_rows(results, scan_data=None):
     """整改建议：按 P0 → P2 排，同级再按风险；每行带 priority 与理由。
 

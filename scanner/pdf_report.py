@@ -480,17 +480,26 @@ class PDFReportGenerator:
         story.append(Spacer(1, 0.4 * cm))
         # ========== 六、隐私政策文件检测 ==========
         h1(report_sections.heading("privacy_policy"), "privacy_policy")
-        privacy_files = report_sections.privacy_policy_files(scan_data)
-        if privacy_files:
-            story.append(Paragraph("检测到以下可能是隐私政策的文件（%d 个）：" % len(privacy_files),
-                                   styles["body"]))
-            for f in privacy_files:
-                story.append(Paragraph("&nbsp;&nbsp;• %s" % esc(f), styles["small"]))
+        pp = report_sections.privacy_policy_view(scan_data)
+        if pp["empty"]:
+            story.append(Paragraph(pp["empty_note"], styles["body"]))
         else:
-            story.append(Paragraph(
-                "未在应用安装包中检测到明显的隐私政策文件。这不等于应用没有隐私政策——"
-                "很多应用是在运行时从网络加载；建议确认应用内与官网的隐私政策入口是否可达、"
-                "内容是否与实际收集行为一致。", styles["body"]))
+            if pp["files"]:
+                story.append(Paragraph("包内文件（%d 个）：" % len(pp["files"]), styles["body"]))
+                for f in pp["files"]:
+                    story.append(Paragraph("&nbsp;&nbsp;• %s" % esc(f), styles["small"]))
+            if pp["urls"]:
+                story.append(Paragraph("字符串中的隐私政策 / 协议链接（%d 个）：" % len(pp["urls"]),
+                                       styles["body"]))
+                for u in pp["urls"][:5]:
+                    story.append(Paragraph("&nbsp;&nbsp;• %s" % esc(u), styles["small"]))
+            if pp["mentions"]:
+                story.append(Paragraph("出现政策 / 协议措辞的文本（%d 条，已截断）：" % len(pp["mentions"]),
+                                       styles["body"]))
+                for m in pp["mentions"][:5]:
+                    story.append(Paragraph("&nbsp;&nbsp;• %s" % esc(m), styles["small"]))
+            story.append(Paragraph("这三栏只证明包里有没有提过政策，不评价政策内容是否合规。",
+                                   styles["small"]))
         story.append(Spacer(1, 0.4 * cm))
         h1(report_sections.heading("remediation"), "remediation")
         story.append(Paragraph(

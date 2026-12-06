@@ -94,10 +94,15 @@ class IPAScanner:
         self._parse()
 
     def __del__(self):
-        """清理临时目录"""
-        if self.temp_dir and os.path.exists(self.temp_dir):
+        """清理临时目录。
+
+        用 getattr 兜底：测试里会用 object.__new__ 绕过构造函数注入内存状态，
+        这时没有 temp_dir；解释器退出阶段 __del__ 抛异常只会污染日志。
+        """
+        temp_dir = getattr(self, "temp_dir", None)
+        if temp_dir and os.path.exists(temp_dir):
             try:
-                shutil.rmtree(self.temp_dir, ignore_errors=True)
+                shutil.rmtree(temp_dir, ignore_errors=True)
             except Exception:
                 pass
 
@@ -159,12 +164,18 @@ class IPAScanner:
             raise e
 
     def _extract_strings(self, binary_path, min_length=4):
-        """从二进制文件中提取可打印字符串（类似 strings 命令）"""
+        """从二进制文件中提取可打印字符串。
+
+        两路：ASCII 段（与 `strings` 默认行为一致，产出与早先完全一样）+
+        UTF-8 段（含中文的文案）。只做 ASCII 时「请阅读并同意《隐私政策》」
+        整句会被高位字节切断、长度不足被丢掉，报告就会写「没有政策提及」——
+        那是提取口径造成的假阴性，不是包里真没有。
+        """
         try:
             with open(binary_path, "rb") as f:
                 data = f.read()
 
-            # 简单的 strings 实现：提取连续的可打印 ASCII 字符
+            # 第一路：连续可打印 ASCII（不变）
             current = []
             for byte in data:
                 if 32 <= byte <= 126:
@@ -175,8 +186,38 @@ class IPAScanner:
                     current = []
             if len(current) >= min_length:
                 self.all_strings.append("".join(current))
+
+            # 第二路：UTF-8 段，只收"含非 ASCII 字符"的串，避免与第一路重复
+            self.all_strings.extend(self._utf8_strings(data))
         except Exception as e:
             print(f"[警告] 字符串提取失败: {e}")
+
+    @staticmethod
+    def _utf8_strings(data, min_length=4, max_length=300):
+        """按控制字符切段，解出含中文等非 ASCII 字符的 UTF-8 串。"""
+        out = []
+        buf = bytearray()
+
+        def flush():
+            if len(buf) < min_length:
+                return
+            try:
+                text = bytes(buf).decode("utf-8").strip()
+            except UnicodeDecodeError:
+                return
+            if len(text) < min_length or len(text) > max_length:
+                return
+            if any(ord(c) > 127 for c in text):
+                out.append(text)
+
+        for byte in data:
+            if byte >= 0x20 and byte != 0x7F:
+                buf.append(byte)
+            else:
+                flush()
+                buf.clear()
+        flush()
+        return out
 
     def _artifact(self):
         """检测对象指纹（IPA 与 APK 同口径，见 apk_scanner.file_artifact）。"""
@@ -251,20 +292,58 @@ class IPAScanner:
         regex = re.compile(pattern, re.IGNORECASE)
         return [s for s in self.all_strings if regex.search(s)]
 
+    # 隐私政策相关：URL 只认真正的政策/协议链接；中文关键词单独记成"文本提及"。
+    # 早先把 `user` 当 URL 关键词，`http://api.demo.com/user/profile` 会被当成隐私政策
+    # 链接印进报告——那不是政策，是接口。
+    PRIVACY_URL_PATTERNS = [
+        r"https?://[^\s\"'<>]+privacy[^\s\"'<>]*",
+        r"https?://[^\s\"'<>]+agreement[^\s\"'<>]*",
+        r"https?://[^\s\"'<>]+terms[^\s\"'<>]*",
+        r"https?://[^\s\"'<>]+user[_-](?:agreement|privacy|terms)[^\s\"'<>]*",
+    ]
+    PRIVACY_MENTION_PATTERNS = [
+        r"隐私政策", r"用户协议", r"个人信息保护", r"privacy\s*policy",
+    ]
+    PRIVACY_FILE_HINTS = ("privacy", "agreement", "terms", "xcprivacy")
+    PRIVACY_FILE_HINTS_CN = ("隐私", "协议")
+
     def check_privacy_policy(self):
-        """检查隐私政策相关 URL"""
-        url_patterns = [
-            r"https?://[^\s\"']+privacy[^\s\"']*",
-            r"https?://[^\s\"']+agreement[^\s\"']*",
-            r"https?://[^\s\"']+user[^\s\"']*",
-            r"隐私政策",
-            r"用户协议",
-        ]
+        """包内字符串里的隐私政策 / 协议链接（只返回 http(s) URL）。"""
         found = []
-        for pat in url_patterns:
-            matches = self.search_strings(pat)
-            found.extend(matches[:5])
-        return list(set(found))
+        for pat in self.PRIVACY_URL_PATTERNS:
+            found.extend(self.search_strings(pat)[:5])
+        return sorted(set(found))
+
+    def check_privacy_mentions(self):
+        """出现「隐私政策 / 用户协议 / 个人信息保护」的文本，截断后返回。
+
+        这类命中不能当链接用，但能回答「包里到底有没有提过政策」——
+        报告里单独一栏，不与链接混在一起。
+        """
+        found = []
+        for pat in self.PRIVACY_MENTION_PATTERNS:
+            for s in self.search_strings(pat)[:5]:
+                text = s.strip()
+                if text and text not in found:
+                    found.append(text[:80])
+        return found[:10]
+
+    def _scan_privacy_files(self):
+        """包内文件名含 privacy / agreement / terms / xcprivacy / 隐私 / 协议 的文件。"""
+        names = []
+        if not self.app_dir:
+            return names
+        try:
+            for root, _dirs, files in os.walk(self.app_dir):
+                for fn in files:
+                    low = fn.lower()
+                    if (any(k in low for k in self.PRIVACY_FILE_HINTS)
+                            or any(k in fn for k in self.PRIVACY_FILE_HINTS_CN)):
+                        names.append(os.path.relpath(os.path.join(root, fn), self.app_dir)
+                                     .replace(os.sep, "/"))
+        except Exception:
+            return names
+        return sorted(names)[:20]
 
     def check_app_transport_security(self):
         """检查 App Transport Security (ATS) 配置"""
@@ -300,10 +379,11 @@ class IPAScanner:
             "detected_sdks": self.detect_sdk(),
             "ats_config": self.check_app_transport_security(),
             "privacy_policy_urls": self.check_privacy_policy(),
+            "privacy_policy_mentions": self.check_privacy_mentions(),
+            "privacy_policy_files": self._scan_privacy_files(),
             "activities": [],  # 兼容字段
             "services": [],
             "receivers": [],
             "providers": [],
-            "privacy_policy_files": [],
             "native_libs": self.frameworks,
         }

@@ -724,14 +724,22 @@ renderSuggestions();
 
     def _privacy_section(self, scan_data):
         """隐私政策文件检测：与 Word/PDF/Markdown 同一份数据、同一句边界说明。"""
-        files = report_sections.privacy_policy_files(scan_data)
-        if files:
-            items = "".join('<div class="evidence">%s</div>' % html_lib.escape(f) for f in files)
-            body = "<p>检测到 %d 个可能是隐私政策的文件：</p>%s" % (len(files), items)
+        pp = report_sections.privacy_policy_view(scan_data)
+        if pp["empty"]:
+            body = '<p class="evidence-note">%s</p>' % html_lib.escape(pp["empty_note"])
         else:
-            body = ('<p class="evidence-note">未在安装包中检测到明显的隐私政策文件。'
-                    '这不等于应用没有隐私政策——很多应用是运行时从网络加载；'
-                    '建议确认应用内与官网入口是否可达、内容是否与实际收集行为一致。</p>')
+            parts = []
+            if pp["files"]:
+                items = "".join('<div class="evidence">%s</div>' % html_lib.escape(f) for f in pp["files"])
+                parts.append("<p>包内文件（%d 个）：</p>%s" % (len(pp["files"]), items))
+            if pp["urls"]:
+                items = "".join('<div class="evidence">%s</div>' % html_lib.escape(u) for u in pp["urls"][:5])
+                parts.append("<p>字符串中的隐私政策 / 协议链接（%d 个）：</p>%s" % (len(pp["urls"]), items))
+            if pp["mentions"]:
+                items = "".join('<div class="evidence">%s</div>' % html_lib.escape(m) for m in pp["mentions"][:5])
+                parts.append("<p>出现政策 / 协议措辞的文本（%d 条，已截断）：</p>%s" % (len(pp["mentions"]), items))
+            parts.append('<p class="evidence-note">这三栏只证明包里有没有提过政策，不评价政策内容是否合规。</p>')
+            body = "".join(parts)
         return '<div class="card"><h2>%s</h2>%s</div>' % (report_sections.heading("privacy_policy"), body)
 
     def _owasp_section(self, scan_data, results):
