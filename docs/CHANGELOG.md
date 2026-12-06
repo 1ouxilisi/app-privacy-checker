@@ -29,9 +29,9 @@ permission 读 `android.permission.*`、sdk 读 DEX 类名，iOS 包这四类输
   PDF 首屏表头、扫描范围表 + 表后 small 段；HTML 规则集指纹行；
   Word 规则集指纹行；打包 README 的「规则集：」行；JSON 顶层增 `rule_scope`。
   Android 的输出一个字不变（有反向断言守着）。
-- `tools/verify_package.py` 新增第 18 项**规则适用性**：核对 `types` 合计等于规则总数、
-  iOS 的 md/JSON/README 三处同口径、Android 报告没有被加 iOS 提示。
-  （顺带订正：v19.27 段原写「第 18 项管理版一页纸」，运行时它是第 17 条记录，已改。）
+- `tools/verify_package.py` 新增第 19 项**规则适用性**：核对 `types` 合计等于规则总数、
+  iOS 的 md/JSON/README 三处同口径、Android 报告没有被加 iOS 提示（带 `--expect-version` 运行时 19 项，
+  不带时 18 项——后者少「与期望版本一致」那一条）。
 - 测试 921→926：`tests/test_rule_scope.py` 5 项（分布同源 / Android 不变 / iOS 只算字符串类 /
   六处同口径 / Android 输出干净）。
 
@@ -55,7 +55,7 @@ v19.26 把「整改顺序」的路都收干净了，接着查场景化三包（�
 
 - `scanner/report_packager.py`：`_one_pager` 的检测时间改取 `report_sections.scan_time(scan_data, "%Y-%m-%d %H:%M")`；
   P0 条数与表格本就取 `priority.counts(rows)`（rows 自 v19.26 起由 `priority_rows` 产出），这一轮把时间这一处补齐。
-- `tools/verify_package.py` 新增第 17 项**管理版一页纸**：用固定历史时间戳（2020-01-02 03:04）构建管理版，
+- `tools/verify_package.py` 新增第 18 项**管理版一页纸**：用固定历史时间戳（2020-01-02 03:04）构建管理版，
   断言一页纸印的检测时间等于 `scanned_at`、P0 条数与同包 `README.txt` 和开发版 `findings.json` 一致；
   代码回退到 `now()` 立刻失败。
 - 测试 919→921：`tests/test_one_pager.py` 2 项（普通包 / 加固包），断言一页纸的时间与 P 数、以及
