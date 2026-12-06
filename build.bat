@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 echo ============================================================
-echo   App 隐私合规检测工具 v19.21 - PyInstaller 打包脚本
+echo   App 隐私合规检测工具 v19.22 - PyInstaller 打包脚本
 echo ============================================================
 echo.
 
@@ -47,12 +47,12 @@ echo       StringTable(
 echo         u'080404B0',
 echo         [StringStruct(u'CompanyName', u'App Privacy Checker'),
 echo         StringStruct(u'FileDescription', u'App 隐私合规检测工具'),
-echo         StringStruct(u'FileVersion', u'19.21.0.0'),
+echo         StringStruct(u'FileVersion', u'19.22.0.0'),
 echo         StringStruct(u'InternalName', u'AppPrivacyChecker'),
 echo         StringStruct(u'LegalCopyright', u'Copyright (C) 2026'),
 echo         StringStruct(u'OriginalFilename', u'App隐私合规检测.exe'),
 echo         StringStruct(u'ProductName', u'App 隐私合规检测工具'),
-echo         StringStruct(u'ProductVersion', u'19.21.0.0')])
+echo         StringStruct(u'ProductVersion', u'19.22.0.0')])
 echo       ]),
 echo     VarFileInfo([VarStruct(u'Translation', [2052, 1200])])
 echo   ]

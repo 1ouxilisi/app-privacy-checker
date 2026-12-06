@@ -1,73 +1,56 @@
 openapi: 3.0.3
 info:
-  title: App 隐私合规检测工具 API
+  title: App 隐私合规检测 · HTTP 接口
+  version: "19.22"
   description: |
-    App 隐私合规检测工具的 REST API 文档。
-    支持 Android APK 和 iOS IPA 的隐私合规自动化检测。
-    
-    检测维度：权限合规、SDK检测、敏感行为、组件安全、网络安全、隐私合规、代码安全、OWASP Mobile Top 10。
-    
-    免责声明：本工具基于静态分析技术生成检测结果，仅供参考，不构成法律意见。仅限检测自己拥有或已获授权的应用。
-  version: "19.21"
-  contact:
-    name: App Privacy Checker
+    本文件只列**代码里真实挂载**的路由。v19.22 之前这份文档写的是 v16 时代的设想：
+    `/api/upload`、`/api/status/{scan_id}`、`/login`、`/register`、`/admin`、`/about` 等 15 条
+    路径，除了 `/` 之外没有一条能在 `app_web_v17.py` 的 `url_map` 里找到。客户照它写对接代码，
+    第一步就 404。
+
+    现在由 `tests/test_openapi_matches_routes.py` 双向校验：
+    这里写的每一条必须真实存在，代码里每个 `/api/*`、`/report/*`、`/security/api/*` 与
+    `POST /scan` 也必须出现在这里，任一方向对不上测试就失败。
+
+    页面路由（`/`、`/role/<role>`、`/scan/<scan_id>`、`/security/scan*` 的 HTML 部分）不在本文件中，
+    见 `README.md` 与 `docs/用户手册.md`。
+
+    免责声明：本工具基于静态分析生成检测结果，仅供参考，不构成法律意见。仅检测自己拥有或已获授权的应用。
   license:
     name: MIT
 servers:
-  - url: http://localhost:5000
-    description: 本地开发服务器
-  - url: https://localhost
-    description: HTTPS 生产服务器（Nginx 反向代理）
+  - url: http://127.0.0.1:5000
+    description: 默认监听本机；对局域网开放需显式设 HOST=0.0.0.0 并自备反代与访问控制
 
 tags:
   - name: 扫描
-    description: 应用上传与扫描相关接口
+    description: 上传 APK/IPA 并启动异步扫描
   - name: 结果
-    description: 扫描结果查询与报告下载
-  - name: 历史
-    description: 扫描历史记录
-  - name: 认证
-    description: 用户注册、登录、登出（需启用 ENABLE_AUTH）
-  - name: 用户
-    description: 用户信息与管理（需启用 ENABLE_AUTH）
+    description: 任务状态、结果、场景化报告包
+  - name: 安全自查
+    description: 代码级安全项自查（/security/* 与 /api/v1/security/*），不是第二套 App 合规扫描
+  - name: AI 辅助
+    description: 本地规则推算；配置 LLM 后才启用大模型增强
   - name: 系统
-    description: 系统信息与健康检查
+    description: 健康检查与统计
 
 paths:
-  /:
+  /scan:
     get:
-      tags: [系统]
-      summary: 首页
-      description: 返回 Web 界面首页
+      tags: [扫描]
+      summary: 上传页（HTML）
       responses:
         '200':
-          description: 首页 HTML
-
-  /health:
-    get:
-      tags: [系统]
-      summary: 健康检查
-      description: 用于 Docker 健康检查和负载均衡
-      responses:
-        '200':
-          description: 服务正常
+          description: 上传表单页
           content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                    example: ok
-                  timestamp:
-                    type: string
-                    format: date-time
-
-  /api/upload:
+            text/html:
+              schema: {type: string}
     post:
       tags: [扫描]
       summary: 上传应用并启动扫描
-      description: 上传 APK 或 IPA 文件，启动异步扫描。返回 scan_id 用于后续查询状态和结果。
+      description: |
+        真实扫描（`scan_service` 启用时）。落盘文件名为 `<HHMMSS>_<6hex>_<secure_name>`，
+        `filename` 返回的是客户原始文件名（中文不丢）。
       requestBody:
         required: true
         content:
@@ -79,426 +62,556 @@ paths:
                 file:
                   type: string
                   format: binary
-                  description: APK 或 IPA 文件（默认上限 200MB，超过返回 413；可用 MAX_UPLOAD_MB 放宽）
+                  description: APK 或 IPA（默认上限 200 MB，超限返回 413；可用 MAX_UPLOAD_MB 调整）
+                scan_type:
+                  type: string
+                  default: full
+                  description: 当前统一为全量扫描，该字段保留兼容
+                depth:
+                  type: string
+                  default: normal
+                  description: 当前统一为全量扫描，该字段保留兼容
       responses:
         '200':
-          description: 上传成功，扫描已启动
+          description: 已受理
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                    example: true
-                  scan_id:
-                    type: string
-                    description: 扫描任务ID
-                    example: "scan_20260823_180249_abc123"
-                  filename:
-                    type: string
-                    example: "example.apk"
-                  message:
-                    type: string
-                    example: "文件上传成功，扫描已启动"
+                $ref: '#/components/schemas/ScanAccepted'
         '400':
-          description: 请求错误（无文件、文件过大、格式不支持）
+          description: 未选择文件 / 文件名为空
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                    example: false
-                  error:
-                    type: string
-
-  /api/status/{scan_id}:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: 超过上传上限
+  /scan/{scan_id}:
     get:
       tags: [扫描]
-      summary: 查询扫描状态
-      description: 查询指定扫描任务的当前状态和进度
+      summary: 结果页（HTML）
+      description: 任务在内存或落盘结果存在时渲染；服务重启后仍可按落盘结果打开。
       parameters:
-        - name: scan_id
-          in: path
-          required: true
-          schema:
-            type: string
-          description: 扫描任务ID
+        - $ref: '#/components/parameters/ScanId'
       responses:
         '200':
-          description: 扫描状态
+          description: 结果页 HTML
           content:
-            application/json:
+            text/html:
               schema:
-                type: object
-                properties:
-                  scan_id:
-                    type: string
-                  status:
-                    type: string
-                    enum: [pending, scanning, completed, failed]
-                    description: 扫描状态
-                  progress:
-                    type: integer
-                    description: 进度百分比（0-100）
-                    example: 65
-                  filename:
-                    type: string
-                  start_time:
-                    type: string
-                    format: date-time
-                  message:
-                    type: string
-                    description: 当前阶段描述
-        '404':
-          description: 扫描任务不存在
-
-  /api/result/{scan_id}:
+                type: string
+  /api/v17/health:
     get:
-      tags: [结果]
-      summary: 获取扫描结果
-      description: 获取扫描完成后的完整检测结果，包括问题列表、摘要、网络分析、代码审计、OWASP映射、命中结构与整改排序（不含合规评分与合规等级）
-      parameters:
-        - name: scan_id
-          in: path
-          required: true
-          schema:
-            type: string
+      tags: [系统]
+      summary: 健康检查
       responses:
         '200':
-          description: 扫描结果
+          description: 服务状态、版本、已注册蓝图、扫描服务与 AI 真实状态
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  scan_id:
-                    type: string
-                  status:
-                    type: string
-                    example: completed
-                  scan_data:
-                    type: object
-                    description: 应用基本信息
-                    properties:
-                      app_name:
-                        type: string
-                      package_name:
-                        type: string
-                      version_name:
-                        type: string
-                      platform:
-                        type: string
-                        enum: [android, ios]
-                      file_size:
-                        type: integer
-                  summary:
-                    type: object
-                    description: 问题摘要统计
-                    properties:
-                      total:
-                        type: integer
-                      high:
-                        type: integer
-                      medium:
-                        type: integer
-                      low:
-                        type: integer
-                  results:
+                  status: {type: string, example: healthy}
+                  version: {type: string, example: "19.22"}
+                  timestamp: {type: string, format: date-time}
+                  blueprints_registered:
                     type: array
-                    description: 检测问题列表
-                    items:
-                      type: object
-                      properties:
-                        id:
-                          type: string
-                        name:
-                          type: string
-                        risk_level:
-                          type: string
-                          enum: [high, medium, low, info]
-                        category:
-                          type: string
-                        description:
-                          type: string
-                        match_count:
-                          type: integer
-                        matches:
-                          type: array
-                          items:
-                            type: object
-                  network_analysis:
+                    items: {type: string}
+                  scan_service:
                     type: object
-                    description: 网络请求深度分析
-                  code_audit:
-                    type: object
-                    description: 代码安全审计结果
-                  owasp_top10:
-                    type: object
-                    description: OWASP Mobile Top 10 映射
-                  analysis:
-                    type: object
-                    description: 命中结构分析（高危占比、三档数量、优先级与整改建议）；不出合规评分，配了 LLM 时另含未核验的大模型补充
-        '404':
-          description: 扫描任务不存在或尚未完成
-
-  /api/download/{scan_id}/{format}:
+                    properties:
+                      enabled: {type: boolean}
+                      status: {type: string, enum: [ready, disabled]}
+                  ai:
+                    $ref: '#/components/schemas/AiStatus'
+  /api/v17/scan/{scan_id}/status:
     get:
       tags: [结果]
-      summary: 下载检测报告
-      description: 下载指定格式的检测报告
+      summary: 查询任务状态
       parameters:
-        - name: scan_id
+        - $ref: '#/components/parameters/ScanId'
+      responses:
+        '200':
+          description: 状态对象（status / progress / message / filename 等）
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          description: 任务不存在
+        '503':
+          description: 扫描服务未启用
+  /api/v17/scan/{scan_id}/result:
+    get:
+      tags: [结果]
+      summary: 取完整结果 JSON
+      description: |
+        结果对象含 `scan_data`（含 `analysis`：本地规则推算的命中结构分级）、`results`、
+        `summary`、`security`（组件 / CVE / 硬编码）。默认不做大模型分析，配置 LLM 后才有增强字段。
+      parameters:
+        - $ref: '#/components/parameters/ScanId'
+      responses:
+        '200':
+          description: 结果对象（scan_data / results / summary / security 等）
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          description: 结果不存在或未完成
+        '503':
+          description: 扫描服务未启用
+  /api/v17/scan/list:
+    get:
+      tags: [结果]
+      summary: 任务列表
+      description: 内存任务 + 磁盘落盘结果合并去重，按时间倒序。
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, default: 20, maximum: 200}
+      responses:
+        '200':
+          description: 任务与统计
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tasks:
+                    type: array
+                    items: {type: object}
+                  stats: {type: object}
+        '503':
+          description: 扫描服务未启用
+  /api/v17/stats:
+    get:
+      tags: [系统]
+      summary: 漏洞库 / 性能 / AI 统计
+      responses:
+        '200':
+          description: 统计对象
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: {type: string}
+                  vulnerability_db: {type: object}
+                  performance: {type: object}
+                  blueprints:
+                    type: array
+                    items: {type: string}
+                  ai_enabled: {type: boolean}
+                  ai_features:
+                    type: array
+                    items: {type: string}
+                  ai:
+                    $ref: '#/components/schemas/AiStatus'
+  /report/{scan_id}/{report_type}:
+    get:
+      tags: [结果]
+      summary: 下载场景化报告包（zip）
+      description: 现生成三选一：regulatory（监管版）/ developer（开发版）/ manager（管理版）。
+      parameters:
+        - $ref: '#/components/parameters/ScanId'
+        - name: report_type
           in: path
           required: true
           schema:
             type: string
+            enum: [regulatory, developer, manager]
+      responses:
+        '200':
+          description: zip 包
+          content:
+            application/zip:
+              schema: {type: string, format: binary}
+        '400':
+          description: 无效的报告类型
+        '404':
+          description: 任务不存在
+        '409':
+          description: 任务尚未完成
+        '503':
+          description: 扫描服务未启用
+  /api/v18/ai/config:
+    get:
+      tags: [AI 辅助]
+      summary: 读取 AI 配置
+      responses:
+        '200':
+          description: 配置对象
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean}
+                  config: {type: object}
+    post:
+      tags: [AI 辅助]
+      summary: 更新 AI 配置
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: 更新后的配置
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean}
+                  config: {type: object}
+                  message: {type: string}
+  /api/v18/ai/test-llm:
+    post:
+      tags: [AI 辅助]
+      summary: 测试大模型连通性
+      responses:
+        '200':
+          description: 连通性测试结果
+          content:
+            application/json:
+              schema: {type: object}
+  /api/v18/ai/fp-stats:
+    get:
+      tags: [AI 辅助]
+      summary: 误报库统计
+      responses:
+        '200':
+          description: 统计
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean}
+                  stats: {type: object}
+  /api/v18/ai/mark-fp:
+    post:
+      tags: [AI 辅助]
+      summary: 标记误报
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rule_id]
+              properties:
+                rule_id: {type: string}
+                issue_name: {type: string}
+                reason: {type: string}
+      responses:
+        '200':
+          description: 标记结果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean}
+                  message: {type: string}
+        '400':
+          description: rule_id 为空
+  /security/scan:
+    get:
+      tags: [安全自查]
+      summary: 安全项自查页（HTML）
+      responses:
+        '200':
+          description: 页面
+          content:
+            text/html:
+              schema: {type: string}
+  /security/scan/start:
+    post:
+      tags: [安全自查]
+      summary: 提交一次安全项自查（表单）
+      description: 七个维度按各自 mode 执行；未接入的维度返回 skipped，不计入实测分。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                scan_data: {type: string, description: JSON 字符串，可含 compliance_score（自报分，不计入实测分）}
+                code: {type: string, description: 代码文本}
+                code_file: {type: string, format: binary, description: 代码文件（与 code 二选一）}
+                packages: {type: string, description: 包名，逗号或换行分隔}
+                file_path: {type: string, description: 服务端可读的代码目录}
+                dimensions:
+                  type: array
+                  items: {type: string}
+                  description: 勾选的维度；只有 mode=scan 的维度默认勾选
+      responses:
+        '200':
+          description: 结果页 HTML
+          content:
+            text/html:
+              schema: {type: string}
+        '302':
+          description: 失败时回自查页
+  /security/scan/result/{scan_id}:
+    get:
+      tags: [安全自查]
+      summary: 查看一次自查结果（HTML，仅本进程内存）
+      parameters:
+        - name: scan_id
+          in: path
+          required: true
+          schema: {type: string, example: SCAN-20261206101010}
+      responses:
+        '200':
+          description: 结果页
+          content:
+            text/html:
+              schema: {type: string}
+        '302':
+          description: 记录不存在（重启后内存清空），回自查页
+  /security/scan/history:
+    get:
+      tags: [安全自查]
+      summary: 自查历史（HTML，仅本进程内存）
+      responses:
+        '200':
+          description: 历史页
+          content:
+            text/html:
+              schema: {type: string}
+  /security/scan/download/{scan_id}/{format}:
+    get:
+      tags: [安全自查]
+      summary: 导出自查结果
+      parameters:
+        - name: scan_id
+          in: path
+          required: true
+          schema: {type: string}
         - name: format
           in: path
           required: true
           schema:
             type: string
-            enum: [html, json, csv, excel, word, pdf]
-          description: 报告格式
+            enum: [json, markdown, html]
       responses:
         '200':
-          description: 报告文件
+          description: 文件
           content:
             application/octet-stream:
-              schema:
-                type: string
-                format: binary
+              schema: {type: string, format: binary}
+        '400':
+          description: 不支持的格式
         '404':
-          description: 扫描任务不存在或报告生成失败
-
-  /history:
+          description: 扫描记录不存在
+  /security/api/status:
     get:
-      tags: [历史]
-      summary: 扫描历史记录页面
-      description: 返回 Web 界面的历史记录页面
+      tags: [安全自查]
+      summary: 安全维度配置与历史条数
       responses:
         '200':
-          description: 历史记录页面 HTML
-
-  /api/history:
-    get:
-      tags: [历史]
-      summary: 获取扫描历史列表
-      description: 获取所有扫描历史记录的列表（JSON格式）
-      parameters:
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            default: 50
-          description: 返回记录数上限
-        - name: offset
-          in: query
-          schema:
-            type: integer
-            default: 0
-          description: 偏移量
-      responses:
-        '200':
-          description: 历史记录列表
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    scan_id:
-                      type: string
-                    app_name:
-                      type: string
-                    package_name:
-                      type: string
-                    version:
-                      type: string
-                    platform:
-                      type: string
-                    scan_time:
-                      type: string
-                      format: date-time
-                    high_count:
-                      type: integer
-                    medium_count:
-                      type: integer
-                    low_count:
-                      type: integer
-
-  /about:
-    get:
-      tags: [系统]
-      summary: 关于页面
-      responses:
-        '200':
-          description: 关于页面 HTML
-
-  /api/info:
-    get:
-      tags: [系统]
-      summary: 获取系统信息
-      description: 获取工具版本、规则数量、支持的平台等系统信息
-      responses:
-        '200':
-          description: 系统信息
+          description: 状态
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  version:
-                    type: string
-                    example: "v19.21"
-                  name:
-                    type: string
-                    example: "App 隐私合规检测工具"
-                  rules_count:
-                    type: integer
-                    example: 119
-                  supported_platforms:
+                  status: {type: string, example: ok}
+                  version: {type: string, example: v19.22}
+                  dimensions:
                     type: array
-                    items:
-                      type: string
-                    example: ["android", "ios"]
-                  supported_formats:
-                    type: array
-                    items:
-                      type: string
-                    example: ["html", "json", "csv", "excel", "word", "pdf"]
-                  auth_enabled:
-                    type: boolean
-                    example: false
-
-  /login:
-    get:
-      tags: [认证]
-      summary: 登录页面
-      description: 返回登录页面 HTML（需启用 ENABLE_AUTH）
-      responses:
-        '200':
-          description: 登录页面 HTML
-        '302':
-          description: 认证未启用时重定向到首页
+                    items: {type: object}
+                  history_count: {type: integer}
+  /security/api/scan:
     post:
-      tags: [认证]
-      summary: 用户登录
-      description: 验证用户名和密码，创建会话（需启用 ENABLE_AUTH）
+      tags: [安全自查]
+      summary: 提交一次安全项自查（JSON）
       requestBody:
         required: true
         content:
-          application/x-www-form-urlencoded:
+          application/json:
             schema:
               type: object
-              required: [username, password]
               properties:
-                username:
-                  type: string
-                password:
-                  type: string
+                scan_data: {type: object}
+                code: {type: string}
+                packages:
+                  type: array
+                  items: {type: string}
+                api_endpoints:
+                  type: array
+                  items: {type: string}
+                file_path: {type: string}
       responses:
-        '302':
-          description: 登录成功，重定向到首页或 next 参数指定页面
         '200':
-          description: 登录失败，返回登录页面 with error
+          description: 自查结果（含 measured_security_score 与 score_scope）
+          content:
+            application/json:
+              schema: {type: object}
 
-  /register:
-    get:
-      tags: [认证]
-      summary: 注册页面
-      responses:
-        '200':
-          description: 注册页面 HTML
+  /api/v1/security/full-scan:
     post:
-      tags: [认证]
-      summary: 用户注册
-      requestBody:
-        required: true
-        content:
-          application/x-www-form-urlencoded:
-            schema:
-              type: object
-              required: [username, password, confirm_password]
-              properties:
-                username:
-                  type: string
-                  description: 3-32字符，字母数字下划线连字符
-                email:
-                  type: string
-                  format: email
-                password:
-                  type: string
-                  description: 至少6位
-                confirm_password:
-                  type: string
+      tags: [安全自查]
+      summary: 七个维度全量自查
       responses:
-        '302':
-          description: 注册成功，重定向到登录页
-        '200':
-          description: 注册失败，返回注册页面 with error
-
-  /logout:
+        '200': {description: 结果对象, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/scan-status/{scan_id}:
     get:
-      tags: [认证]
-      summary: 用户登出
-      description: 清除当前会话，重定向到首页
+      tags: [安全自查]
+      summary: 查询跨维度扫描状态
+      parameters:
+        - name: scan_id
+          in: path
+          required: true
+          schema: {type: string}
       responses:
-        '302':
-          description: 登出成功，重定向到首页
-
-  /profile:
+        '200': {description: 状态, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/rasp/rules:
     get:
-      tags: [用户]
-      summary: 个人中心页面
-      description: 显示当前用户信息和扫描统计（需登录）
+      tags: [安全自查]
+      summary: RASP 规则清单
       responses:
-        '200':
-          description: 个人中心页面 HTML
-        '302':
-          description: 未登录时重定向到登录页
-
-  /admin:
+        '200': {description: 规则, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/rasp/sdk/generate:
+    post:
+      tags: [安全自查]
+      summary: 生成 RASP SDK 配置
+      responses:
+        '200': {description: 产物, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/rasp/stats:
     get:
-      tags: [用户]
-      summary: 管理后台页面
-      description: 显示用户列表和系统统计（仅管理员可访问）
+      tags: [安全自查]
+      summary: RASP 统计
       responses:
-        '200':
-          description: 管理后台页面 HTML
-        '302':
-          description: 未登录或非管理员时重定向
+        '200': {description: 统计, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/code-audit/scan:
+    post:
+      tags: [安全自查]
+      summary: 深度代码审计
+      responses:
+        '200': {description: 结果, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/code-audit/report:
+    post:
+      tags: [安全自查]
+      summary: 代码审计报告（markdown）
+      responses:
+        '200': {description: 报告, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/vulnerability/scan:
+    post:
+      tags: [安全自查]
+      summary: 按包名查本地漏洞库
+      responses:
+        '200': {description: 结果, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/vulnerability/sbom:
+    post:
+      tags: [安全自查]
+      summary: 生成 CycloneDX 形状 SBOM
+      responses:
+        '200': {description: sbom, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/vulnerability/cve/{cve_id}:
+    get:
+      tags: [安全自查]
+      summary: CVE 详情
+      parameters:
+        - name: cve_id
+          in: path
+          required: true
+          schema: {type: string, example: CVE-2021-44228}
+      responses:
+        '200': {description: 详情, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/vulnerability/db/stats:
+    get:
+      tags: [安全自查]
+      summary: 漏洞库统计
+      responses:
+        '200': {description: 统计, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/api-security/scan:
+    post:
+      tags: [安全自查]
+      summary: 扫描 API 定义（端点清单）
+      responses:
+        '200': {description: 结果, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/api-security/scan-openapi:
+    post:
+      tags: [安全自查]
+      summary: 扫描 OpenAPI 文档
+      responses:
+        '200': {description: 结果, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/secrets/scan:
+    post:
+      tags: [安全自查]
+      summary: 扫描代码文本中的硬编码密钥
+      responses:
+        '200': {description: 结果, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/secrets/scan-directory:
+    post:
+      tags: [安全自查]
+      summary: 扫描目录中的硬编码密钥
+      responses:
+        '200': {description: 结果, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/config/dimensions:
+    get:
+      tags: [安全自查]
+      summary: 读取七维度配置（含 mode / mode_label / note）
+      responses:
+        '200': {description: 配置, content: {application/json: {schema: {type: object}}}}
+    post:
+      tags: [安全自查]
+      summary: 启用/停用维度与权重
+      responses:
+        '200': {description: 更新后配置, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/trend:
+    get:
+      tags: [安全自查]
+      summary: 历史趋势
+      responses:
+        '200': {description: 趋势, content: {application/json: {schema: {type: object}}}}
+  /api/v1/security/status:
+    get:
+      tags: [安全自查]
+      summary: 安全模块状态
+      responses:
+        '200': {description: 状态, content: {application/json: {schema: {type: object}}}}
 
 components:
+  parameters:
+    ScanId:
+      name: scan_id
+      in: path
+      required: true
+      schema: {type: string, example: "20261206_101010_a1b2c3"}
   schemas:
     Error:
       type: object
       properties:
-        success:
-          type: boolean
-          example: false
-        error:
-          type: string
-    ScanResult:
+        error: {type: string}
+    ScanAccepted:
       type: object
       properties:
-        scan_id:
-          type: string
-        status:
-          type: string
-        scan_data:
-          type: object
-        summary:
-          type: object
-        results:
+        scan_id: {type: string}
+        filename: {type: string, description: 客户原始文件名}
+        platform: {type: string, enum: [android, ios]}
+        status: {type: string, example: queued}
+        progress: {type: integer, example: 0}
+        message: {type: string}
+        real_scan: {type: boolean, description: 是否为真实扫描（false 表示扫描服务未启用）}
+    AiStatus:
+      type: object
+      description: 读配置得出，不替运维表态
+      properties:
+        enabled: {type: boolean}
+        analysis_enabled: {type: boolean}
+        fp_filter_enabled: {type: boolean}
+        llm_enabled: {type: boolean}
+        engine: {type: string, enum: [rule-based, "rule-based + llm", unavailable]}
+        features:
           type: array
-          items:
-            type: object
-  securitySchemes:
-    cookieAuth:
-      type: apiKey
-      in: cookie
-      name: session
+          items: {type: string}
+        note: {type: string}

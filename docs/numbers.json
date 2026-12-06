@@ -6,10 +6,12 @@
   "rule_info": 0,
   "sdk_rules": 50,
   "scanner_modules": 58,
-  "py_files": 158,
-  "code_lines": 38917,
-  "tests": 881,
+  "py_files": 161,
+  "code_lines": 39265,
+  "tests": 894,
   "bench_samples": 20,
   "bench_recall": 100.0,
-  "bench_findings": 560
+  "bench_findings": 560,
+  "fp_perm": "236",
+  "fp_sdk": "942"
 }

@@ -1,4 +1,4 @@
-# App 隐私合规检测工具 v19.21 - 使用手册
+# App 隐私合规检测工具 v19.22 - 使用手册
 
 ## 一、产品简介
 
@@ -35,7 +35,7 @@ pip install -r requirements.txt
 python app.py
 
 # 或使用命令行
-python main.py scan --apk your_app.apk
+python main.py scan --file your_app.apk
 ```
 
 ## 四、GUI 操作指南
@@ -67,11 +67,11 @@ python main.py scan --apk your_app.apk
 
 ```bash
 # 扫描并生成报告
-python main.py scan --apk app.apk
-python main.py scan --apk app.apk --output report.docx
+python main.py scan --file app.apk
+python main.py scan --file app.apk --format all -o output/
 
 # 查看应用基本信息
-python main.py info --apk app.apk
+python main.py info --file app.apk
 ```
 
 ## 六、检测规则说明

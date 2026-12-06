@@ -32,9 +32,18 @@ CURRENT = [
     os.path.join(ROOT, "README.md"),
     os.path.join(ROOT, "README.en.md"),
     os.path.join(ROOT, "docs", "用户手册.md"),
+    # v19.22：工程体检清单是"这份包能交付"的自检表，定价文是全部对外价格的唯一口径。
+    # 之前这两份不在检查范围，于是体检表还写着"扫描引擎 59 个 / 149 个 Python 文件 / 810 项测试"，
+    # 定价文还写着"报告格式 6 种"——自检表自己失真，却一路绿灯。
+    os.path.join(ROOT, "docs", "工程体检清单.md"),
+    os.path.join(ROOT, "docs", "定价策略与商业模式.md"),
 ]
 
 SKIP = ("04_口径修订记录.md", "检测能力对照表.md", "性能基线报告.md")
+
+# 商业定价文档：在本机校验（它是价格唯一口径），但不随交付包分发（make_release 显式排除）。
+# 包里没有它时不能报 MISSING，否则每次解包复验都会假红。
+OPTIONAL = {os.path.join(ROOT, "docs", "定价策略与商业模式.md")}
 
 # (正则, numbers.json 里的键, 说明)
 RULES = [
@@ -148,6 +157,8 @@ def check_snapshot_vs_numbers():
 
 def check(path, nums):
     if not os.path.exists(path):
+        if path in OPTIONAL:
+            return []
         return [("MISSING", path, "-", "-")]
     if any(s in path for s in SKIP):
         return []
@@ -160,7 +171,11 @@ def check(path, nums):
             for m in rx.finditer(line):
                 got = norm(m.group(1))
                 want = norm(nums.get(key))
-                if want is None or str(got) != str(want):
+                if want is None:
+                    # 口径里没有这个字段（如基准快照不在本机时的误报分母），不判错；
+                    # 但字段一旦有了值就必须一致。
+                    continue
+                if str(got) != str(want):
                     out.append((path, lineno, label, "文中 %s ≠ numbers.json %s" % (got, want)))
     return out
 

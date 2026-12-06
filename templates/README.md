@@ -16,7 +16,7 @@
 | `security_result.html` | `POST /security/scan/start`、`GET /security/scan/result/<id>` | 自查结果：实测分与含示意分总分分列 |
 | `security_history.html` | `GET /security/scan/history` | 自查历史（内存态，重启清零） |
 
-## 2026-12-05 删掉的（v19.21）
+## 2026-12-05 删掉的（v19.22）
 
 `about.html`、`admin.html`、`base.html`、`dashboard.html`、`history.html`、`index.html`、
 `landing_page.html`、`login.html`、`profile.html`、`register.html`、`result.html`、`scan.html`

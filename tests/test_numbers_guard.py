@@ -82,12 +82,15 @@ def test_merge_bench_fallback_keeps_old():
 
     nums, kept = sn.merge_bench_fallback(
         {"py_files": 98, "tests": 189},
-        {"bench_samples": 18, "bench_recall": 100.0, "bench_findings": 396},
+        {"bench_samples": 18, "bench_recall": 100.0, "bench_findings": 396,
+         "fp_perm": "236", "fp_sdk": "942"},
     )
     assert kept == list(sn.BENCH_KEYS)
     assert nums["bench_samples"] == 18
     assert nums["bench_recall"] == 100.0
     assert nums["bench_findings"] == 396
+    assert nums["fp_perm"] == "236"
+    assert nums["fp_sdk"] == "942"
 
 
 def test_merge_bench_fallback_prefers_fresh_values():

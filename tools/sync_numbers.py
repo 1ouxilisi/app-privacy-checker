@@ -34,6 +34,30 @@ CASE_DIRS = [d for d in os.environ.get("SYNC_CASE_DIRS", "").split(";") if d]
 # 历史记录 / 历史快照文件：里面的旧数字是当时口径的留档，不随本轮替换
 SKIP_NAMES = ("04_口径修订记录.md", "检测能力对照表.md", "性能基线报告.md")
 
+# 本机工作目录，不属于交付内容。v19.22 之前只排除了 _archive，结果一次
+# relcheck 解压复验就让 py_files 从 158 翻到 318、code_lines 从 38,917 翻到 78,052——
+# 口径被本地临时目录污染，且 check_numbers 还会照着这个假数字去"对齐"文档。
+LOCAL_ONLY_DIR_NAMES = {"_archive", "__pycache__", "dist", "node_modules", ".git"}
+LOCAL_ONLY_DIR_PREFIXES = ("relcheck", "build", "output")
+# 仅本机内部基准审计脚本（见 .gitignore），不随公开仓分发，不计入对外代码规模
+LOCAL_ONLY_TOOLS = {"audit_expected.py", "audit_coverage.py", "cut_baseline.py"}
+
+
+def python_files():
+    """参与对外口径统计的 .py 文件（排除本机临时目录与内部脚本）。"""
+    out = []
+    for f in glob.glob(os.path.join(ROOT, "**", "*.py"), recursive=True):
+        rel = os.path.relpath(f, ROOT)
+        parts = rel.split(os.sep)
+        if any(p in LOCAL_ONLY_DIR_NAMES or p.startswith(LOCAL_ONLY_DIR_PREFIXES) for p in parts[:-1]):
+            continue
+        base = parts[-1]
+        if base.startswith("_tmp") or base in LOCAL_ONLY_TOOLS:
+            continue
+        out.append(f)
+    return out
+
+
 
 def rule_stats():
     """从 rules/*.yaml 直接统计，不依赖已加载的引擎"""
@@ -70,25 +94,28 @@ def code_stats():
 
     scanner_mods = [f for f in glob.glob(os.path.join(ROOT, "scanner", "*.py"))
                     if os.path.basename(f) != "__init__.py"]
-    # 仅本机内部基准审计脚本（见 .gitignore），不随公开仓分发，不计入对外代码规模
-    local_only_tools = {"audit_expected.py", "audit_coverage.py", "cut_baseline.py"}
-    py_all = [f for f in glob.glob(os.path.join(ROOT, "**", "*.py"), recursive=True)
-              if "_archive" not in f and "__pycache__" not in f
-              and not os.path.basename(f).startswith("_tmp")
-              and os.path.basename(f) not in local_only_tools]
+    py_all = python_files()
     return {"scanner_modules": len(scanner_mods), "py_files": len(py_all),
             "code_lines": lines(py_all)}
 
 
 def test_count():
+    """收集测试条数。
+
+    `pytest --collect-only` 在这台机器上要 ~115 s（几个测试模块在 import 期加载 androguard 等），
+    原来的 120 s 超时偶发触发 → 异常分支返回 0 → 0 被写进 numbers.json →
+    sync 把对外材料里的"892 项测试"改成"0 项测试"。一次静默失真，还带着"已同步"的绿灯。
+
+    超时/解析失败一律返回 None，由调用方沿用旧值；宁可不动，也不写一个假数字。
+    """
     try:
         out = subprocess.run([sys.executable, "-m", "pytest", "tests", "-q", "--collect-only"],
                              cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
-                             errors="replace", timeout=120)
+                             errors="replace", timeout=420)
         m = re.search(r"(\d+)\s+tests? collected", out.stdout or "")
-        return int(m.group(1)) if m else 0
+        return int(m.group(1)) if m else None
     except Exception:
-        return 0
+        return None
 
 
 def benchmark_stats():
@@ -107,7 +134,9 @@ def benchmark_stats():
         rows = d.get("rows") or []
         return {"bench_samples": d.get("samples") or len(rows),
                 "bench_recall": d.get("avg_recall"),
-                "bench_findings": d.get("findings_total")}
+                "bench_findings": d.get("findings_total"),
+                "fp_perm": _fp_denominator(d.get("fp_perm")),
+                "fp_sdk": _fp_denominator(d.get("fp_sdk"))}
     except Exception:
         pass
 
@@ -121,7 +150,14 @@ def benchmark_stats():
         return {}
 
 
-BENCH_KEYS = ("bench_samples", "bench_recall", "bench_findings")
+def _fp_denominator(v):
+    """快照里误报分母写作 "0/236"，numbers.json 只存分母 "236"。"""
+    if v is None or v == "":
+        return None
+    return str(v).split("/")[-1]
+
+
+BENCH_KEYS = ("bench_samples", "bench_recall", "bench_findings", "fp_perm", "fp_sdk")
 
 
 def merge_bench_fallback(nums, old):
@@ -143,7 +179,9 @@ def collect():
     nums = {}
     nums.update(rule_stats())
     nums.update(code_stats())
-    nums["tests"] = test_count()
+    n = test_count()
+    if n is not None:
+        nums["tests"] = n
     return nums
 
 
@@ -164,6 +202,10 @@ def replace_numbers(files, old, new):
     if old.get("py_files") and new.get("py_files"):
         pairs.append(("%d Python files" % old["py_files"], "%d Python files" % new["py_files"]))
         pairs.append(("%d 个代码文件" % old["py_files"], "%d 个代码文件" % new["py_files"]))
+    if old.get("fp_perm") and new.get("fp_perm"):
+        pairs.append(("0/%s" % old["fp_perm"], "0/%s" % new["fp_perm"]))
+    if old.get("fp_sdk") and new.get("fp_sdk"):
+        pairs.append(("0/%s" % old["fp_sdk"], "0/%s" % new["fp_sdk"]))
     if old.get("tests") and new.get("tests"):
         pairs.append(("%d tests passing" % old["tests"], "%d tests passing" % new["tests"]))
         pairs.append(("%d test cases pass" % old["tests"], "%d test cases pass" % new["tests"]))
@@ -201,10 +243,13 @@ def main():
             old = {}
 
     nums, kept = merge_bench_fallback(nums, old)
+    # 测试数取不到（collect 超时/解析失败）时沿用旧值：绝不能把 0 写进对外口径
+    if not nums.get("tests") and old.get("tests"):
+        nums["tests"] = old["tests"]
+        kept.append("tests")
     print(json.dumps(nums, ensure_ascii=False, indent=2))
     if kept:
-        print("\n[警告] 未取到基准快照（SYNC_CASE_DIRS 未设置或快照不存在），"
-              "以下字段沿用 numbers.json 中的旧值：%s" % ", ".join(kept))
+        print("\n[警告] 以下字段本轮没能实测，沿用 numbers.json 中的旧值：%s" % ", ".join(kept))
     lost = [k for k in BENCH_KEYS if nums.get(k) is None]
     if lost:
         print("[警告] 基准字段仍为空，对外引用前务必补齐：%s" % ", ".join(lost))

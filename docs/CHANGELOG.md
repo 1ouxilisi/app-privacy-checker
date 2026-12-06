@@ -1,5 +1,47 @@
 # 更新日志
 
+## v19.22 (2026-12-06) — 对外材料三处"照抄即错"，和一张自己失真的自检表
+
+**`docs/openapi.yaml` 里的 15 条路径，14 条在代码里不存在。** 它是 v16 时代的设想：`/api/upload`、
+`/api/status/{scan_id}`、`/api/result/{scan_id}`、`/api/download/{scan_id}/{format}`、`/api/history`、
+`/login`、`/register`、`/logout`、`/profile`、`/admin`、`/about`、`/api/info`、`/health`——
+除了 `/`，没有一条能在 `app_web_v17.py` 的 `url_map` 里找到。客户照这份"接口文档"写对接，
+第一步就 404；而真实存在的 22 个机器接口（`/api/v17/*`、`/api/v18/ai/*`、`/report/*`、
+`/security/api/*`、20 条 `/api/v1/security/*`）反而一条没写。
+
+现在整份重写：只列真实挂载的路由，参数、状态码、`report_type` 与 `format` 的枚举都对着代码抄；
+新增 `tests/test_openapi_matches_routes.py` 双向校验——文档里每条必须存在（连方法一起对），
+代码里每个 `/api/*`、`/report/*`、`/security/api/*` 与 `POST /scan` 必须写进文档，
+另钉住 13 条幽灵路径不许回来、`report_type` 与 `format` 枚举必须与代码一致、版本号必须等于
+`scanner/version.py`。YAML 用自定义 Loader 拒绝重复键（`/api/v18/ai/config` 写了两个 key 时
+PyYAML 会静默丢掉前一个）。
+
+**英文手册三条命令照抄跑不通。** `docs/USER_MANUAL.md` 写 `python main.py scan --apk app.apk`，
+而 scan / info 只有 `-f/--file`；`--output report.docx` 把"输出目录"当成了文件名。三处改为
+`--file`，`-o` 示例改成目录。新增 `tests/test_cli_docs_match_flags.py`：按行找出实际调用的脚本，
+把该行所有 `--flag` 跟那个脚本的 argparse 定义比对——顺带抓出
+`docs/分层规则噪声复核.md` 教人用 `python tools/rule_lock.py unfreeze --confirm <8位>`，
+而 `unfreeze` 的参数是 `--pass`（口令）与 `--reason`，`--confirm` 从未存在。
+
+**对外数字被本机临时目录污染，且自检表自己失真。**
+1. `tools/sync_numbers.py` 只排除 `_archive`，于是 `relcheck42/`（解压复验目录）里那份完整副本
+   被一起统计：`py_files` 158 → 318、`code_lines` 38,917 → 78,052，`check_numbers` 再拿这个
+   假数字去"对齐"文档。现在按目录名排除 `relcheck*` / `dist` / `build` / `output`，
+   新增 `tests/test_numbers_scope.py` 在临时目录里造文件验证排除生效。
+2. `pytest --collect-only` 在这台机器要 ~115 s，`test_count()` 旧超时 120 s 偶发触发，
+   异常分支返回 **0** → 0 写进 `numbers.json` → 下一轮 sync 把"892 项测试"改成"0 项测试"。
+   现在超时 420 s，取不到一律返回 `None` 并由主流程沿用旧值（宁可不动，不写假数字）。
+3. `check_numbers.py` 只校验 README / README.en / 用户手册，于是
+   `docs/工程体检清单.md` 还写着"扫描引擎 59 个 / 149 个 Python 文件 / 810 项测试"、
+   `docs/定价策略与商业模式.md` 还写着"报告格式 6 种、扫描引擎 59 个"——**自检表自己失真却一路绿灯**。
+   两份文档加入检查范围，数字改为 58 / 161 / 894 / 7 种。
+4. 误报分母：基准快照 12-03 21:02 扩分母后是 **权限 0/236、SDK 0/942**，而对外材料一直写
+   0/199、0/792（扩分母前那轮）。`sync_numbers` 现在从快照读 `fp_perm` / `fp_sdk` 并纳入替换表，
+   体检清单与覆盖台账同步。误报数仍是 0，但分母说小了 19%，客户一对快照就对不上。
+
+口径：119 条规则 / 58 个扫描模块 / **161 个 Python 文件 / 39,265 行** / **894 条测试** /
+20 样本 560 项召回 100.0% / 权限 0/236、SDK 0/942。全量 **894 passed**（2 skipped）。
+
 ## v19.21 (2026-12-05) — 包里躺着 12 个打不开的页面，其中登录、注册、个人中心会让人以为有账号体系
 
 交付包里有 22 个模板，真正挂到路由上的只有 10 个（v19.20 之后）。其余 12 个是历次改版留下的，
