@@ -139,6 +139,18 @@ def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False, use
         except Exception:
             pass
 
+    # 规则集指纹与检测时刻：都以"本次扫描实际发生了什么"为准。
+    # 早先 scan_data 里的 ruleset 是 scanner 内部无参算的默认目录指纹，
+    # 用 `--rules 自定义目录` 扫描时报告会自证成另一套规则的结果；时间也是导出时刻。
+    if isinstance(scan_data, dict):
+        try:
+            from scanner.ruleset import ruleset_info
+            scan_data["ruleset"] = ruleset_info(rules_dir)
+        except Exception:
+            pass
+        if not scan_data.get("scanned_at"):
+            scan_data["scanned_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
     if not quiet:
         print(f"  结果: 高{summary['high']} 中{summary['medium']} 低{summary['low']} 提示{summary['info']} (共{summary['total']}项)")
 

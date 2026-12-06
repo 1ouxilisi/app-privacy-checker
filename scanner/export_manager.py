@@ -30,13 +30,29 @@ def _packer_limited(scan_data):
 _RULES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rules")
 
 
-def _rule_total():
-    """当前规则库条数（读 rules_manifest.json，报告里随结果一起给出，保证数字可追溯）"""
+def _rule_total(scan_data=None):
+    """本次扫描实际用的规则条数。
+
+    优先取 scan_data["ruleset"]["rules"]（CLI 已按 `--rules` 目录算好），
+    缺失时才回退到 rules/rules_manifest.json 的全库数——否则用自定义规则集
+    扫出来的报告会写成 119 条，与同一页印出的指纹自相矛盾。
+    """
+    try:
+        n = int(((scan_data or {}).get("ruleset") or {}).get("rules") or 0)
+        if n:
+            return n
+    except Exception:
+        pass
     try:
         with open(os.path.join(_RULES_DIR, "rules_manifest.json"), "r", encoding="utf-8") as f:
             return int((json.load(f).get("_total") or {}).get("count") or 0)
     except Exception:
         return 0
+
+
+def _scan_time(scan_data):
+    """检测时刻（扫描完成时间）；没有记录时才用当前时刻，不冒充扫描时间。"""
+    return report_sections.scan_time(scan_data)
 
 
 class ExportManager:
@@ -47,9 +63,10 @@ class ExportManager:
         """导出为 JSON 格式"""
         basic = scan_data.get("basic_info", {})
         export_data = {
+            "scanned_at": _scan_time(scan_data),
             "export_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "tool_version": "v" + TOOL_VERSION,
-            "rule_count": _rule_total(),
+            "rule_count": _rule_total(scan_data),
             "app_info": {
                 "app_name": basic.get("app_name", ""),
                 "package_name": basic.get("package_name", basic.get("bundle_id", "")),
@@ -165,7 +182,7 @@ class ExportManager:
             ["应用名称", basic.get("app_name", "")],
             ["包名/Bundle ID", basic.get("package_name", basic.get("bundle_id", ""))],
             ["版本", basic.get("version_name", basic.get("version", ""))],
-            ["检测时间", datetime.now().strftime("%Y-%m-%d %H:%M:%S")],
+            ["检测时间", _scan_time(scan_data)],
         ]
         # 加固识别：静态结论是否完整，必须在汇总页第一屏就能看到
         info_rows.extend([list(r) for r in _packer_rows(_packer(scan_data))])
@@ -377,9 +394,9 @@ class ExportManager:
         lines.append("| 应用名称 | %s |" % basic.get("app_name", ""))
         lines.append("| 包名 / Bundle ID | %s |" % basic.get("package_name", basic.get("bundle_id", "")))
         lines.append("| 版本 | %s |" % basic.get("version_name", basic.get("version", "")))
-        lines.append("| 检测时间 | %s |" % datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+        lines.append("| 检测时间 | %s |" % _scan_time(scan_data))
         lines.append("| 工具版本 | v%s |" % TOOL_VERSION)
-        lines.append("| 规则条数 | %s |" % _rule_total())
+        lines.append("| 规则条数 | %s |" % _rule_total(scan_data))
         lines.append("| 扫描模式 | %s |" % (scan_data.get("scan_mode") or "standard"))
         for k, v in _packer_rows(_packer(scan_data)):
             lines.append("| %s | %s |" % (k, v))
@@ -487,81 +504,86 @@ class ExportManager:
             lines.append("暂无整改建议。")
         lines.append("")
 
+        # 八、组件与硬编码密钥：没有 security 块也要出章——四格式章节数必须一样
         sec = scan_data.get("security") or {}
-        if sec:
-            _db = sec.get("db") or {}
-            _vu = sec.get("vulnerabilities") or {}
-            _hs = sec.get("hardcoded_secrets") or {}
-
-            def mcell(v):
-                return str(v if v is not None else "").replace("|", "\\|").replace("\n", " ")
-
-            lines.append("## " + report_sections.heading("components"))
+        lines.append("## " + report_sections.heading("components"))
+        lines.append("")
+        if not sec:
+            lines.append("本次扫描未提供组件数据（security 块缺失）：组件与硬编码密钥"
+                         "维度没有结果，不代表包内没有第三方组件。")
             lines.append("")
-            lines.append("> 组件按类描述符包路径边界匹配（非子串）；库内 CVE 全部列为**需版本确认**，"
-                         "`confirmed_affected=%s`，不计入上面的高/中/低风险统计；"
-                         "密钥只报模式命中并打码。本地漏洞库 %s：%d 组件 / %d 条 CVE；"
-                         "本次扫过 %d 个类描述符。"
-                         % (_vu.get("confirmed_affected", 0), _db.get("version", ""),
-                            _db.get("components", 0), _db.get("cves", 0),
-                            sec.get("classes_scanned", 0)))
-            lines.append("")
-            comps = sec.get("components") or []
-            if comps:
-                lines.append("| 组件 | 包前缀 | 语言 | 命中类数 | 库内 CVE |")
-                lines.append("|---|---|---|---|---|")
-                for c in comps:
-                    lines.append("| %s | %s | %s | %s | %s |" % (
-                        mcell(c.get("name")), mcell(c.get("package_prefix")),
-                        mcell(c.get("language")), c.get("class_hits", 0), c.get("cve_count", 0)))
-            else:
-                if sec.get("components_applicable") is False:
-                    lines.append(sec.get("components_note") or "本节对当前平台不适用。")
+        else:
+                _db = sec.get("db") or {}
+                _vu = sec.get("vulnerabilities") or {}
+                _hs = sec.get("hardcoded_secrets") or {}
+
+                def mcell(v):
+                    return str(v if v is not None else "").replace("|", "\\|").replace("\n", " ")
+
+                lines.append("> 组件按类描述符包路径边界匹配（非子串）；库内 CVE 全部列为**需版本确认**，"
+                             "`confirmed_affected=%s`，不计入上面的高/中/低风险统计；"
+                             "密钥只报模式命中并打码。本地漏洞库 %s：%d 组件 / %d 条 CVE；"
+                             "本次扫过 %d 个类描述符。"
+                             % (_vu.get("confirmed_affected", 0), _db.get("version", ""),
+                                _db.get("components", 0), _db.get("cves", 0),
+                                sec.get("classes_scanned", 0)))
+                lines.append("")
+                comps = sec.get("components") or []
+                if comps:
+                    lines.append("| 组件 | 包前缀 | 语言 | 命中类数 | 库内 CVE |")
+                    lines.append("|---|---|---|---|---|")
+                    for c in comps:
+                        lines.append("| %s | %s | %s | %s | %s |" % (
+                            mcell(c.get("name")), mcell(c.get("package_prefix")),
+                            mcell(c.get("language")), c.get("class_hits", 0), c.get("cve_count", 0)))
                 else:
-                    lines.append("未匹配到漏洞库中的组件（不等于包内没有第三方库，"
-                                 "只说明没有库内这批包前缀）。")
-            lines.append("")
-            _sdk = sec.get("sdk_fingerprints") or {}
-            if _sdk.get("count"):
-                _sdk_labels = "、".join(str((i or {}).get("label") or "")
-                                       for i in (_sdk.get("items") or [])[:12])
-                if _sdk.get("count", 0) > 12:
-                    _sdk_labels += " 等 %d 个" % _sdk.get("count", 0)
-                lines.append("**规则侧 SDK 指纹 %d 个**：%s。这类指纹只证明包内有该 SDK 的类，"
-                             "不在本地漏洞库（%d 组件）覆盖范围内，没有 CVE 关联，"
-                             "也不能据此断言调用了其敏感接口。"
-                             % (_sdk.get("count", 0), _sdk_labels,
-                                _db.get("components", 0) or 0))
+                    if sec.get("components_applicable") is False:
+                        lines.append(sec.get("components_note") or "本节对当前平台不适用。")
+                    else:
+                        lines.append("未匹配到漏洞库中的组件（不等于包内没有第三方库，"
+                                     "只说明没有库内这批包前缀）。")
                 lines.append("")
-            cves = _vu.get("findings") or []
-            if cves:
-                lines.append("**库内 CVE（组件在包内已确认；未取到版本号，不能断言受其影响）**")
-                lines.append("")
-                lines.append("| CVE | 组件 | 严重度 | 影响版本 | 修复版本 |")
-                lines.append("|---|---|---|---|---|")
-                for f in cves:
-                    lines.append("| %s | %s | %s | %s | %s |" % (
-                        mcell(f.get("cve_id")), mcell(f.get("component")), mcell(f.get("severity")),
-                        mcell(f.get("affected_versions")), mcell(f.get("fixed_version"))))
-                if _vu.get("truncated"):
+                _sdk = sec.get("sdk_fingerprints") or {}
+                if _sdk.get("count"):
+                    _sdk_labels = "、".join(str((i or {}).get("label") or "")
+                                           for i in (_sdk.get("items") or [])[:12])
+                    if _sdk.get("count", 0) > 12:
+                        _sdk_labels += " 等 %d 个" % _sdk.get("count", 0)
+                    lines.append("**规则侧 SDK 指纹 %d 个**：%s。这类指纹只证明包内有该 SDK 的类，"
+                                 "不在本地漏洞库（%d 组件）覆盖范围内，没有 CVE 关联，"
+                                 "也不能据此断言调用了其敏感接口。"
+                                 % (_sdk.get("count", 0), _sdk_labels,
+                                    _db.get("components", 0) or 0))
                     lines.append("")
-                    lines.append("> 另有 %d 条未列出（单节上限 %d 条）。" % (
-                        _vu.get("truncated"), len(cves)))
+                cves = _vu.get("findings") or []
+                if cves:
+                    lines.append("**库内 CVE（组件在包内已确认；未取到版本号，不能断言受其影响）**")
+                    lines.append("")
+                    lines.append("| CVE | 组件 | 严重度 | 影响版本 | 修复版本 |")
+                    lines.append("|---|---|---|---|---|")
+                    for f in cves:
+                        lines.append("| %s | %s | %s | %s | %s |" % (
+                            mcell(f.get("cve_id")), mcell(f.get("component")), mcell(f.get("severity")),
+                            mcell(f.get("affected_versions")), mcell(f.get("fixed_version"))))
+                    if _vu.get("truncated"):
+                        lines.append("")
+                        lines.append("> 另有 %d 条未列出（单节上限 %d 条）。" % (
+                            _vu.get("truncated"), len(cves)))
+                    lines.append("")
+                secrets = _hs.get("findings") or []
+                if secrets:
+                    lines.append("**硬编码密钥模式（值已打码，是否有效需人工确认）**")
+                    lines.append("")
+                    lines.append("| 类型 | 名称 | 严重度 | 打码值 | 长度 |")
+                    lines.append("|---|---|---|---|---|")
+                    for f in secrets:
+                        lines.append("| %s | %s | %s | %s | %s |" % (
+                            mcell(f.get("type")), mcell(f.get("name")), mcell(f.get("severity")),
+                            mcell(f.get("masked_value")), f.get("length", 0)))
+                else:
+                    lines.append("硬编码密钥：未命中凭据类模式（弱信号如邮箱、内部 URL 已过滤，"
+                                 "丢弃 %s 条）。" % _hs.get("dropped_weak_patterns", 0))
                 lines.append("")
-            secrets = _hs.get("findings") or []
-            if secrets:
-                lines.append("**硬编码密钥模式（值已打码，是否有效需人工确认）**")
-                lines.append("")
-                lines.append("| 类型 | 名称 | 严重度 | 打码值 | 长度 |")
-                lines.append("|---|---|---|---|---|")
-                for f in secrets:
-                    lines.append("| %s | %s | %s | %s | %s |" % (
-                        mcell(f.get("type")), mcell(f.get("name")), mcell(f.get("severity")),
-                        mcell(f.get("masked_value")), f.get("length", 0)))
-            else:
-                lines.append("硬编码密钥：未命中凭据类模式（弱信号如邮箱、内部 URL 已过滤，"
-                             "丢弃 %s 条）。" % _hs.get("dropped_weak_patterns", 0))
-            lines.append("")
 
         # 九、OWASP Mobile Top 10 映射：逐类给命中与依据，不是整表「需人工确认」
         lines.append("## " + report_sections.heading("owasp"))
@@ -632,7 +654,7 @@ class ExportManager:
             basic.get("package_name", basic.get("bundle_id", "-")),
             basic.get("version_name", basic.get("version", "-"))), body))
         story.append(Paragraph("检测时间：%s　工具版本：v%s　规则条数：%s　扫描模式：%s" % (
-            datetime.now().strftime("%Y-%m-%d %H:%M"), TOOL_VERSION, _rule_total(),
+            _scan_time(scan_data), TOOL_VERSION, _rule_total(scan_data),
             scan_data.get("scan_mode") or "standard"), body))
         story.append(Spacer(1, 10))
 
@@ -667,7 +689,7 @@ class ExportManager:
         scope = [
             ["解析模式", "fast-large（快速索引，不解析字节码）" if is_fast
              else "standard（androguard 全量解析）"],
-            ["规则条数", str(scan_data.get("rule_count") or _rule_total())],
+            ["规则条数", str(scan_data.get("rule_count") or _rule_total(scan_data))],
         ]
         _art = scan_data.get("artifact") or {}
         if _art.get("sha256"):

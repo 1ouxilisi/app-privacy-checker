@@ -141,7 +141,7 @@ def test_readme_does_not_promise_score_in_pdf():
     "templates/security_result.html",
 ])
 def test_pages_do_not_advertise_compliance_score(rel):
-    # v19.24：about.html / index.html / scan.html 已删（不可达模板），改为扫现存全部页面
+    # v19.25：about.html / index.html / scan.html 已删（不可达模板），改为扫现存全部页面
     html = _read(rel)
     assert "合规评分" not in html
     assert "等保2.0映射" not in html
@@ -189,7 +189,7 @@ def test_pricing_is_not_corrupted_by_version_bumps():
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     # 定价文档不随源码包发布（商业材料单独走），包内没有这个文件就跳过这一半检查
-    BAD = "19.24" + " 元"
+    BAD = "19.25" + " 元"
     pricing_path = os.path.join(root, "docs", "定价策略与商业模式.md")
     if os.path.exists(pricing_path):
         pricing = io.open(pricing_path, encoding="utf-8").read()

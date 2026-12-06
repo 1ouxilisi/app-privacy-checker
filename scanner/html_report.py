@@ -353,7 +353,7 @@ body {{
         <div class="meta-item">应用：<span>{basic.get('app_name', '未知')}</span></div>
         <div class="meta-item">包名：<span>{basic.get('package_name', basic.get('bundle_id', '未知'))}</span></div>
         <div class="meta-item">版本：<span>{basic.get('version_name', basic.get('version', '未知'))}</span></div>
-        <div class="meta-item">检测时间：<span>{datetime.now().strftime('%Y-%m-%d %H:%M')}</span></div>
+        <div class="meta-item">检测时间：<span>{report_sections.scan_time(scan_data, '%Y-%m-%d %H:%M')}</span></div>
     </div>
 </div>
 

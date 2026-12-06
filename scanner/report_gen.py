@@ -106,7 +106,7 @@ class ReportGenerator:
         scan_data = sanitize_dict(scan_data) if isinstance(scan_data, dict) else scan_data
         """生成完整报告"""
         basic = scan_data.get("basic_info", {})
-        now = datetime.now()
+        report_time = report_sections.scan_time(scan_data, '%Y年%m月%d日 %H:%M')
 
         # ========== 封面页 ==========
         for _ in range(6):
@@ -151,7 +151,7 @@ class ReportGenerator:
 
         p = self.doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        run = p.add_run(f"检测时间：{now.strftime('%Y年%m月%d日 %H:%M')}")
+        run = p.add_run(f"检测时间：{report_time}")
         run.font.size = Pt(12)
         run.font.name = "微软雅黑"
         run._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")

@@ -27,9 +27,9 @@ def _sha256_file(path):
     return h.hexdigest()
 
 
-def _targets():
+def _targets(rules_dir=None):
     files = []
-    rules_dir = os.path.join(ROOT, "rules")
+    rules_dir = rules_dir or os.path.join(ROOT, "rules")
     if os.path.isdir(rules_dir):
         files.extend(sorted(os.path.join(rules_dir, n)
                             for n in os.listdir(rules_dir) if n.endswith(".yaml")))
@@ -40,43 +40,62 @@ def _targets():
     return [p for p in files if os.path.exists(p)]
 
 
-def _rule_total():
+def _rule_total(rules_dir=None):
+    rules_dir = rules_dir or os.path.join(ROOT, "rules")
     try:
-        with open(os.path.join(ROOT, "rules", "rules_manifest.json"), encoding="utf-8") as f:
+        with open(os.path.join(rules_dir, "rules_manifest.json"), encoding="utf-8") as f:
             return int((json.load(f).get("_total") or {}).get("count") or 0)
     except Exception:
         return 0
 
 
-def ruleset_info():
-    """返回 {'rules': 119, 'rule_files': 7, 'files': 9, 'sha256': ..., 'short': ...}。
+def ruleset_info(rules_dir=None):
+    """返回 {'rules': 119, 'rule_files': 7, 'files': 9, 'sha256': ..., 'short': ...,
+    'source': 'rules/', 'locked': True}。
+
+    传 rules_dir 表示本次扫描用的是自定义规则集（CLI `--rules 目录`），
+    指纹按该目录算、缓存也按目录分开——否则报告印的仍是默认规则集的锁值，
+    拿自定义规则跑出来的报告就会"自证"成另一套规则的结果。
+    自定义目录下的文件按 `custom_rules/文件名` 参与指纹（同内容跨机可比），
+    rule_engine.py 始终按仓库相对路径参与。
 
     读不了任何文件也不抛：报告必须能出，最多是"未记录"。
     """
-    if "info" in _CACHE:
-        return dict(_CACHE["info"])
+    default_dir = os.path.join(ROOT, "rules")
+    rules_dir = rules_dir or default_dir
+    is_default = os.path.abspath(rules_dir) == os.path.abspath(default_dir)
+    key = "info" if is_default else "info:" + os.path.abspath(rules_dir)
+    if key in _CACHE:
+        return dict(_CACHE[key])
+    root_prefix = os.path.abspath(rules_dir) + os.sep
     digests = {}
     rule_files = 0
-    for p in _targets():
-        rel = os.path.relpath(p, ROOT).replace(os.sep, "/")
+    for p in _targets(rules_dir):
+        in_rules = os.path.abspath(p).startswith(root_prefix)
+        if in_rules:
+            rel = ("rules/" if is_default else "custom_rules/") + os.path.basename(p)
+        else:
+            rel = os.path.relpath(p, ROOT).replace(os.sep, "/")
         try:
             digests[rel] = _sha256_file(p)
         except Exception:
             continue
-        if rel.startswith("rules/") and rel.endswith(".yaml"):
+        if in_rules and p.endswith(".yaml"):
             rule_files += 1
     combined = ""
     if digests:
         payload = "\n".join(f"{k}:{v}" for k, v in sorted(digests.items()))
         combined = hashlib.sha256(payload.encode("utf-8")).hexdigest()
     info = {
-        "rules": _rule_total(),
+        "rules": _rule_total(rules_dir),
         "rule_files": rule_files,
         "files": len(digests),
         "sha256": combined,
         "short": combined[:12],
+        "source": "rules/" if is_default else os.path.abspath(rules_dir),
+        "locked": is_default,
     }
-    _CACHE["info"] = info
+    _CACHE[key] = info
     return dict(info)
 
 
@@ -85,5 +104,9 @@ def describe(info=None):
     info = info if info is not None else ruleset_info()
     if not info.get("sha256"):
         return "未记录"
-    return "sha256 %s（%d 条规则 / %d 个规则文件）" % (
+    text = "sha256 %s（%d 条规则 / %d 个规则文件）" % (
         info["sha256"], info.get("rules") or 0, info.get("rule_files") or 0)
+    if info.get("locked") is False:
+        text += "，自定义规则集 %s（非冻结锁，结论不可与 rule_lock 对齐）" % (
+            info.get("source") or "未知目录")
+    return text

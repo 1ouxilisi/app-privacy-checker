@@ -1,5 +1,5 @@
 """
-v19.24 Web集成启动器 - 产品化收敛版
+v19.25 Web集成启动器 - 产品化收敛版
 自动注册所有安全蓝图，提供角色化首页和统一扫描入口
 使用方式：python app_web_v17.py
 """
@@ -77,7 +77,7 @@ def _upload_too_large(_err):
 
 blueprints_registered = []
 
-# v19.24 真实扫描服务
+# v19.25 真实扫描服务
 try:
     from scanner.web_scan_service import get_web_scan_service
     scan_service = get_web_scan_service()
@@ -152,7 +152,7 @@ def index():
                            version=TOOL_VERSION, year=datetime.now().year)
 
 
-# v19.24 角色能力三态：ready=界面上真有入口且报告里能看见；partial=有实现但覆盖有限；planned=只有设计，未接入
+# v19.25 角色能力三态：ready=界面上真有入口且报告里能看见；partial=有实现但覆盖有限；planned=只有设计，未接入
 ROLE_FEATURES = {
     'analyst': {'name': '安全分析师', 'features': [
         {'name': '漏洞扫描', 'state': 'ready', 'href': '/scan',
@@ -254,7 +254,7 @@ def role_dashboard(role_name):
 
 @app.route('/scan', methods=['GET', 'POST'])
 def unified_scan():
-    """v19.24 统一扫描入口 - 接入真实扫描引擎"""
+    """v19.25 统一扫描入口 - 接入真实扫描引擎"""
     if request.method == 'POST':
         if 'file' not in request.files:
             return jsonify({"error": "未选择文件"}), 400
@@ -284,7 +284,7 @@ def unified_scan():
 
 @app.route('/scan/<scan_id>')
 def scan_result(scan_id):
-    """扫描结果页面 - v19.24 接入真实数据"""
+    """扫描结果页面 - v19.25 接入真实数据"""
     task_status = None
     result_data = None
     if SCAN_SERVICE_ENABLED and scan_service:

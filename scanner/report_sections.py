@@ -10,6 +10,8 @@
 而是按规则 ID 的显式映射表算出来的命中数，表下注明依据，客户可以对着详细结果数。
 """
 
+from datetime import datetime
+
 SECTION_KEYS = (
     "app_info",
     "summary",
@@ -93,6 +95,23 @@ def disclaimer_text(tool_name, version):
         "本工具仅限用于检测自己拥有或已获书面授权的 Android 应用。"
         % (tool_name, version)
     )
+
+
+def scan_time(scan_data, fmt="%Y-%m-%d %H:%M:%S"):
+    """检测时刻（扫描完成时间），四格式共用。
+
+    报告里的「检测时间」必须指向扫描本身，而不是导出报告那一刻——否则客户
+    拿 11:30 的扫描结果在 14:00 导出，报告写 14:00，与日志和样本时间戳对不上，
+    整份报告就失去可复核性。扫描端没记录时才回退到当前时刻。
+    """
+    raw = str((scan_data or {}).get("scanned_at") or "").strip()
+    if raw:
+        try:
+            return datetime.strptime(raw.replace("T", " ")[:19],
+                                     "%Y-%m-%d %H:%M:%S").strftime(fmt)
+        except Exception:
+            return raw.replace("T", " ")[:19]
+    return datetime.now().strftime(fmt)
 
 
 # ---------------------------------------------------------------- 共享数据

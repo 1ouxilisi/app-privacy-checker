@@ -243,7 +243,7 @@ class PDFReportGenerator:
         package_name = scan_data.get("package_name", "未知")
         version = scan_data.get("version_name", scan_data.get("version", "未知"))
         platform = "Android" if scan_data.get("platform", "android") == "android" else "iOS"
-        scan_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        scan_time = report_sections.scan_time(scan_data)
 
         info_data = [
             ["应用名称", app_name],

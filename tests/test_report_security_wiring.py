@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v19.24：报告里的组件/CVE 段不能因为 security 放在顶层就整段变空。"""
+"""v19.25：报告里的组件/CVE 段不能因为 security 放在顶层就整段变空。"""
 import json
 import os
 import sys

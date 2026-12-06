@@ -11,7 +11,8 @@
   2. 口径一致：tools/check_numbers.py 退 0（对外材料里的数字与 docs/numbers.json 一致）
   3. 规则锁：规则已冻结，且 scanner.ruleset 算出的指纹与冻结锁 combined 逐位相同
   4. 报告栈冒烟：用合成数据跑七种格式 + 三套场景化包，断言文件真的生成、大小正常
-  5. 可选 --with-tests：跑一次全量 pytest（几分钟）
+  5. 章节顺序：Word/HTML/Markdown/PDF 四份真实产物按同一契约出章（标题都在且按序）
+  6. 可选 --with-tests：跑一次全量 pytest（几分钟）
 
 用法：
     python tools/verify_package.py
@@ -90,6 +91,20 @@ def check_rule_lock():
 
 
 # --------------------------------------------------------------------- 4 报告栈
+def _extract_text(path):
+    """从产物里抽可比较的纯文本（docx/pdf/其他按文本读）。"""
+    low = path.lower()
+    if low.endswith(".docx"):
+        import docx
+        return "\n".join(p.text for p in docx.Document(path).paragraphs)
+    if low.endswith(".pdf"):
+        import pymupdf
+        doc = pymupdf.open(path)
+        return "\n".join(page.get_text() for page in doc)
+    with io.open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 SCAN_DATA = {
     "platform": "android",
     "basic_info": {"app_name": "自检示例", "package_name": "com.selfcheck.demo",
@@ -153,6 +168,56 @@ def check_reports(tmp_dir):
     return ok
 
 
+def check_section_order(tmp_dir):
+    """四格式真实产物必须按同一份章节契约出章、且顺序一致。
+
+    只查"文件生成了、大小够"是不够的：标题都在但顺序各不相同，客户对比两份
+    报告仍会对不上。这里按 report_sections 的契约标题逐个 find，位置必须严格
+    递增——客户拿到包跑同一条命令，就能自己核实"四种格式是同一份报告"。
+    PDF 抽文本依赖 pymupdf，缺失时该格式跳过并在结果里注明，不冒充通过。
+    """
+    from scanner import report_sections
+    from scanner.export_manager import ExportManager
+    from scanner.html_report import HTMLReportGenerator
+    from scanner.report_gen import ReportGenerator
+    from scanner.ruleset import ruleset_info
+
+    data = dict(SCAN_DATA, ruleset=ruleset_info())
+    titles = [t for _, t in report_sections.numbered_sections()]
+    jobs = [
+        ("Word", "r.docx", lambda p: ReportGenerator().generate(data, RESULTS, SUMMARY, p)),
+        ("HTML", "r.html", lambda p: HTMLReportGenerator().generate(data, RESULTS, SUMMARY, p)),
+        ("Markdown", "r.md", lambda p: ExportManager.to_markdown(data, RESULTS, SUMMARY, p)),
+        ("PDF", "r.pdf", lambda p: ExportManager.to_pdf(data, RESULTS, SUMMARY, p)),
+    ]
+    fails, skipped = [], []
+    for name, fname, fn in jobs:
+        path = os.path.join(tmp_dir, fname)
+        try:
+            fn(path)
+            if fname.endswith(".pdf"):
+                try:
+                    import pymupdf  # noqa: F401
+                except ImportError:
+                    skipped.append(name)
+                    continue
+            text = _extract_text(path)
+            pos = [text.find(t) for t in titles]
+            missing = [t for t, p in zip(titles, pos) if p < 0]
+            if missing:
+                fails.append("%s 缺「%s」" % (name, "、".join(missing)))
+                continue
+            if pos != sorted(pos):
+                bad = [t for i, t in enumerate(titles) if i and pos[i] < pos[i - 1]]
+                fails.append("%s 顺序错（%s 落在前一章之前）" % (name, "、".join(bad)))
+        except Exception as e:
+            fails.append("%s %s: %s" % (name, type(e).__name__, e))
+    if fails:
+        return _record("章节顺序（四格式同契约）", False, "；".join(fails))
+    detail = ("跳过 %s（无 pymupdf）" % "、".join(skipped)) if skipped else ""
+    return _record("章节顺序（四格式同契约）", True, detail)
+
+
 # --------------------------------------------------------------------- 5 测试
 def check_tests():
     code, out = _run([sys.executable, "-m", "pytest", "-q"])
@@ -175,6 +240,7 @@ def main():
     check_rule_lock()
     with tempfile.TemporaryDirectory() as td:
         check_reports(td)
+        check_section_order(td)
     if args.with_tests:
         check_tests()
 

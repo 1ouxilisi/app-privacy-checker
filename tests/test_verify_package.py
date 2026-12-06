@@ -56,6 +56,17 @@ def test_report_stack_smoke(tmp_path):
 
 
 @pytest.mark.unit
+def test_section_order_check(tmp_path):
+    """v19.25 新增项：四格式章节顺序。客户拿到包跑自检，靠这一项确认
+    "Word/HTML/Markdown/PDF 是同一份报告"，不是四个长得像的东西。"""
+    vp = _load()
+    assert vp.check_section_order(str(tmp_path)) is True
+    assert any("章节顺序" in name and ok for name, ok, _ in vp.results)
+    for f in ("r.docx", "r.html", "r.md", "r.pdf"):
+        assert f in set(os.listdir(tmp_path))
+
+
+@pytest.mark.unit
 def test_main_exit_zero_on_this_repo():
     vp = _load()
     sys.argv = ["verify_package.py", "--expect-version",

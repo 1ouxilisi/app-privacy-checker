@@ -135,6 +135,33 @@ def test_four_doc_formats_share_one_order(tmp_path):
 
 
 @pytest.mark.unit
+def test_sections_survive_missing_security_block(tmp_path):
+    """scan_data 没有 security 块时，四格式也必须出齐 10 章。
+
+    v19.24 只修了 HTML 的「空数据也出卡」；Markdown 的组件章仍是 `if sec:`，
+    换成第三方直接调 to_markdown（没跑 main 的 security 段）就少一章。
+    章节数随数据有无变化，等于把「契约」变成了「看情况」。
+    """
+    from docx import Document
+
+    data = {k: v for k, v in SCAN_DATA.items() if k != "security"}
+    out_md = os.path.join(str(tmp_path), "n.md")
+    em.ExportManager.to_markdown(data, RESULTS, SUMMARY, out_md)
+    with open(out_md, encoding="utf-8") as f:
+        _assert_in_order(f.read(), "markdown(no-security)")
+
+    out_docx = os.path.join(str(tmp_path), "n.docx")
+    ReportGenerator().generate(data, RESULTS, SUMMARY, out_docx)
+    _assert_in_order("\n".join(p.text for p in Document(out_docx).paragraphs),
+                     "word(no-security)")
+
+    out_html = os.path.join(str(tmp_path), "n.html")
+    HTMLReportGenerator().generate(data, RESULTS, SUMMARY, out_html)
+    with open(out_html, encoding="utf-8") as f:
+        _assert_in_order(re.sub(r"<[^>]+>", "\n", f.read()), "html(no-security)")
+
+
+@pytest.mark.unit
 def test_section_contract_covers_every_scan_format(tmp_path):
     """SCAN_FORMATS 里每个格式要么在文档契约里，要么明确是数据载体。"""
     from main import SCAN_FORMATS

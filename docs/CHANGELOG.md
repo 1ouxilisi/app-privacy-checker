@@ -1,5 +1,35 @@
 # 更新日志
 
+## v19.25 (2026-12-06) — 报告自证的两个数字取的是"别处的值"：时间取导出时刻、规则条数取全库
+
+v19.24 把四格式的章节对齐了，接着核「报告里的数字能不能复核」，发现两处指向的不是本次扫描：
+
+| 报告里印的 | 实际取的 | 后果 |
+|---|---|---|
+| 检测时间 | `datetime.now()`（导出那一刻） | 11:30 扫、14:00 导出，报告写 14:00，与日志、样本时间戳对不上 |
+| 规则条数 / 规则集指纹 | `rules/rules_manifest.json`（全库 119 条）与默认目录的锁值 | `--rules 自定义目录` 扫描时，报告自证成"默认规则集的结果"，指纹与结论对不上 |
+
+另外 v19.24 只修了 HTML 的"空数据也出卡"，Markdown 的组件章仍是 `if sec:`——第三方直接调
+`ExportManager.to_markdown`（没跑 main 的 security 段）就少一章，四格式章节数随数据有无变化。
+
+**改法：**
+
+- `scanner/ruleset.py`：`ruleset_info(rules_dir=None)` 支持按本次目录算指纹（自定义目录的文件按
+  `custom_rules/文件名` 参与哈希，同内容跨机可比；缓存按目录分开），返回值加 `source` / `locked`；
+  `describe()` 对自定义规则集注明「非冻结锁，结论不可与 rule_lock 对齐」。
+- `main.py`：扫描完成后统一覆盖 `scan_data["ruleset"] = ruleset_info(rules_dir)` 并写 `scan_data["scanned_at"]`。
+- `scanner/report_sections.py` 新增 `scan_time(scan_data, fmt)`；Word / HTML / Markdown / CLI PDF 的「检测时间」都取它。
+  `export_manager._rule_total(scan_data)` 优先取本次规则集条数；JSON 同时给 `scanned_at` 与 `export_time`，两个时刻分开。
+- Markdown 组件章改为无条件出章：security 块缺失时写「未提供组件数据，不代表包内没有第三方组件」。
+- `tools/verify_package.py` 新增第 16 项**章节顺序**：四份真实产物按契约标题逐个 find、位置严格递增，
+  客户拿到包自己跑就能核实「四种格式是同一份报告」；PDF 抽文本需 pymupdf，缺失时跳过并注明。
+- 测试 915（+10）：`tests/test_ruleset_dir.py`（自定义目录指纹/条数/locked、main 传参守卫）、
+  `tests/test_report_time.py`（四格式检测时间、规则条数、JSON 两时刻）、
+  `test_report_section_parity.py` 新增「无 security 也出齐 10 章」、`test_verify_package.py` 新增章节顺序项。
+
+口径：119 条规则 / 59 个扫描模块 / **165 个 Python 文件 / 40,533 行** / **915 条测试** /
+20 样本 560 项召回 100.0% / 权限 0/236、SDK 0/942。全量 **915 passed**（0 skipped）。
+
 ## v19.24 (2026-12-06) — 「章节都有」不等于「报告一样」：五处渲染器顺序与编号各写各的
 
 v19.23 把章节清单统一了，可守卫只查**标题在不在**。把四份产物并排拆开看，顺序和编号全是另一套：

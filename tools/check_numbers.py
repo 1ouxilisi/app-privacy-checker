@@ -32,12 +32,12 @@ CURRENT = [
     os.path.join(ROOT, "README.md"),
     os.path.join(ROOT, "README.en.md"),
     os.path.join(ROOT, "docs", "用户手册.md"),
-    # v19.24：工程体检清单是"这份包能交付"的自检表，定价文是全部对外价格的唯一口径。
+    # v19.25：工程体检清单是"这份包能交付"的自检表，定价文是全部对外价格的唯一口径。
     # 之前这两份不在检查范围，于是体检表还写着"扫描引擎 59 个 / 149 个 Python 文件 / 810 项测试"，
     # 定价文还写着"报告格式 6 种"——自检表自己失真，却一路绿灯。
     os.path.join(ROOT, "docs", "工程体检清单.md"),
     os.path.join(ROOT, "docs", "定价策略与商业模式.md"),
-    # v19.24：PRODUCT_INFO 声称「报告格式 6 种；扫描引擎 59 个」，两个数都是旧的，
+    # v19.25：PRODUCT_INFO 声称「报告格式 6 种；扫描引擎 59 个」，两个数都是旧的，
     # 因为这份文件不在检查范围。报告格式数量现在由代码常量算，纳入口令校验。
     os.path.join(ROOT, "docs", "PRODUCT_INFO.md"),
 ]

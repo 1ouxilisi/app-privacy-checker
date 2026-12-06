@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""v19.24：templates/ 里不许放不可达模板。
+"""v19.25：templates/ 里不许放不可达模板。
 
-判据（与 v19.24 清理时用的一致）：
+判据（与 v19.25 清理时用的一致）：
 1. 某个 .py 通过 `render_template('<name>')` 引用它，或 `render_template(f'<prefix>_{...}.html')` 前缀匹配；
 2. 或被另一个活模板 `{% extends %}` / `{% include %}`。
 
@@ -98,7 +98,7 @@ def test_core_pages_all_present():
 
 
 def test_deleted_templates_stay_deleted():
-    """v19.24 删掉的 12 个模板不许回来（会重新制造"有账号体系/有上传页"的假象）。"""
+    """v19.25 删掉的 12 个模板不许回来（会重新制造"有账号体系/有上传页"的假象）。"""
     names, _ = compute_alive()
     for n in ("about.html", "admin.html", "base.html", "dashboard.html", "history.html",
               "index.html", "landing_page.html", "login.html", "profile.html",
