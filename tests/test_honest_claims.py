@@ -141,7 +141,7 @@ def test_readme_does_not_promise_score_in_pdf():
     "templates/security_result.html",
 ])
 def test_pages_do_not_advertise_compliance_score(rel):
-    # v19.22：about.html / index.html / scan.html 已删（不可达模板），改为扫现存全部页面
+    # v19.23：about.html / index.html / scan.html 已删（不可达模板），改为扫现存全部页面
     html = _read(rel)
     assert "合规评分" not in html
     assert "等保2.0映射" not in html
@@ -160,7 +160,7 @@ def test_role_card_does_not_claim_baoxiang_or_regulatory_report():
 
 
 def test_openapi_does_not_declare_compliance_score():
-    """接口不许把合规评分当输出。v19.22 起它作为"自报分"输入出现时，必须写明不计入实测分。"""
+    """接口不许把合规评分当输出。v19.23 起它作为"自报分"输入出现时，必须写明不计入实测分。"""
     spec = _read("docs/openapi.yaml")
     assert "OWASP映射、合规评分" not in spec
     assert "命中结构" in spec
@@ -189,7 +189,7 @@ def test_pricing_is_not_corrupted_by_version_bumps():
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     # 定价文档不随源码包发布（商业材料单独走），包内没有这个文件就跳过这一半检查
-    BAD = "19.22" + " 元"
+    BAD = "19.23" + " 元"
     pricing_path = os.path.join(root, "docs", "定价策略与商业模式.md")
     if os.path.exists(pricing_path):
         pricing = io.open(pricing_path, encoding="utf-8").read()

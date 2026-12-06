@@ -1,5 +1,5 @@
 """
-Web安全API蓝图 v19.22
+Web安全API蓝图 v19.23
 功能：
 - 为v15全部6大安全能力提供REST API
 - 可作为Flask蓝图注册到app_web.py

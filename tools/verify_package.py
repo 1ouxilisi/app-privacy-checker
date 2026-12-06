@@ -10,7 +10,7 @@
   1. 版本一致：scanner.version 与 CHANGELOG 顶部标题、可选 --expect-version 对齐
   2. 口径一致：tools/check_numbers.py 退 0（对外材料里的数字与 docs/numbers.json 一致）
   3. 规则锁：规则已冻结，且 scanner.ruleset 算出的指纹与冻结锁 combined 逐位相同
-  4. 报告栈冒烟：用合成数据跑六种格式 + 三套场景化包，断言文件真的生成、大小正常
+  4. 报告栈冒烟：用合成数据跑七种格式 + 三套场景化包，断言文件真的生成、大小正常
   5. 可选 --with-tests：跑一次全量 pytest（几分钟）
 
 用法：

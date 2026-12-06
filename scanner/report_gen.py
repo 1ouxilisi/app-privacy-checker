@@ -7,6 +7,7 @@ from datetime import datetime
 from scanner.version import __version__
 from scanner import priority
 from scanner import permission_view
+from scanner import report_sections
 from scanner import ruleset
 from scanner.sanitize import sanitize_results, sanitize_string, sanitize_dict
 from docx import Document
@@ -428,13 +429,18 @@ class ReportGenerator:
                 % (_secs.get("scanned_strings", 0), _secs.get("count", 0)))
         self.doc.add_paragraph()
 
+        # 八、OWASP Mobile Top 10 映射（与 PDF/HTML/Markdown 同源，按规则 ID 显式映射）
+        self.add_heading("八、OWASP Mobile Top 10 映射", level=1)
+        self.add_paragraph(report_sections.OWASP_BASIS)
+        self.add_table(
+            ["编号", "风险名称", "状态", "依据"],
+            [[row["code"], row["name"], row["status"], row["detail"]]
+             for row in report_sections.owasp_rows(scan_data, sorted_results)])
+        self.doc.add_paragraph()
+
         # 免责声明
         self.add_heading("免责声明", level=1)
-        disclaimer = (
-            f"本报告由 {self.TOOL_NAME} v{self.VERSION} 自动生成，仅供参考。检测结果基于静态代码分析，"
-            "可能存在误报或漏报。实际合规情况请结合人工审核和动态测试综合判断。"
-            "本工具仅限用于检测自己拥有或已获书面授权的 Android 应用。"
-        )
+        disclaimer = report_sections.disclaimer_text(self.TOOL_NAME, self.VERSION)
         self.add_paragraph(disclaimer)
 
         # 保存

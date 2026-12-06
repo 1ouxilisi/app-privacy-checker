@@ -460,7 +460,7 @@ def cmd_package(args):
         print(f"  文件: {os.path.basename(file_path)}")
         print("=" * 60)
 
-    # 只扫描、不导出六种格式：包里本来就要放 PDF/JSON/CSV，这里再出一遍是浪费
+    # 只扫描、不导出七种格式：包里本来就要放 PDF/JSON/CSV，这里再出一遍是浪费
     success, summary, results, scan_data = scan_single_file(
         file_path, rules_dir, os.path.join(out_dir, "_scan"), [],
         args.quiet, use_cache=not getattr(args, "no_cache", False))

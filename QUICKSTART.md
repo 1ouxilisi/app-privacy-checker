@@ -1,4 +1,4 @@
-# App隐私合规检测系统 v19.22 - 快速开始
+# App隐私合规检测系统 v19.23 - 快速开始
 
 ## 5分钟跑起来
 
@@ -9,7 +9,7 @@
 pip install -r requirements.txt
 
 # 1.5 自检（确认这包是它声称的那一版，报告栈能用）
-python tools/verify_package.py --expect-version 19.22
+python tools/verify_package.py --expect-version 19.23
 
 # 2. 启动Web服务
 python app_web_v17.py
@@ -65,7 +65,7 @@ docker-compose --profile with-nginx up -d
 - **稳定性可复现**：`python tools/stability_check.py <apk> --runs 2` 连扫比对 rule_id 集合，不一致非零退出
 - **命中结构分析**：高危占比 + 三档数量 + 整改优先级(P0/P1/P2) + 整改计划 + 误报过滤（本地规则推算；配了 LLM API Key 才追加未核验的大模型补充，不产出合规评分）
 - **组件与密钥**：42 个组件 / 79 条 CVE 按类描述符边界匹配（版本未知只标「需人工确认」）+ DEX 字符串表密钥扫描（命中打码），单列一节、不并入风险统计
-- **6种报告格式**：Word / PDF / HTML / Excel / JSON / CSV（另支持 Markdown）
+- **7 种报告格式**：Word / PDF / HTML / Markdown（文档型，章节一致）+ JSON / CSV / Excel（数据载体）
 - **Web界面 + REST API**：支持私有化部署
 
 ## 目录结构
@@ -78,7 +78,7 @@ AppPrivacyChecker-v18/
 ├── docker-compose.yml   # Docker Compose配置
 ├── nginx.conf           # Nginx反向代理配置
 ├── .env.example         # 环境变量示例
-├── scanner/             # 核心模块（58 个扫描引擎模块）
+├── scanner/             # 核心模块（59 个扫描引擎模块）
 ├── templates/           # Web 页面模板（10 个 HTML，清单见 templates/README.md）
 ├── rules/               # 检测规则（7套YAML）
 ├── data/                # 数据文件（漏洞库等）
@@ -122,6 +122,6 @@ A: 设置环境变量 `FLASK_DEBUG=true` 后启动。生产环境请勿开启。
 
 ## 版本信息
 
-- 当前版本：v19.22
+- 当前版本：v19.23
 - 代码规模：2.3 万行 / 52模块 / 46个测试
 - 最后更新：2026-08-26

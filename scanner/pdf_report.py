@@ -14,7 +14,7 @@ import sys
 from datetime import datetime
 from typing import List, Dict, Optional
 from scanner.version import __version__
-from scanner import priority
+from scanner import priority, report_sections
 
 try:
     from reportlab.lib.pagesizes import A4
@@ -52,6 +52,8 @@ class PDFReportGenerator:
         self.logo_path = logo_path
         self._chinese_font_registered = False
         self._font_name = "Helvetica"
+        # 生成时显式登记渲染过的章节 key，供章节一致性测试核对（环境无 PDF 解析依赖）
+        self.rendered_sections = []
 
     def _register_chinese_font(self):
         """注册中文字体"""
@@ -183,6 +185,41 @@ class PDFReportGenerator:
         )
 
         story = []
+        self.rendered_sections = []
+
+        def esc(s):
+            return str(s if s is not None else "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+        def h1(text, *keys):
+            story.append(Paragraph(text, styles["heading1"]))
+            self.rendered_sections.extend(keys)
+
+        def h2(text):
+            story.append(Paragraph(text, styles["heading2"]))
+
+        def tbl(data, widths, fs=8.5, header=True):
+            cells = []
+            for ri, row in enumerate(data):
+                line = []
+                for c in row:
+                    txt = esc(c)
+                    if ri == 0 and header:
+                        txt = '<font color="#FFFFFF">%s</font>' % txt
+                    line.append(Paragraph(txt, styles["small"]))
+                cells.append(line)
+            t = Table(cells, colWidths=widths)
+            st = [
+                ("FONTNAME", (0, 0), (-1, -1), self._font_name),
+                ("FONTSIZE", (0, 0), (-1, -1), fs),
+                ("GRID", (0, 0), (-1, -1), 0.5, HexColor("#BDC3C7")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]
+            if header:
+                st.append(("BACKGROUND", (0, 0), (-1, 0), HexColor("#2C3E50")))
+            t.setStyle(TableStyle(st))
+            return t
 
         # ========== 封面页 ==========
         story.append(Spacer(1, 3 * cm))
@@ -274,16 +311,20 @@ class PDFReportGenerator:
             "一、检测概述",
             "二、检测结果详情",
             "三、风险统计与分析",
-            "四、整改建议",
-            "五、OWASP Mobile Top 10 映射",
-            "六、附录",
+            "四、声明权限清单",
+            "五、权限申请点对照表",
+            "六、隐私政策文件检测",
+            "七、组件与硬编码密钥",
+            "八、整改建议",
+            "九、OWASP Mobile Top 10 映射",
+            "十、附录",
         ]
         for item in toc_items:
             story.append(Paragraph(item, styles["body"]))
         story.append(PageBreak())
 
         # ========== 一、检测概述 ==========
-        story.append(Paragraph("一、检测概述", styles["heading1"]))
+        h1("一、检测概述", "app_info", "summary")
         story.append(Paragraph(
             f"本报告由 {self.company_name} 生成，对应用 <b>{app_name}</b> "
             f"（包名: {package_name}，版本: {version}，平台: {platform}）"
@@ -339,7 +380,7 @@ class PDFReportGenerator:
         story.append(Spacer(1, 0.3 * cm))
 
         # ========== 二、检测结果详情 ==========
-        story.append(Paragraph("二、检测结果详情", styles["heading1"]))
+        h1("二、检测结果详情", "details")
 
         # 按风险等级排序
         risk_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
@@ -375,7 +416,7 @@ class PDFReportGenerator:
         story.append(PageBreak())
 
         # ========== 三、风险统计与分析 ==========
-        story.append(Paragraph("三、风险统计与分析", styles["heading1"]))
+        h1("三、风险统计与分析")
 
         # 按类别统计
         category_stats = defaultdict(int)
@@ -414,8 +455,109 @@ class PDFReportGenerator:
             story.append(cat_table)
             story.append(Spacer(1, 0.5 * cm))
 
-        # ========== 四、整改建议 ==========
-        story.append(Paragraph("四、整改建议", styles["heading1"]))
+        story.append(PageBreak())
+
+        # ========== 四、声明权限清单 ==========
+        h1("四、声明权限清单", "permissions")
+        perms = report_sections.declared_permissions(scan_data)
+        if perms:
+            story.append(Paragraph("Manifest 中声明了 %d 条权限：" % len(perms), styles["body"]))
+            story.append(Spacer(1, 0.2 * cm))
+            data = [["#", "权限"]] + [[str(i), p] for i, p in enumerate(perms, 1)]
+            story.append(tbl(data, [1.2 * cm, 15.8 * cm]))
+        else:
+            story.append(Paragraph("未检测到声明权限。", styles["body"]))
+        story.append(Spacer(1, 0.4 * cm))
+
+        # ========== 五、权限申请点对照表 ==========
+        h1("五、权限申请点对照表", "perm_map")
+        perm_rows = report_sections.permission_map_rows(scan_data, results)
+        story.append(Paragraph(
+            "这张表回答的是「声明的权限里，哪条是应用自己代码在申请、证据到哪一级」，"
+            "不改变第四节的事实。共 %d 条。" % len(perm_rows),
+            styles["body"]))
+        story.append(Spacer(1, 0.2 * cm))
+        if perm_rows:
+            data = [["权限", "风险", "证据级别", "申请 / 引用的类（前 2 个）", "归属"]]
+            for row in perm_rows:
+                data.append([
+                    " / ".join(row.get("perms") or []),
+                    RISK_LABELS.get(row.get("risk"), row.get("risk") or "—"),
+                    row.get("level") or "—",
+                    "；".join((row.get("classes") or [])[:2]) or "—",
+                    "、".join(report_sections._displayed_origins(row)) or "—",
+                ])
+            story.append(tbl(data, [3.4 * cm, 1.5 * cm, 3.2 * cm, 6.4 * cm, 2.5 * cm], fs=8))
+        else:
+            story.append(Paragraph("结果里没有权限类条目。", styles["body"]))
+        story.append(Spacer(1, 0.4 * cm))
+
+        # ========== 六、隐私政策文件检测 ==========
+        h1("六、隐私政策文件检测", "privacy_policy")
+        privacy_files = report_sections.privacy_policy_files(scan_data)
+        if privacy_files:
+            story.append(Paragraph("检测到以下可能是隐私政策的文件（%d 个）：" % len(privacy_files),
+                                   styles["body"]))
+            for f in privacy_files:
+                story.append(Paragraph("&nbsp;&nbsp;• %s" % esc(f), styles["small"]))
+        else:
+            story.append(Paragraph(
+                "未在应用安装包中检测到明显的隐私政策文件。这不等于应用没有隐私政策——"
+                "很多应用是在运行时从网络加载；建议确认应用内与官网的隐私政策入口是否可达、"
+                "内容是否与实际收集行为一致。", styles["body"]))
+        story.append(Spacer(1, 0.4 * cm))
+
+        # ========== 七、组件与硬编码密钥 ==========
+        h1("七、组件与硬编码密钥", "components")
+        sec = report_sections.security_view(scan_data)
+        if not sec:
+            story.append(Paragraph("本节未执行：本次扫描结果里没有组件数据。", styles["body"]))
+        elif sec.get("error"):
+            story.append(Paragraph("本节未执行：%s。规则检测结果不受影响。" % esc(sec["error"]),
+                                   styles["body"]))
+        else:
+            story.append(Paragraph(
+                "组件存在性依据 APK 类描述符里的包路径（边界匹配，非子串）。本地漏洞库快照："
+                "%s 个组件 / %s 条 CVE（%s）。本节结论不并入上面的高/中/低风险统计——"
+                "组件在包内是事实，具体 CVE 是否影响本包需版本号，本工具不从字符串猜版本。"
+                % (sec["db_components"], sec["db_cves"], sec["db_version"]), styles["body"]))
+            story.append(Spacer(1, 0.2 * cm))
+            comps = sec["components"]
+            if comps:
+                data = [["组件", "包前缀", "命中类数", "库内 CVE"]]
+                for c in comps[:12]:
+                    data.append([c.get("name", ""), c.get("package_prefix", ""),
+                                 str(c.get("class_hits", 0)), str(c.get("cve_count", 0))])
+                story.append(tbl(data, [4.5 * cm, 5.5 * cm, 3 * cm, 2.5 * cm]))
+            else:
+                story.append(Paragraph(esc(report_sections.components_empty_note(sec)), styles["body"]))
+            if sec["sdk_count"]:
+                labels = "、".join(sec["sdk_labels"][:12])
+                if sec["sdk_count"] > 12:
+                    labels += " 等 %d 个" % sec["sdk_count"]
+                story.append(Paragraph(
+                    "规则侧另识别到 %d 个 SDK 指纹：%s。这类指纹只证明包内有该 SDK 的类，"
+                    "不在本地漏洞库（%s 组件）覆盖范围内，没有 CVE 关联。"
+                    % (sec["sdk_count"], esc(labels), sec["db_components"]), styles["small"]))
+            if sec["vul_count"]:
+                story.append(Paragraph(
+                    "库内 %d 条 CVE 与上述组件相关，全部标记为「需人工确认」（未取到版本号）："
+                    % sec["vul_count"], styles["body"]))
+                data = [["CVE", "组件", "严重度", "受影响版本", "修复版本"]]
+                for f in (sec["vul_findings"] or [])[:10]:
+                    data.append([f.get("cve_id", ""), f.get("component", ""), f.get("severity", ""),
+                                 f.get("affected_versions", ""), f.get("fixed_version", "")])
+                story.append(tbl(data, [3.2 * cm, 4.2 * cm, 2 * cm, 4.3 * cm, 3.3 * cm]))
+            else:
+                story.append(Paragraph("上述组件在本地库里没有对应 CVE 记录。", styles["body"]))
+            story.append(Paragraph(
+                "硬编码密钥：扫描 %s 条 DEX 字符串，模式命中 %s 条。值已打码；"
+                "是否为真实有效凭据需人工确认，不计入风险统计。"
+                % (sec["secrets_scanned"], sec["secrets_count"]), styles["small"]))
+        story.append(PageBreak())
+
+        # ========== 八、整改建议 ==========
+        h1("八、整改建议", "remediation")
         story.append(Paragraph(
             "根据检测结果，建议按以下优先级进行整改：",
             styles["body"]
@@ -451,46 +593,20 @@ class PDFReportGenerator:
 
         story.append(PageBreak())
 
-        # ========== 五、OWASP Mobile Top 10 映射 ==========
-        story.append(Paragraph("五、OWASP Mobile Top 10 映射", styles["heading1"]))
+        # ========== 九、OWASP Mobile Top 10 映射 ==========
+        h1("九、OWASP Mobile Top 10 映射", "owasp")
         story.append(Paragraph(
-            "将本次检测结果映射到 OWASP Mobile Top 10 (2024) 安全风险框架：",
-            styles["body"]
-        ))
+            "逐类给出本次静态检测的命中情况（不是整表「需人工确认」）：", styles["body"]))
+        story.append(Spacer(1, 0.2 * cm))
+        owasp_data = [["编号", "风险名称", "状态", "依据"]]
+        for row in report_sections.owasp_rows(scan_data, results):
+            owasp_data.append([row["code"], row["name"], row["status"], row["detail"]])
+        story.append(tbl(owasp_data, [1.5 * cm, 4.2 * cm, 3.6 * cm, 7.7 * cm], fs=8))
+        story.append(Spacer(1, 0.3 * cm))
+        story.append(Paragraph(report_sections.OWASP_BASIS, styles["small"]))
 
-        owasp_data = [
-            ["编号", "风险名称", "状态"],
-            ["M1", "不当凭证使用", "需人工确认"],
-            ["M2", "供应链安全不足", "需人工确认"],
-            ["M3", "不安全认证/授权", "需人工确认"],
-            ["M4", "输入/输出验证不足", "需人工确认"],
-            ["M5", "不安全通信", "需人工确认"],
-            ["M6", "不安全数据存储", "需人工确认"],
-            ["M7", "隐私控制不足", "需人工确认"],
-            ["M8", "安全配置错误", "需人工确认"],
-            ["M9", "不安全加密", "需人工确认"],
-            ["M10", "二进制保护不足", "需人工确认"],
-        ]
-        owasp_table = Table(owasp_data, colWidths=[2 * cm, 6 * cm, 5 * cm])
-        owasp_table.setStyle(TableStyle([
-            ("FONTNAME", (0, 0), (-1, -1), self._font_name),
-            ("FONTSIZE", (0, 0), (-1, -1), 9),
-            ("BACKGROUND", (0, 0), (-1, 0), HexColor("#2C3E50")),
-            ("TEXTCOLOR", (0, 0), (-1, 0), white),
-            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-            ("GRID", (0, 0), (-1, -1), 0.5, HexColor("#BDC3C7")),
-            ("TOPPADDING", (0, 0), (-1, -1), 5),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ]))
-        story.append(owasp_table)
-        story.append(Spacer(1, 0.5 * cm))
-        story.append(Paragraph(
-            "注：OWASP 映射需结合动态分析和人工审计确认，本报告仅提供静态检测结果的参考映射。",
-            styles["small"]
-        ))
-
-        # ========== 六、附录 ==========
-        story.append(Paragraph("六、附录", styles["heading1"]))
+        # ========== 十、附录 ==========
+        h1("十、附录", "disclaimer")
         story.append(Paragraph(
             f"报告生成工具：{self.company_name} v{__version__}",
             styles["body"]
@@ -499,9 +615,9 @@ class PDFReportGenerator:
             f"报告生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
             styles["body"]
         ))
+        h2("免责声明")
         story.append(Paragraph(
-            "免责声明：本报告基于静态分析技术生成，检测结果仅供参考，不构成法律意见。"
-            "实际合规情况需结合动态分析、人工审计和业务场景综合判断。",
+            report_sections.disclaimer_text(self.company_name, __version__),
             styles["small"]
         ))
 

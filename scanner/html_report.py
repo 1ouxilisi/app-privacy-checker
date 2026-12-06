@@ -7,7 +7,7 @@ import json
 import html as html_lib
 from datetime import datetime
 from scanner.version import __version__
-from scanner import permission_view, priority
+from scanner import permission_view, priority, report_sections
 
 
 class HTMLReportGenerator:
@@ -34,6 +34,10 @@ class HTMLReportGenerator:
         perm_rows = permission_view.permission_rows(results or [], pkg)
         perm_section = self._permission_section(perm_rows)
         sec_section = self._security_section(scan_data.get("security") or {})
+        privacy_section = self._privacy_section(scan_data)
+        owasp_section = self._owasp_section(scan_data, results or [])
+        disclaimer_html = html_lib.escape(
+            report_sections.disclaimer_text("App 隐私合规检测工具", self.VERSION))
 
         # 整改顺序：风险等级说"多严重"，客户问的是"先改哪"。只按两件已定事实排序，不新增判定
         packer_info = scan_data.get("packer") or {}
@@ -416,12 +420,22 @@ body {{
 
 {perm_section}
 
+{privacy_section}
+
 {sec_section}
 
 <!-- 整改建议汇总 -->
 <div class="card">
     <h2>整改建议汇总</h2>
     <div id="suggestion-list"></div>
+</div>
+
+{owasp_section}
+
+<!-- 免责声明 -->
+<div class="card">
+    <h2>免责声明</h2>
+    <p style="font-size:12px;color:#666;">{disclaimer_html}</p>
 </div>
 
 <div class="footer">
@@ -701,6 +715,32 @@ renderSuggestions();
             % (esc(str(secs.get("scanned_strings", 0))), secs.get("count", 0)))
         parts.append("</div>")
         return "".join(parts)
+
+    def _privacy_section(self, scan_data):
+        """隐私政策文件检测：与 Word/PDF/Markdown 同一份数据、同一句边界说明。"""
+        files = report_sections.privacy_policy_files(scan_data)
+        if files:
+            items = "".join('<div class="evidence">%s</div>' % html_lib.escape(f) for f in files)
+            body = "<p>检测到 %d 个可能是隐私政策的文件：</p>%s" % (len(files), items)
+        else:
+            body = ('<p class="evidence-note">未在安装包中检测到明显的隐私政策文件。'
+                    '这不等于应用没有隐私政策——很多应用是运行时从网络加载；'
+                    '建议确认应用内与官网入口是否可达、内容是否与实际收集行为一致。</p>')
+        return '<div class="card"><h2>隐私政策文件检测</h2>%s</div>' % body
+
+    def _owasp_section(self, scan_data, results):
+        """OWASP 映射：按规则 ID 显式映射算命中数，10 行全部带依据。"""
+        rows = report_sections.owasp_rows(scan_data, results)
+        tr = "".join(
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+                html_lib.escape(r["code"]), html_lib.escape(r["name"]),
+                html_lib.escape(r["status"]), html_lib.escape(r["detail"]))
+            for r in rows)
+        return ('<div class="card"><h2>OWASP Mobile Top 10 映射</h2>'
+                '<p class="evidence-note">%s</p>'
+                '<table><thead><tr><th>编号</th><th>风险名称</th><th>状态</th><th>依据</th></tr></thead>'
+                '<tbody>%s</tbody></table></div>'
+                % (html_lib.escape(report_sections.OWASP_BASIS), tr))
 
     def _pct(self, value, total):
         """计算百分比"""

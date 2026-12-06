@@ -15,7 +15,8 @@ import re
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKIP_DIRS = {'relcheck42', 'dist', '_archive', 'node_modules', '.git', '__pycache__', 'scan_results'}
+SKIP_DIRS = {'dist', '_archive', 'node_modules', '.git', '__pycache__', 'scan_results'}
+SKIP_PREFIX = ('relcheck',)
 SKIP_FILES = {'docs/CHANGELOG.md'}
 
 _SCRIPT_RE = re.compile(r'python\s+([\w./\\-]+\.py)([^\n&|]*)')
@@ -25,7 +26,7 @@ _FLAG_RE = re.compile(r'(--[A-Za-z0-9][A-Za-z0-9-]*)')
 def _md_files():
     out = []
     for base, dirs, files in os.walk(ROOT):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(SKIP_PREFIX)]
         for f in files:
             if not f.endswith('.md'):
                 continue

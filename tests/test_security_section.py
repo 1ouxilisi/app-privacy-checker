@@ -206,7 +206,7 @@ def test_markdown_carries_components_and_secrets(tmp_path):
     out = str(tmp_path / "r.md")
     ExportManager.to_markdown(data, [], {"high": 0, "medium": 0, "low": 0, "info": 0, "total": 0}, out)
     md = io.open(out, encoding="utf-8").read()
-    assert "## 三、组件与硬编码密钥" in md
+    assert "## 八、组件与硬编码密钥" in md
     assert "OkHttp" in md and "CVE-2021-0341" in md
     assert "需版本确认" in md
     assert "不计入上面的高/中/低风险统计" in md

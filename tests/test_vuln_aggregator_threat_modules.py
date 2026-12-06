@@ -247,7 +247,7 @@ def test_aggregator_dimension_config_lists_all_dimensions():
     cfg = agg.get_dimension_config()
     assert len(cfg) == len(agg.dimensions)
     for info in cfg.values():
-        # v19.22：每个维度带真实身份 mode（真扫描/自报分/示意分/需外部输入/未接入），页面靠它标三态
+        # v19.23：每个维度带真实身份 mode（真扫描/自报分/示意分/需外部输入/未接入），页面靠它标三态
         assert set(info) == {"name", "weight", "enabled", "mode", "mode_label", "note"}
         assert info["mode"] in {"scan", "user_input", "heuristic", "needs_input", "unavailable"}
 

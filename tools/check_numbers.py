@@ -32,18 +32,25 @@ CURRENT = [
     os.path.join(ROOT, "README.md"),
     os.path.join(ROOT, "README.en.md"),
     os.path.join(ROOT, "docs", "用户手册.md"),
-    # v19.22：工程体检清单是"这份包能交付"的自检表，定价文是全部对外价格的唯一口径。
+    # v19.23：工程体检清单是"这份包能交付"的自检表，定价文是全部对外价格的唯一口径。
     # 之前这两份不在检查范围，于是体检表还写着"扫描引擎 59 个 / 149 个 Python 文件 / 810 项测试"，
     # 定价文还写着"报告格式 6 种"——自检表自己失真，却一路绿灯。
     os.path.join(ROOT, "docs", "工程体检清单.md"),
     os.path.join(ROOT, "docs", "定价策略与商业模式.md"),
+    # v19.23：PRODUCT_INFO 声称「报告格式 6 种；扫描引擎 59 个」，两个数都是旧的，
+    # 因为这份文件不在检查范围。报告格式数量现在由代码常量算，纳入口令校验。
+    os.path.join(ROOT, "docs", "PRODUCT_INFO.md"),
 ]
 
 SKIP = ("04_口径修订记录.md", "检测能力对照表.md", "性能基线报告.md")
 
-# 商业定价文档：在本机校验（它是价格唯一口径），但不随交付包分发（make_release 显式排除）。
-# 包里没有它时不能报 MISSING，否则每次解包复验都会假红。
-OPTIONAL = {os.path.join(ROOT, "docs", "定价策略与商业模式.md")}
+# 商业定价文档与产品介绍：在本机校验（价格与口径的唯一来源），但不随交付包分发
+# （make_release 的 EXCLUDE_RELPATHS 显式排除）。包里没有它们时不能报 MISSING，
+# 否则每次解包复验都会假红。
+OPTIONAL = {
+    os.path.join(ROOT, "docs", "定价策略与商业模式.md"),
+    os.path.join(ROOT, "docs", "PRODUCT_INFO.md"),
+}
 
 # (正则, numbers.json 里的键, 说明)
 RULES = [
@@ -59,6 +66,8 @@ RULES = [
     (re.compile(r"(\d+)\s*tests?\s+passing"), "tests", "测试数"),
     (re.compile(r"(\d+)\s*test\s+cases?\s+pass"), "tests", "测试数"),
     (re.compile(r"(\d+)\s*项测试"), "tests", "测试数"),
+    (re.compile(r"(\d+)\s*种报告格式"), "report_formats", "报告格式数"),
+    (re.compile(r"报告格式\s*\*{0,2}(\d+)\s*种"), "report_formats", "报告格式数"),
 ]
 
 # 这些短语是允许的（历史表述、区间说明），命中则忽略

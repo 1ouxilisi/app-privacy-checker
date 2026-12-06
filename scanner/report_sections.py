@@ -1,0 +1,264 @@
+# -*- coding: utf-8 -*-
+"""报告章节契约与共享数据构造。
+
+同一份扫描，客户选 word / pdf / html / markdown 任一格式，拿到的章节必须一样。
+本模块只做两件事：
+1. 定义章节清单与每种格式的覆盖集（CSV/JSON 是数据载体，不套章节）；
+2. 把各章节需要的行数据从 scan_data / results 里一次算好，四种导出器共用。
+
+口径原则：章节里出现的每个数字都要能在别处复核。OWASP 映射不是「人工判定结论」，
+而是按规则 ID 的显式映射表算出来的命中数，表下注明依据，客户可以对着详细结果数。
+"""
+
+SECTION_KEYS = (
+    "app_info",
+    "summary",
+    "details",
+    "permissions",
+    "perm_map",
+    "privacy_policy",
+    "remediation",
+    "components",
+    "owasp",
+    "disclaimer",
+)
+
+SECTION_TITLES = {
+    "app_info": "应用基本信息",
+    "summary": "检测结果汇总",
+    "details": "详细检测结果",
+    "permissions": "声明权限清单",
+    "perm_map": "权限申请点对照表",
+    "privacy_policy": "隐私政策文件检测",
+    "remediation": "整改建议汇总",
+    "components": "组件与硬编码密钥",
+    "owasp": "OWASP Mobile Top 10 映射",
+    "disclaimer": "免责声明",
+}
+
+# 文档型格式：必须覆盖全部 10 章
+DOC_FORMATS = ("word", "pdf", "html", "markdown")
+# 数据型格式：明细表 / 原始结构 / 多 sheet 工作簿，不套章节，但要在用户手册里写明
+DATA_FORMATS = ("csv", "json", "excel")
+# 全部报告格式（与 main.SCAN_FORMATS 必须一致，tests/test_report_section_parity.py 断言）
+REPORT_FORMATS = ("word", "pdf", "html", "json", "csv", "excel", "markdown")
+
+FORMAT_SECTIONS = {fmt: frozenset(SECTION_KEYS) for fmt in DOC_FORMATS}
+
+
+def missing_sections(fmt, seen):
+    """返回该格式契约里有、实际产物里没出现的章节 key。"""
+    want = FORMAT_SECTIONS.get(fmt)
+    if want is None:
+        return []
+    return [k for k in SECTION_KEYS if k in want and k not in set(seen)]
+
+
+def disclaimer_text(tool_name, version):
+    return (
+        "本报告由 %s v%s 自动生成，仅供参考。检测结果基于静态代码分析，"
+        "可能存在误报或漏报。实际合规情况请结合人工审核和动态测试综合判断。"
+        "本工具仅限用于检测自己拥有或已获书面授权的 Android 应用。"
+        % (tool_name, version)
+    )
+
+
+# ---------------------------------------------------------------- 共享数据
+
+def declared_permissions(scan_data):
+    """Manifest 里声明的权限（字符串列表）。"""
+    out = []
+    for p in (scan_data or {}).get("permissions") or []:
+        name = p.get("name") if isinstance(p, dict) else p
+        if name:
+            out.append(str(name))
+    return out
+
+
+def permission_map_rows(scan_data, results):
+    """权限申请点对照表：哪条权限、谁在申请、证据到哪一级（与 html/docx 同源）。"""
+    from scanner import permission_view
+
+    basic = (scan_data or {}).get("basic_info") or {}
+    pkg = str(basic.get("package_name") or (scan_data or {}).get("package_name") or "")
+    return permission_view.permission_rows(results or [], pkg)
+
+
+def _displayed_origins(row):
+    from scanner import permission_view
+
+    return permission_view.displayed_origins(row)
+
+
+def permission_table_rows(scan_data, results):
+    """声明权限清单里按条展示的行（一条检测结果一行，权限名合并）。"""
+    rows = []
+    for row in permission_map_rows(scan_data, results):
+        rows.append({
+            "perm": " / ".join(row.get("perms") or []),
+            "risk": row.get("risk") or "",
+            "level": row.get("level") or "",
+            "classes": "；".join((row.get("classes") or [])[:2]) or "—",
+            "origins": "、".join(_displayed_origins(row)) or "—",
+            "id": row.get("id") or "",
+        })
+    return rows
+
+
+def privacy_policy_files(scan_data):
+    return [str(x) for x in ((scan_data or {}).get("privacy_policy_files") or [])]
+
+
+def remediation_rows(results):
+    risk_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
+    items = [r for r in (results or []) if r.get("suggestion")]
+    items.sort(key=lambda x: risk_order.get(x.get("risk_level", "info"), 99))
+    return [{
+        "id": r.get("id") or "",
+        "name": r.get("name") or "",
+        "risk": r.get("risk_level_cn") or r.get("risk_level") or "",
+        "suggestion": r.get("suggestion") or "",
+    } for r in items]
+
+
+def security_view(scan_data):
+    sec = (scan_data or {}).get("security") or {}
+    if not sec:
+        return None
+    db = sec.get("db") or {}
+    vul = sec.get("vulnerabilities") or {}
+    secrets = sec.get("hardcoded_secrets") or {}
+    sdk = sec.get("sdk_fingerprints") or {}
+    return {
+        "error": sec.get("error") or "",
+        "db_components": db.get("components", 0),
+        "db_cves": db.get("cves", 0),
+        "db_version": db.get("version", "-"),
+        "classes_scanned": sec.get("classes_scanned", 0),
+        "components": sec.get("components") or [],
+        "components_applicable": sec.get("components_applicable"),
+        "components_note": sec.get("components_note") or "",
+        "vul_count": vul.get("count", 0),
+        "vul_findings": vul.get("findings") or [],
+        "confirmed_affected": vul.get("confirmed_affected", 0),
+        "secrets_scanned": secrets.get("scanned_strings", 0),
+        "secrets_count": secrets.get("count", 0),
+        "sdk_count": sdk.get("count", 0),
+        "sdk_labels": [str((i or {}).get("label") or "") for i in (sdk.get("items") or [])],
+    }
+
+
+def components_empty_note(view):
+    """组件章为空时的说明，四种格式共用同一句，避免口径漂移。"""
+    if not view:
+        return "本节未执行。"
+    if view.get("components_applicable") is False:
+        return view.get("components_note") or "本节对当前平台不适用。"
+    return ("本包没有命中漏洞库覆盖的组件（%s 个组件的类路径均未出现）。"
+            "这不等于没有第三方组件，只说明这份库不认识它们。"
+            % (view.get("db_components", 0) or 0))
+
+
+# ---------------------------------------------------------------- OWASP 映射
+
+OWASP_2024 = [
+    ("M1", "不当凭证使用"),
+    ("M2", "供应链安全不足"),
+    ("M3", "不安全认证/授权"),
+    ("M4", "输入/输出验证不足"),
+    ("M5", "不安全通信"),
+    ("M6", "不安全数据存储"),
+    ("M7", "隐私控制不足"),
+    ("M8", "安全配置错误"),
+    ("M9", "不安全加密"),
+    ("M10", "二进制保护不足"),
+]
+
+# 规则 ID 到 OWASP 的显式映射；以 "XXX-" 结尾表示按前缀整类映射。
+# 只写能指出具体规则来源的映射，不为了「填满 10 行」硬凑。
+OWASP_RULE_MAP = {
+    "M1": ["DATA-005"],
+    "M3": ["PERM-"],
+    "M5": ["NET-001", "NET-003"],
+    "M6": ["DATA-001", "DATA-002", "DATA-003"],
+    "M7": ["PRIV-"],
+    "M8": ["COMP-002"],
+    "M9": ["DATA-007"],
+}
+
+
+def _rule_hits(results, patterns):
+    hits = []
+    for r in results or []:
+        rid = str(r.get("id") or "")
+        for p in patterns:
+            if p.endswith("-"):
+                if rid.startswith(p):
+                    hits.append(rid)
+                    break
+            elif rid == p:
+                hits.append(rid)
+                break
+    return hits
+
+
+def owasp_rows(scan_data, results):
+    """10 行，每行带命中数与依据；无法从静态规则判定的行如实写未覆盖。
+
+    状态三态：
+    - covered=True, hits>0   -> 命中 N 项
+    - covered=True, hits==0  -> 本次未命中
+    - covered=False          -> 本次未覆盖（规则集不判定 / 本次未采集该维度数据）
+    """
+    sec = security_view(scan_data)
+    packer = (scan_data or {}).get("packer") or {}
+    rows = []
+    for code, name in OWASP_2024:
+        patterns = OWASP_RULE_MAP.get(code)
+        hit_ids = _rule_hits(results, patterns) if patterns else []
+        if code == "M2":
+            if not sec:
+                rows.append({"code": code, "name": name, "covered": False, "hits": 0,
+                             "status": "本次未采集", "detail": "本次扫描结果里没有组件数据"})
+                continue
+            n_comp = len(sec.get("components") or [])
+            n_sdk = sec.get("sdk_count", 0)
+            hit_ids = ["components:%d" % n_comp] if (n_comp or n_sdk) else []
+            rows.append({
+                "code": code, "name": name, "covered": True, "hits": len(hit_ids),
+                "status": ("命中 %d 个组件 / %d 个 SDK 指纹" % (n_comp, n_sdk))
+                if hit_ids else "本次未命中",
+                "detail": "见组件与硬编码密钥章" if hit_ids else "本地漏洞库未覆盖本包组件",
+            })
+            continue
+        if code == "M10":
+            if packer.get("static_complete") is False:
+                rows.append({"code": code, "name": name, "covered": True, "hits": 1,
+                             "status": "结论受限",
+                             "detail": packer.get("note") or "检测到加固/壳，静态结论受限"})
+            else:
+                rows.append({"code": code, "name": name, "covered": False, "hits": 0,
+                             "status": "本次未覆盖",
+                             "detail": "未检测到加固特征；混淆/反调试等需动态测试或人工审计"})
+            continue
+        if not patterns:
+            rows.append({"code": code, "name": name, "covered": False, "hits": 0,
+                         "status": "本次未覆盖",
+                         "detail": "静态规则不判定此类问题，需动态测试或人工审计"})
+            continue
+        if hit_ids:
+            more = " 等" if len(hit_ids) > 3 else ""
+            rows.append({"code": code, "name": name, "covered": True, "hits": len(hit_ids),
+                         "status": "命中 %d 项" % len(hit_ids),
+                         "detail": "、".join(hit_ids[:3]) + more})
+        else:
+            rows.append({"code": code, "name": name, "covered": True, "hits": 0,
+                         "status": "本次未命中",
+                         "detail": "已检测 %d 条相关规则" % len(patterns)})
+    return rows
+
+
+OWASP_BASIS = (
+    "映射依据：按规则 ID 的显式对照表统计命中数（scanner/report_sections.py 的 OWASP_RULE_MAP），"
+    "不是逐条人工判定；状态为「本次未覆盖」的类别需动态测试或人工审计。"
+)

@@ -34,7 +34,7 @@ CASE_DIRS = [d for d in os.environ.get("SYNC_CASE_DIRS", "").split(";") if d]
 # 历史记录 / 历史快照文件：里面的旧数字是当时口径的留档，不随本轮替换
 SKIP_NAMES = ("04_口径修订记录.md", "检测能力对照表.md", "性能基线报告.md")
 
-# 本机工作目录，不属于交付内容。v19.22 之前只排除了 _archive，结果一次
+# 本机工作目录，不属于交付内容。v19.23 之前只排除了 _archive，结果一次
 # relcheck 解压复验就让 py_files 从 158 翻到 318、code_lines 从 38,917 翻到 78,052——
 # 口径被本地临时目录污染，且 check_numbers 还会照着这个假数字去"对齐"文档。
 LOCAL_ONLY_DIR_NAMES = {"_archive", "__pycache__", "dist", "node_modules", ".git"}
@@ -179,6 +179,10 @@ def collect():
     nums = {}
     nums.update(rule_stats())
     nums.update(code_stats())
+    # 报告格式数由代码常量算，不手填；与 main.SCAN_FORMATS 的一致性有测试守卫
+    from scanner.report_sections import REPORT_FORMATS, DOC_FORMATS
+    nums["report_formats"] = len(REPORT_FORMATS)
+    nums["doc_formats"] = len(DOC_FORMATS)
     n = test_count()
     if n is not None:
         nums["tests"] = n
@@ -210,6 +214,13 @@ def replace_numbers(files, old, new):
         pairs.append(("%d tests passing" % old["tests"], "%d tests passing" % new["tests"]))
         pairs.append(("%d test cases pass" % old["tests"], "%d test cases pass" % new["tests"]))
         pairs.append(("共 %d 项" % old["tests"], "共 %d 项" % new["tests"]))
+    if old.get("report_formats") and new.get("report_formats"):
+        for pat in ("%d 种报告格式", "%d种报告格式", "%d 种格式", "%d种格式"):
+            pairs.append((pat % old["report_formats"], pat % new["report_formats"]))
+        pairs.append(("报告格式 %d 种" % old["report_formats"],
+                      "报告格式 %d 种" % new["report_formats"]))
+        pairs.append(("报告格式 **%d 种**" % old["report_formats"],
+                      "报告格式 **%d 种**" % new["report_formats"]))
 
     changed = []
     for p in files:

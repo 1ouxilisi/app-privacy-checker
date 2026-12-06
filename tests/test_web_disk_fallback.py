@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v19.22：服务重启后，磁盘结果要能被状态接口、任务列表、报告下载认出来。"""
+"""v19.23：服务重启后，磁盘结果要能被状态接口、任务列表、报告下载认出来。"""
 import json
 import os
 import sys
@@ -93,7 +93,7 @@ def test_display_name_survives_restart(tmp_path, monkeypatch):
 
 
 def test_save_result_keeps_display_name(tmp_path, monkeypatch):
-    """v19.22 回归：_save_result 里取错属性会整份结果都存不下（重启后结果直接消失）。"""
+    """v19.23 回归：_save_result 里取错属性会整份结果都存不下（重启后结果直接消失）。"""
     svc = _svc(tmp_path, monkeypatch)
     task = ScanTask("20261205_120000_7777", "C:/tmp/客户应用.apk", display_name="客户应用.apk")
     task.result = {"scan_data": {"basic_info": {}}, "results": [], "summary": {"total": 1}}
