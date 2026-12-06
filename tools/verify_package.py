@@ -13,7 +13,8 @@
   4. 报告栈冒烟：用合成数据跑七种格式 + 三套场景化包，断言文件真的生成、大小正常
   5. 章节顺序：Word/HTML/Markdown/PDF 四份真实产物按同一契约出章（标题都在且按序）
   6. 整改优先级：七格式印出的 P0/P1/P2 计数是同一套数（含加固包降级口径）
-  7. 可选 --with-tests：跑一次全量 pytest（几分钟）
+  7. 管理版一页纸：检测时间取扫描时刻、P0 条数与同包 README / findings.json 一致
+  8. 可选 --with-tests：跑一次全量 pytest（几分钟）
 
 用法：
     python tools/verify_package.py
@@ -307,7 +308,51 @@ def check_priority_parity(tmp_dir):
     return _record("整改优先级（七格式同一套数）", True, detail)
 
 
-# --------------------------------------------------------------------- 7 测试
+# ------------------------------------------------------- 7 管理版一页纸
+def check_manager_onepager(tmp_dir):
+    """管理版「一页纸」不能和同包别的文件说两套话。
+
+    一页纸最容易漂：它自带一份时间戳与 P0 清单，若时间取自导出时刻、P0 取自
+    另一套判据，客户把 zip 里的 README.txt、findings.json、一页纸.pdf 并排看
+    就会看到三个结论。这里用固定的历史时间戳判定，代码回退到 now() 立刻失败。
+    """
+    from scanner import report_sections
+    from scanner.report_packager import ReportPackager
+    from scanner.ruleset import ruleset_info
+
+    stamp = "2020-01-02 03:04:05"
+    data = dict(SCAN_DATA, ruleset=ruleset_info(), scanned_at=stamp)
+    built = ReportPackager(tmp_dir).build_all(data, RESULTS, SUMMARY, base_name="pkgtime")
+    mgr = built["dirs"]["manager"]
+    pdf = os.path.join(mgr, "一页纸.pdf")
+    try:
+        import pymupdf  # noqa: F401
+    except ImportError:
+        return _record("管理版一页纸（时间与 P 数）", True, "跳过（无 pymupdf）")
+
+    stat = report_sections.priority_stat(RESULTS, data)
+    text = _extract_text(pdf)
+    bad = []
+    if ("检测时间 %s" % stamp[:16]) not in text:
+        bad.append("检测时间不是 scanned_at")
+    if ("P0（改掉这一处就消除，共 %d 条）" % stat.get("P0", 0)) not in text:
+        bad.append("P0 条数与 priority_stat 不一致")
+    readme = io.open(os.path.join(mgr, "README.txt"), encoding="utf-8").read()
+    if ("P0 %d 条 / P1 %d 条 / P2 %d 条" % (
+            stat.get("P0", 0), stat.get("P1", 0), stat.get("P2", 0))) not in readme:
+        bad.append("README 的 P 数与 priority_stat 不一致")
+    findings = json.load(io.open(os.path.join(built["dirs"]["developer"], "findings.json"),
+                                 encoding="utf-8"))
+    if findings["priority_counts"].get("P0") != stat.get("P0", 0):
+        bad.append("findings.json 的 P0 与 priority_stat 不一致")
+    if bad:
+        return _record("管理版一页纸（时间与 P 数）", False, "；".join(bad))
+    return _record("管理版一页纸（时间与 P 数）", True,
+                   "检测时间=%s，P0 %d / P1 %d / P2 %d" % (
+                       stamp[:16], stat.get("P0", 0), stat.get("P1", 0), stat.get("P2", 0)))
+
+
+# --------------------------------------------------------------------- 8 测试
 def check_tests():
     code, out = _run([sys.executable, "-m", "pytest", "-q"])
     last = [l for l in out.strip().splitlines() if "passed" in l or "failed" in l][-1:]
@@ -331,6 +376,7 @@ def main():
         check_reports(td)
         check_section_order(td)
         check_priority_parity(td)
+        check_manager_onepager(td)
     if args.with_tests:
         check_tests()
 

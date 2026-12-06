@@ -1,5 +1,30 @@
 # 更新日志
 
+## v19.27 (2026-12-06) — 管理版一页纸的时间还是导出时刻，同一 zip 里三个结论
+
+v19.26 把「整改顺序」的路都收干净了，接着查场景化三包（监管/开发/管理）——发现
+`report_packager._one_pager` 的「检测时间」仍是 `datetime.now()`：
+
+| 同一个 zip 里 | 写的时间 |
+|---|---|
+| `README.txt` / `02_原始数据.json` | `scanned_at`（扫描完成时刻，v19.25 已修） |
+| `一页纸.pdf` | 导出那一刻 |
+
+向上汇报的一页纸，恰好是最容易被单独转发的那张；时间对不上扫描记录，整张纸失据。
+
+**改法：**
+
+- `scanner/report_packager.py`：`_one_pager` 的检测时间改取 `report_sections.scan_time(scan_data, "%Y-%m-%d %H:%M")`；
+  P0 条数与表格本就取 `priority.counts(rows)`（rows 自 v19.26 起由 `priority_rows` 产出），这一轮把时间这一处补齐。
+- `tools/verify_package.py` 新增第 18 项**管理版一页纸**：用固定历史时间戳（2020-01-02 03:04）构建管理版，
+  断言一页纸印的检测时间等于 `scanned_at`、P0 条数与同包 `README.txt` 和开发版 `findings.json` 一致；
+  代码回退到 `now()` 立刻失败。
+- 测试 919→921：`tests/test_one_pager.py` 2 项（普通包 / 加固包），断言一页纸的时间与 P 数、以及
+  README、findings.json 三处同源；加固包里一页纸 P0 必须为 0。
+
+口径：119 条规则 / 59 个扫描模块 / 167 个 Python 文件 / 40,952 行 / **921 条测试** /
+20 样本 560 项召回 100.0% / 权限 0/236、SDK 0/942。全量 **921 passed**（0 skipped）。
+
 ## v19.26 (2026-12-06) — 「先改哪条」Markdown 里没有；加固包里 CSV 不跟着降级
 
 v19.25 之后把七种产物并排看「整改顺序」，两处说的不是同一件事：

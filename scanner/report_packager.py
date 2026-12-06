@@ -325,7 +325,8 @@ class ReportPackager:
             basic.get("package_name", basic.get("bundle_id", "-")),
             basic.get("version_name", basic.get("version", "-"))), body))
         story.append(Paragraph("检测时间 %s　工具 v%s　规则 %s 条" % (
-            datetime.now().strftime("%Y-%m-%d %H:%M"), __version__, rs.get("rules") or "-"), body))
+            report_sections.scan_time(scan_data, "%Y-%m-%d %H:%M"),
+            __version__, rs.get("rules") or "-"), body))
         story.append(Spacer(1, 8))
 
         head = [["合计", "高风险", "中风险", "低风险", "P0", "P1", "P2"],
