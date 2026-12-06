@@ -665,17 +665,19 @@ renderSuggestions();
             '<p class="sec-note">组件存在性依据 APK 类描述符里的包路径（边界匹配，非子串）。'
             '本地漏洞库快照：%s 个组件 / %s 条 CVE（%s）。'
             '<b>本节结论不并入高/中/低风险统计与 P0/P1/P2 排序</b>——'
-            '组件在包内是事实，“某个 CVE 是否影响本包”需版本号，本工具不从字符串猜版本。</p>'
+            '组件在包内是事实；CVE 判定：%s（版本只认字符串里的自述格式，取不到就写未取到，不猜）。</p>'
             % (esc(str(db.get("components", 0))), esc(str(db.get("cves", 0))),
-               esc(str(db.get("version", "-")))))
+               esc(str(db.get("version", "-"))), esc(report_sections.cve_stat_text(vul))))
         if comps:
             rows = "".join(
-                "<tr><td>%s</td><td><span class='mono'>%s</span></td><td>%s</td><td>%s</td></tr>"
+                "<tr><td>%s</td><td><span class='mono'>%s</span></td><td>%s</td><td>%s</td>"
+                "<td>%s</td></tr>"
                 % (esc(str(c.get("name", ""))), esc(str(c.get("package_prefix", ""))),
-                   c.get("class_hits", 0), c.get("cve_count", 0)) for c in comps[:12])
+                   c.get("class_hits", 0), c.get("cve_count", 0),
+                   esc(report_sections.component_version_text(c))) for c in comps[:12])
             parts.append(
                 "<table class='perm-table'><thead><tr><th>组件</th><th>包路径</th>"
-                "<th>类命中</th><th>库内 CVE</th></tr></thead><tbody>%s</tbody></table>" % rows)
+                "<th>类命中</th><th>库内 CVE</th><th>版本（证据）</th></tr></thead><tbody>%s</tbody></table>" % rows)
             ev = "；".join("%s → %s" % (c.get("name", ""), (c.get("evidence") or ["-"])[0])
                           for c in comps[:3])
             parts.append('<p class="sec-note mono">逐条证据（前 3 个组件的类描述符样本）：%s</p>' % esc(ev))
@@ -700,19 +702,20 @@ renderSuggestions();
             parts.append("<p class='sec-note'>规则侧也没有识别到 SDK 指纹。</p>")
         if vul.get("count"):
             parts.append(
-                "<p class='sec-note'>库内 <b>%d</b> 条 CVE 与上述组件相关，全部标记为「需人工确认」"
-                "（未取到版本号）：拿到版本号后再判断是否受影响，确认受影响时按修复版本升级。</p>"
-                % vul.get("count", 0))
+                "<p class='sec-note'>库内 <b>%d</b> 条 CVE 与上述组件相关，判定结果：<b>%s</b>。"
+                "取到版本的按影响区间逐条比对；未取到版本的仍标「需版本确认」，不硬判。"
+                "受影响项按修复版本升级后需重扫复核。</p>"
+                % (vul.get("count", 0), esc(report_sections.cve_stat_text(vul))))
             vrows = "".join(
                 "<tr><td class='mono'>%s</td><td>%s</td><td>%s</td><td class='mono'>%s</td>"
-                "<td class='mono'>%s</td></tr>"
+                "<td class='mono'>%s</td><td>%s</td></tr>"
                 % (esc(str(f.get("cve_id", ""))), esc(str(f.get("component", ""))),
                    esc(str(f.get("severity", ""))), esc(str(f.get("affected_versions", ""))),
-                   esc(str(f.get("fixed_version", ""))))
+                   esc(str(f.get("fixed_version", ""))), esc(report_sections.cve_verdict_text(f)))
                 for f in (vul.get("findings") or [])[:10])
             parts.append(
                 "<table class='perm-table'><thead><tr><th>CVE</th><th>组件</th><th>严重度</th>"
-                "<th>受影响版本</th><th>修复版本</th></tr></thead><tbody>%s</tbody></table>" % vrows)
+                "<th>受影响版本</th><th>修复版本</th><th>判定</th></tr></thead><tbody>%s</tbody></table>" % vrows)
         else:
             parts.append("<p class='sec-note'>上述组件在本地库里没有对应 CVE 记录。</p>")
         parts.append(

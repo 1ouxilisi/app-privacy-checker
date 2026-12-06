@@ -1,5 +1,61 @@
 # 更新日志
 
+## v19.31 (2026-12-06) — 组件表一路「未取到版本」、CVE 一律「需确认」：把版本证据真取出来，判成三态
+
+报告第七章有两个位置长期是空转的：组件表的「版本」列永远写「未取到版本」，
+CVE 表的结论永远是「需人工确认」。可包里其实自带证据——test_app 的 DEX 字符串里
+明明白白写着 `BouncyCastle Post-Quantum Security Provider v1.71`，库里也有
+`<1.78` 这样的影响区间。缺的不是数据，是把两者接起来的那一步。
+
+**改法：**
+
+- `scanner/component_versions.py`（新增）：版本只从 DEX 字符串的四种自述格式取——
+  `okhttp/4.10.0`（artifact/version）、`Name v1.71`（name-and-version）、
+  `artifact-1.70.jar`、`RxJava 2.2.21`（紧邻写法）。同一组件多版本取出现次数最多者，
+  并列取高版本；取不到就返回空，绝不从版本名、资源串里的数字猜。
+- 同模块：`parse_version` / `compare_versions` / `_parse_expr` 支持库里的三种区间写法
+  （`<X` 72 条、`2.0-beta9-2.15.0` 这类 beta 闭区间、`5.3.0-5.3.17,5.2.0-5.2.20`
+  逗号多区间），`verdict_for` 产出 affected / not_affected / need_version_check 三态。
+- 同模块：`major_lines` 识别「同一组件下 CVE 分属多个大版本线」的族级条目
+  （Apache Commons 的 Text 1.x 与 Compress 3.x、OkHttp 的 3.x 与 4.x）。
+  这类条目即使取到版本也只标「需版本确认」——版本号无法唯一归属到子库，
+  硬判出来的「受影响」会被客户用一行 Maven 依赖当场推翻。
+- `scanner/security_section.py`：组件填 `version` / `version_source` / `version_candidates`，
+  CVE 填 `version` / `verdict` / `verdict_note`，返回新增 `confirmed_affected` /
+  `confirmed_not_affected`，`need_version_check` 改为真实计数；notes/limits 写明
+  「取到版本按区间判定」「跨版本线不硬判」「版本只认自述格式」。
+- `scanner/report_sections.py`：新增 `component_version_text` / `cve_verdict_text` /
+  `cve_stat_text`，四格式共用同一句，避免「docx 写 1.71、PDF 写未取到」。
+- 渲染四处全部加列：`export_manager.py`（Excel 组件表加「版本（证据）」、CVE 表加「判定」，
+  Markdown 同步）、`html_report.py`、`pdf_report.py`（组件表 5 列、CVE 表 6 列，8pt）、
+  `report_gen.py`（Word）。Excel 的 A2 口径行改成三态统计。
+- `tools/verify_package.py` 新增第 22 项**组件版本判定闭环**：`verdict_for` 必须带
+  `major_set`；真实库下 BouncyCastle v1.71 必须判出至少 1 条受影响 + 1 条不受影响；
+  族级组件不许硬判；无版本组件不许出现「受影响」；四个渲染文件都必须接共用文案；
+  Markdown 真渲染出来必须看得见「版本（证据）」与「判定」。
+- 测试 938→964：`tests/test_component_versions_1931.py` 26 项（四种自述格式 /
+  英文文案误报回归 / 众数选择 / 三种区间写法 / 跨版本线降级 / 三态统计 /
+  四格式表头与判定文本 / 共用函数）。
+
+**实测（test_app.apk，29 秒 / 140,319 串）：**
+
+- 组件 6 个，只有 Bouncy Castle 取到版本 `1.71`，证据即原始串
+  `BouncyCastle Post-Quantum Security Provider v1.71`；其余 5 个如实写「未取到版本」。
+- CVE 13 条：**受影响 2 条**（CVE-2024-29857 `<1.78`、CVE-2023-33201 `<1.74`）、
+  **不受影响 2 条**（CVE-2018-1000180 `<1.60`、CVE-2020-28052 `<1.67`）、
+  需版本确认 9 条。三种结论都不进高/中/低风险统计与 P0/P1/P2 排序。
+- jellyfin（8.5 MB）：组件 2 个均未取到版本，2 条 CVE 全标「需版本确认」——
+  取不到就说取不到，没有为了好看硬凑一条结论。
+
+**中间踩过的误报：** `name-and-version` 最初允许 token 与版本号之间出现 40 个任意
+非数字字符，RxJava 被英文异常文案里的 `2.0` 命中（证据串是一句英文）。收紧成
+「必须带 v/version 前缀 + 中间只允许字母/空格/连字符」并单独加紧邻写法后，
+RxJava 回到「未取到版本」，该串进入回归测试。
+
+口径：119 条规则（24 条对 iOS 有输入）/ 61 个扫描模块 / 174 个 Python 文件 /
+42,373 行 / **964 条测试**。版本判定只用包内字符串自述 + 本地漏洞库快照，
+不是实时 NVD，也没有调用关系分析——这条边界写进了报告 limits。
+
 ## v19.30 (2026-12-06) — 同一个问题三套写法：合并 PDF、统一 Android 隐私三路、Excel 整份失败
 
 上一轮收尾时留了三件事，这轮一起清。它们的共同点是「报告里说得有、实现里只做了一半」：

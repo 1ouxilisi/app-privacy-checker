@@ -395,13 +395,15 @@ class ReportGenerator:
             self.add_paragraph(
                 "组件存在性依据 APK 类描述符里的包路径（边界匹配，非子串）。本地漏洞库快照："
                 "%s 个组件 / %s 条 CVE（%s）。本节结论不并入高/中/低风险统计与 P0/P1/P2 排序——"
-                "组件在包内是事实，具体 CVE 是否影响本包需版本号，本工具不从字符串猜版本。"
-                % (_db.get("components", 0), _db.get("cves", 0), _db.get("version", "-")))
+                "组件在包内是事实；CVE 判定：%s（版本只认字符串自述格式，取不到写未取到，不猜）。"
+                % (_db.get("components", 0), _db.get("cves", 0), _db.get("version", "-"),
+                   report_sections.cve_stat_text(_vul)))
             if _comps:
                 self.add_table(
-                    ["组件", "包路径", "类命中", "库内 CVE"],
+                    ["组件", "包路径", "类命中", "库内 CVE", "版本（证据）"],
                     [[c.get("name", ""), c.get("package_prefix", ""),
-                      str(c.get("class_hits", 0)), str(c.get("cve_count", 0))]
+                      str(c.get("class_hits", 0)), str(c.get("cve_count", 0)),
+                      report_sections.component_version_text(c)]
                      for c in _comps[:12]])
                 _ev = "；".join("%s → %s" % (c.get("name", ""), (c.get("evidence") or ["-"])[0])
                                for c in _comps[:3])
@@ -426,12 +428,14 @@ class ReportGenerator:
                     % (_sdk.get("count", 0), _sdk_labels, _db.get("components", 0) or 0))
             if _vul.get("count"):
                 self.add_paragraph(
-                    "库内 %d 条 CVE 与上述组件相关，全部标记为「需人工确认」（未取到版本号）："
-                    % _vul.get("count", 0))
+                    "库内 %d 条 CVE 与上述组件相关，判定结果：%s。取到版本的按影响区间逐条比对，"
+                    "未取到版本的仍标「需版本确认」，不硬判。"
+                    % (_vul.get("count", 0), report_sections.cve_stat_text(_vul)))
                 self.add_table(
-                    ["CVE", "组件", "严重度", "受影响版本", "修复版本"],
+                    ["CVE", "组件", "严重度", "受影响版本", "修复版本", "判定"],
                     [[f.get("cve_id", ""), f.get("component", ""), f.get("severity", ""),
-                      f.get("affected_versions", ""), f.get("fixed_version", "")]
+                      f.get("affected_versions", ""), f.get("fixed_version", ""),
+                      report_sections.cve_verdict_text(f)]
                      for f in (_vul.get("findings") or [])[:10]])
             else:
                 self.add_paragraph("上述组件在本地库里没有对应 CVE 记录。")

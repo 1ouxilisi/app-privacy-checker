@@ -104,8 +104,22 @@ def build_component_inventory(scan_data: dict, db: dict = None) -> dict:
             "evidence_basis": "类描述符中存在该包路径（边界匹配，非子串）",
             "matched_prefixes": matched,
             "version": None,
+            "version_source": "",
+            "version_candidates": 0,
             "cve_count": len(info.get("vulnerabilities") or []),
         })
+    # 版本证据：只从 DEX 字符串里的自述格式取，取不到就留 None（component_versions 内不猜）
+    try:
+        from scanner.component_versions import extract_versions
+        found = extract_versions(scan_data, components, db)
+    except Exception as e:                 # 版本提取失败不该让整节失败
+        logger.warning("组件版本提取失败: %s", e)
+        found = {}
+    for comp in components:
+        v = found.get(comp["package_prefix"]) or {}
+        comp["version"] = v.get("version")
+        comp["version_source"] = v.get("source") or ""
+        comp["version_candidates"] = v.get("candidates", 0)
     components.sort(key=lambda x: (-x["class_hits"], x["package_prefix"]))
     return {
         "db_components": len(comps_db),
@@ -118,15 +132,36 @@ def build_component_inventory(scan_data: dict, db: dict = None) -> dict:
 
 
 def match_vulnerabilities(inventory: dict, db: dict = None) -> dict:
-    """给每个组件挂上库里的 CVE，但只到"需人工确认"这一档。"""
+    """给每个组件挂上库里的 CVE：取到版本就按影响区间判，取不到只到"需人工确认"。"""
     db = db if db is not None else _load_db()
     comps_db = (db or {}).get("components") or {}
     findings = []
     by_severity = {}
+    try:
+        from scanner.component_versions import verdict_for, major_lines
+    except Exception:                      # 极端情况下退回旧口径
+        verdict_for = None
+        major_lines = None
+
+    def _judge(version, expr, fixed, majors):
+        if verdict_for is None:
+            return "need_version_check", "组件在包内已确认；未取到版本号，不能断言受该 CVE 影响"
+        try:
+            return verdict_for(version, expr, fixed, majors)
+        except TypeError:                  # 旧签名（无 major_set）
+            return verdict_for(version, expr, fixed)
+
     for comp in inventory.get("components") or []:
         info = comps_db.get(comp["package_prefix"]) or {}
-        for v in info.get("vulnerabilities") or []:
+        version = comp.get("version") or ""
+        vulns = info.get("vulnerabilities") or []
+        majors = set()
+        if major_lines is not None:
+            majors = major_lines([v.get("affected_versions", "") for v in vulns])
+        for v in vulns:
             sev = str(v.get("severity") or "unknown").lower()
+            verdict, note = _judge(version, v.get("affected_versions", ""),
+                                   v.get("fixed_version", ""), majors)
             by_severity[sev] = by_severity.get(sev, 0) + 1
             findings.append({
                 "cve_id": v.get("cve") or v.get("cve_id") or "",
@@ -138,18 +173,26 @@ def match_vulnerabilities(inventory: dict, db: dict = None) -> dict:
                 "component": comp["name"],
                 "component_prefix": comp["package_prefix"],
                 "component_in_package": True,
-                "version": None,
-                "verdict": "need_version_check",
-                "verdict_note": "组件在包内已确认；未取到版本号，不能断言受该 CVE 影响",
+                "version": version or None,
+                "version_source": comp.get("version_source") or "",
+                "verdict": verdict,
+                "verdict_note": note,
             })
     order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "unknown": 4}
-    findings.sort(key=lambda x: (order.get(x["severity"], 9), x["component"], x["cve_id"]))
+    vorder = {"affected": 0, "not_affected": 1, "need_version_check": 2}
+    findings.sort(key=lambda x: (order.get(x["severity"], 9), vorder.get(x["verdict"], 9),
+                                 x["component"], x["cve_id"]))
+    affected = [f for f in findings if f["verdict"] == "affected"]
+    not_affected = [f for f in findings if f["verdict"] == "not_affected"]
+    need = [f for f in findings if f["verdict"] == "need_version_check"]
     return {
         "count": len(findings),
         "by_severity": by_severity,
-        "need_version_check": len(findings),
-        "confirmed_affected": 0,
+        "need_version_check": len(need),
+        "confirmed_affected": len(affected),
+        "confirmed_not_affected": len(not_affected),
         "components_with_cves": sorted({f["component"] for f in findings}),
+        "compared_versions": sorted({f["component"] for f in findings if f["version"]}),
         "findings": findings[:MAX_FINDINGS],
         "truncated": max(0, len(findings) - MAX_FINDINGS),
     }
@@ -284,14 +327,20 @@ def run_security_section(scan_data: dict, db_path: str = "", results=None) -> di
             "组件存在性来自类描述符里的包路径（边界匹配），能在 APK 里逐条复核。",
             "SDK 指纹（规则库识别）与组件（漏洞库覆盖）是两套口径：前者 %d 个，没有 CVE 关联。"
             % sdks["count"],
-            "CVE 只是「该组件在本地库里有这些已知漏洞」；未取到版本号，"
-            "全部列为「需人工确认」，不计入高/中/低风险统计，也不进整改优先级。",
+            "CVE 判定：取到版本的组件按影响区间逐条判定（受影响 %d 条 / 不受影响 %d 条），"
+            "未取到版本、或库内 CVE 跨多个大版本线的 %d 条仍标「需人工确认」；"
+            "三种结论都不计入高/中/低风险统计，也不进整改优先级。"
+            % (vulns["confirmed_affected"], vulns["confirmed_not_affected"],
+               vulns["need_version_check"]),
             "本地漏洞库是快照（%d 组件 / %d 条 CVE），不是实时 NVD。"
             % (inventory["db_components"], inventory["db_cves"]),
             "密钥只报模式命中并打码，不展示原始字符串，是否有效需人工确认。",
         ] + ([components_note] if components_note else []),
         "limits": [
-            "组件版本号：Android 包里通常不带 Maven 坐标版本，本工具不从字符串猜版本。",
+            "组件版本号：只认字符串里的自述格式（`okhttp/4.10.0`、`Name v1.71`、`artifact-version.jar`），"
+            "取不到就写「未取到版本」；不从版本名、资源串等其他数字猜版本。"
+            "同一组件下 CVE 若分属多个大版本线（如 Commons Text 1.x 与 Compress 3.x），"
+            "版本号无法唯一归属到子库，即使取到也只标「需版本确认」。",
             "运行行为：静态分析不判断这些组件是否被真正调用。",
             "动态加载：插件化/加固包的二次加载代码不在 DEX 内，覆盖不到。",
         ],

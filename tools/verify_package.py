@@ -14,7 +14,8 @@
   5. 章节顺序：Word/HTML/Markdown/PDF 四份真实产物按同一契约出章（标题都在且按序）
   6. 整改优先级：七格式印出的 P0/P1/P2 计数是同一套数（含加固包降级口径）
   7. 管理版一页纸：检测时间取扫描时刻、P0 条数与同包 README / findings.json 一致
-  8. 可选 --with-tests：跑一次全量 pytest（几分钟）
+  8. 组件版本判定闭环：版本证据真取到、三态判定成立、族级组件不硬判、四格式都接了
+  9. 可选 --with-tests：跑一次全量 pytest（几分钟）
 
 用法：
     python tools/verify_package.py
@@ -572,6 +573,79 @@ def check_single_impl(tmp_dir):
                    "PDF 单实现 / P0 可出 PDF / Excel 抗控制字符 / Android 三路已接")
 
 
+# ------------------------------------- 12 组件版本判定闭环
+def check_component_version_verdict(tmp_dir):
+    """v19.31：报告写「取到版本按影响区间判定」，就得真取到、真判、四种格式都看得见。
+
+    钉四件事：
+    - 版本只从字符串自述取（BouncyCastle ... v1.71），取到后 CVE 不再是清一色「需确认」；
+    - 同组件 CVE 跨版本线（Commons 1.x/3.x、OkHttp 3.x/4.x）时不硬判；
+    - 无版本的组件不许出现「受影响」结论；
+    - Word/HTML/PDF/Markdown 四个渲染层都接同一套文案函数（漏一个就漂移）。
+    """
+    import inspect
+
+    from scanner import component_versions, report_sections
+    from scanner import security_section as ss
+    from scanner.export_manager import ExportManager
+
+    bad = []
+    sig = inspect.signature(component_versions.verdict_for)
+    if "major_set" not in sig.parameters:
+        bad.append("verdict_for 没有 major_set 参数（族级组件会硬判）")
+
+    data = dict(SCAN_DATA,
+                all_classes=["Lorg/bouncycastle/jce/provider/BouncyCastleProvider;"],
+                all_strings=["BouncyCastle Post-Quantum Security Provider v1.71"])
+    inv = ss.build_component_inventory(data)
+    bc = [c for c in inv["components"] if c.get("package_prefix") == "org.bouncycastle"]
+    if not bc:
+        bad.append("真实漏洞库下 Bouncy Castle 没被识别成组件")
+    elif bc[0].get("version") != "1.71":
+        bad.append("版本没取到：%r（证据 %r）" % (bc[0].get("version"), bc[0].get("version_source")))
+    vul = ss.match_vulnerabilities(inv)
+    if vul["confirmed_affected"] < 1:
+        bad.append("1.71 应至少命中一条受影响 CVE，实际 %d" % vul["confirmed_affected"])
+    if vul["confirmed_not_affected"] < 1:
+        bad.append("1.71 应至少一条不受影响 CVE，实际 %d" % vul["confirmed_not_affected"])
+    if {f["verdict"] for f in vul["findings"]} - {"affected", "not_affected", "need_version_check"}:
+        bad.append("出现三态以外的判定")
+
+    # 族级组件：同组件 CVE 跨大版本线，取到版本也不许判受影响/安全
+    fam = ss.match_vulnerabilities(
+        {"components": [{"package_prefix": "org.apache.commons", "name": "Apache Commons",
+                         "version": "1.20", "version_source": "测试注入"}]})
+    if fam["confirmed_affected"] or fam["confirmed_not_affected"]:
+        bad.append("族级组件（Commons 1.x/3.x）被硬判了")
+
+    for name in ("export_manager.py", "html_report.py", "pdf_report.py", "report_gen.py"):
+        src = _read(os.path.join("scanner", name))
+        for sym in ("component_version_text", "cve_verdict_text"):
+            if sym not in src:
+                bad.append("%s 没有接 %s" % (name, sym))
+
+    data["security"] = ss.run_security_section(data)
+    md = os.path.join(tmp_dir, "v31.md")
+    ExportManager.to_markdown(data, [dict(RESULTS[0])], SUMMARY, md)
+    text = io.open(md, encoding="utf-8").read()
+    for needle in ("版本（证据）", "| 判定 |", "1.71（证据"):
+        if needle not in text:
+            bad.append("Markdown 缺少 %s" % needle)
+
+    data2 = dict(SCAN_DATA, all_classes=["Lcom/alibaba/fastjson/JSON;"], all_strings=[])
+    vul2 = ss.match_vulnerabilities(ss.build_component_inventory(data2))
+    if vul2["confirmed_affected"]:
+        bad.append("无版本组件出现「受影响」结论")
+    if vul2["count"] and vul2["need_version_check"] != vul2["count"]:
+        bad.append("无版本组件未全部标「需版本确认」")
+
+    if bad:
+        return _record("组件版本判定闭环", False, "；".join(bad))
+    return _record("组件版本判定闭环", True,
+                   "1.71 命中受影响 %d / 不受影响 %d；族级组件不硬判；四格式已接"
+                   % (vul["confirmed_affected"], vul["confirmed_not_affected"]))
+
+
 # --------------------------------------------------------------------- 8 测试
 def check_tests():
     code, out = _run([sys.executable, "-m", "pytest", "-q"])
@@ -600,6 +674,7 @@ def main():
         check_rule_scope(td)
         check_ios_privacy_three_ways(td)
         check_single_impl(td)
+        check_component_version_verdict(td)
     if args.with_tests:
         check_tests()
 

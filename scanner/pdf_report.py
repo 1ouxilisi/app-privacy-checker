@@ -594,16 +594,18 @@ class PDFReportGenerator:
             story.append(Paragraph(
                 "组件存在性依据 APK 类描述符里的包路径（边界匹配，非子串）。本地漏洞库快照："
                 "%s 个组件 / %s 条 CVE（%s）。本节结论不并入上面的高/中/低风险统计——"
-                "组件在包内是事实，具体 CVE 是否影响本包需版本号，本工具不从字符串猜版本。"
-                % (sec["db_components"], sec["db_cves"], sec["db_version"]), styles["body"]))
+                "组件在包内是事实；CVE 判定：%s（版本只认字符串自述格式，取不到写未取到，不猜）。"
+                % (sec["db_components"], sec["db_cves"], sec["db_version"],
+                   esc(report_sections.cve_stat_text(sec))), styles["body"]))
             story.append(Spacer(1, 0.2 * cm))
             comps = sec["components"]
             if comps:
-                data = [["组件", "包前缀", "命中类数", "库内 CVE"]]
+                data = [["组件", "包前缀", "命中类数", "库内 CVE", "版本（证据）"]]
                 for c in comps[:12]:
                     data.append([c.get("name", ""), c.get("package_prefix", ""),
-                                 str(c.get("class_hits", 0)), str(c.get("cve_count", 0))])
-                story.append(tbl(data, [4.5 * cm, 5.5 * cm, 3 * cm, 2.5 * cm]))
+                                 str(c.get("class_hits", 0)), str(c.get("cve_count", 0)),
+                                 report_sections.component_version_text(c)])
+                story.append(tbl(data, [3.6 * cm, 4.2 * cm, 2.0 * cm, 1.9 * cm, 5.2 * cm], fs=8))
             else:
                 story.append(Paragraph(esc(report_sections.components_empty_note(sec)), styles["body"]))
             if sec["sdk_count"]:
@@ -616,13 +618,15 @@ class PDFReportGenerator:
                     % (sec["sdk_count"], esc(labels), sec["db_components"]), styles["small"]))
             if sec["vul_count"]:
                 story.append(Paragraph(
-                    "库内 %d 条 CVE 与上述组件相关，全部标记为「需人工确认」（未取到版本号）："
-                    % sec["vul_count"], styles["body"]))
-                data = [["CVE", "组件", "严重度", "受影响版本", "修复版本"]]
+                    "库内 %d 条 CVE 与上述组件相关，判定结果：%s。取到版本的按影响区间逐条比对，"
+                    "未取到版本的仍标「需版本确认」，不硬判。"
+                    % (sec["vul_count"], esc(report_sections.cve_stat_text(sec))), styles["body"]))
+                data = [["CVE", "组件", "严重度", "受影响版本", "修复版本", "判定"]]
                 for f in (sec["vul_findings"] or [])[:10]:
                     data.append([f.get("cve_id", ""), f.get("component", ""), f.get("severity", ""),
-                                 f.get("affected_versions", ""), f.get("fixed_version", "")])
-                story.append(tbl(data, [3.2 * cm, 4.2 * cm, 2 * cm, 4.3 * cm, 3.3 * cm]))
+                                 f.get("affected_versions", ""), f.get("fixed_version", ""),
+                                 report_sections.cve_verdict_text(f)])
+                story.append(tbl(data, [2.9 * cm, 3.4 * cm, 1.5 * cm, 3.3 * cm, 2.9 * cm, 3.0 * cm], fs=8))
             else:
                 story.append(Paragraph("上述组件在本地库里没有对应 CVE 记录。", styles["body"]))
             story.append(Paragraph(

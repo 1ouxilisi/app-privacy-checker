@@ -340,11 +340,56 @@ def security_view(scan_data):
         "vul_count": vul.get("count", 0),
         "vul_findings": vul.get("findings") or [],
         "confirmed_affected": vul.get("confirmed_affected", 0),
+        "confirmed_not_affected": vul.get("confirmed_not_affected", 0),
+        "need_version_check": vul.get("need_version_check", 0),
         "secrets_scanned": secrets.get("scanned_strings", 0),
         "secrets_count": secrets.get("count", 0),
         "sdk_count": sdk.get("count", 0),
         "sdk_labels": [str((i or {}).get("label") or "") for i in (sdk.get("items") or [])],
     }
+
+
+def component_version_text(comp):
+    """组件版本这一格：取到就写版本 + 原始证据串，取不到写「未取到版本」。
+
+    四种格式共用同一句，避免「docx 写 1.71、PDF 写未取到」这种漂移。
+    """
+    comp = comp or {}
+    version = comp.get("version")
+    if not version:
+        return "未取到版本"
+    src = str(comp.get("version_source") or "").strip()
+    if src:
+        return "%s（证据：%s）" % (version, src[:80])
+    return str(version)
+
+
+CVE_VERDICT_LABELS = {
+    "affected": "受影响",
+    "not_affected": "不受影响",
+    "need_version_check": "需版本确认",
+}
+
+
+def cve_verdict_text(finding):
+    """CVE 判定这一格：受影响 / 不受影响带版本，需确认不带结论。"""
+    f = finding or {}
+    verdict = str(f.get("verdict") or "need_version_check")
+    version = str(f.get("version") or "")
+    if verdict == "affected":
+        return "受影响（版本 %s）" % version if version else "受影响"
+    if verdict == "not_affected":
+        return "不受影响（版本 %s）" % version if version else "不受影响"
+    return "需版本确认"
+
+
+def cve_stat_text(vul):
+    """一句话讲清三类结论各多少条，四种格式共用。"""
+    vul = vul or {}
+    return ("受影响 %d 条 / 不受影响 %d 条 / 需版本确认 %d 条"
+            % (vul.get("confirmed_affected", 0),
+               vul.get("confirmed_not_affected", 0),
+               vul.get("need_version_check", 0)))
 
 
 def components_empty_note(view):

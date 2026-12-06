@@ -340,10 +340,9 @@ class ExportManager:
             _db = sec.get("db") or {}
             _vu = sec.get("vulnerabilities") or {}
             _hs = sec.get("hardcoded_secrets") or {}
-            ws4["A2"] = ("组件按类描述符包路径边界匹配；库内 CVE 全部需版本确认，"
-                         "confirmed_affected=%s；密钥只报模式命中并打码。"
+            ws4["A2"] = ("组件按类描述符包路径边界匹配；CVE 判定：%s；密钥只报模式命中并打码。"
                          "本地库 %s：%d 组件 / %d 条 CVE；本次扫过 %d 个类描述符。"
-                         % (_vu.get("confirmed_affected", 0), _db.get("version", ""),
+                         % (report_sections.cve_stat_text(_vu), _db.get("version", ""),
                             _db.get("components", 0), _db.get("cves", 0),
                             sec.get("classes_scanned", 0)))
             ws4["A2"].alignment = Alignment(wrap_text=True, vertical="top")
@@ -371,12 +370,13 @@ class ExportManager:
             comps = sec.get("components") or []
             r = _block(
                 4, "一、组件清单（类描述符命中）",
-                ["组件", "包前缀", "语言", "命中类数", "库内 CVE"],
+                ["组件", "包前缀", "语言", "命中类数", "库内 CVE", "版本（证据）"],
                 [[c.get("name", ""), c.get("package_prefix", ""), c.get("language", ""),
-                  c.get("class_hits", 0), c.get("cve_count", 0)] for c in comps]
+                  c.get("class_hits", 0), c.get("cve_count", 0),
+                  report_sections.component_version_text(c)] for c in comps]
                 or [[(sec.get("components_note") if sec.get("components_applicable") is False
-                      else "未匹配到漏洞库中的组件"), "", "", 0, 0]],
-                [26, 34, 10, 12, 10],
+                      else "未匹配到漏洞库中的组件"), "", "", 0, 0, ""]],
+                [26, 34, 10, 12, 10, 46],
             )
             _sdk = sec.get("sdk_fingerprints") or {}
             r = _block(
@@ -392,11 +392,11 @@ class ExportManager:
             cve_rows = [
                 [f.get("cve_id", ""), f.get("component", ""), f.get("severity", ""),
                  f.get("affected_versions", ""), f.get("fixed_version", ""),
-                 "需版本确认（不计入风险统计）"]
+                 report_sections.cve_verdict_text(f)]
                 for f in (_vu.get("findings") or [])
             ]
             r = _block(
-                r, "三、库内 CVE（组件在包内已确认；未取到版本号，不能断言受其影响）",
+                r, "三、库内 CVE（组件在包内已确认；取到版本按影响区间判定，取不到标「需版本确认」）",
                 ["CVE", "组件", "严重度", "影响版本", "修复版本", "判定"],
                 cve_rows or [["无（未匹配到组件，或组件在库内无 CVE）", "", "", "", "", ""]],
                 [18, 26, 10, 22, 14, 28],
@@ -599,22 +599,23 @@ class ExportManager:
                 def mcell(v):
                     return str(v if v is not None else "").replace("|", "\\|").replace("\n", " ")
 
-                lines.append("> 组件按类描述符包路径边界匹配（非子串）；库内 CVE 全部列为**需版本确认**，"
-                             "`confirmed_affected=%s`，不计入上面的高/中/低风险统计；"
+                lines.append("> 组件按类描述符包路径边界匹配（非子串）；CVE 判定：%s，"
+                             "三种结论都不计入上面的高/中/低风险统计；"
                              "密钥只报模式命中并打码。本地漏洞库 %s：%d 组件 / %d 条 CVE；"
                              "本次扫过 %d 个类描述符。"
-                             % (_vu.get("confirmed_affected", 0), _db.get("version", ""),
+                             % (report_sections.cve_stat_text(_vu), _db.get("version", ""),
                                 _db.get("components", 0), _db.get("cves", 0),
                                 sec.get("classes_scanned", 0)))
                 lines.append("")
                 comps = sec.get("components") or []
                 if comps:
-                    lines.append("| 组件 | 包前缀 | 语言 | 命中类数 | 库内 CVE |")
-                    lines.append("|---|---|---|---|---|")
+                    lines.append("| 组件 | 包前缀 | 语言 | 命中类数 | 库内 CVE | 版本（证据） |")
+                    lines.append("|---|---|---|---|---|---|")
                     for c in comps:
-                        lines.append("| %s | %s | %s | %s | %s |" % (
+                        lines.append("| %s | %s | %s | %s | %s | %s |" % (
                             mcell(c.get("name")), mcell(c.get("package_prefix")),
-                            mcell(c.get("language")), c.get("class_hits", 0), c.get("cve_count", 0)))
+                            mcell(c.get("language")), c.get("class_hits", 0), c.get("cve_count", 0),
+                            mcell(report_sections.component_version_text(c))))
                 else:
                     if sec.get("components_applicable") is False:
                         lines.append(sec.get("components_note") or "本节对当前平台不适用。")
@@ -636,14 +637,15 @@ class ExportManager:
                     lines.append("")
                 cves = _vu.get("findings") or []
                 if cves:
-                    lines.append("**库内 CVE（组件在包内已确认；未取到版本号，不能断言受其影响）**")
+                    lines.append("**库内 CVE（组件在包内已确认；取到版本按影响区间判定，取不到标「需版本确认」）**")
                     lines.append("")
-                    lines.append("| CVE | 组件 | 严重度 | 影响版本 | 修复版本 |")
-                    lines.append("|---|---|---|---|---|")
+                    lines.append("| CVE | 组件 | 严重度 | 影响版本 | 修复版本 | 判定 |")
+                    lines.append("|---|---|---|---|---|---|")
                     for f in cves:
-                        lines.append("| %s | %s | %s | %s | %s |" % (
+                        lines.append("| %s | %s | %s | %s | %s | %s |" % (
                             mcell(f.get("cve_id")), mcell(f.get("component")), mcell(f.get("severity")),
-                            mcell(f.get("affected_versions")), mcell(f.get("fixed_version"))))
+                            mcell(f.get("affected_versions")), mcell(f.get("fixed_version")),
+                            mcell(report_sections.cve_verdict_text(f))))
                     if _vu.get("truncated"):
                         lines.append("")
                         lines.append("> 另有 %d 条未列出（单节上限 %d 条）。" % (
