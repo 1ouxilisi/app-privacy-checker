@@ -10,6 +10,8 @@ import plistlib
 import tempfile
 import shutil
 
+from scanner import privacy_channels
+
 
 class IPAScanner:
     """iOS IPA 静态扫描器"""
@@ -292,27 +294,17 @@ class IPAScanner:
         regex = re.compile(pattern, re.IGNORECASE)
         return [s for s in self.all_strings if regex.search(s)]
 
-    # 隐私政策相关：URL 只认真正的政策/协议链接；中文关键词单独记成"文本提及"。
+    # 隐私政策相关：判据在 scanner/privacy_channels.py，与 Android 共用一套。
     # 早先把 `user` 当 URL 关键词，`http://api.demo.com/user/profile` 会被当成隐私政策
     # 链接印进报告——那不是政策，是接口。
-    PRIVACY_URL_PATTERNS = [
-        r"https?://[^\s\"'<>]+privacy[^\s\"'<>]*",
-        r"https?://[^\s\"'<>]+agreement[^\s\"'<>]*",
-        r"https?://[^\s\"'<>]+terms[^\s\"'<>]*",
-        r"https?://[^\s\"'<>]+user[_-](?:agreement|privacy|terms)[^\s\"'<>]*",
-    ]
-    PRIVACY_MENTION_PATTERNS = [
-        r"隐私政策", r"用户协议", r"个人信息保护", r"privacy\s*policy",
-    ]
-    PRIVACY_FILE_HINTS = ("privacy", "agreement", "terms", "xcprivacy")
-    PRIVACY_FILE_HINTS_CN = ("隐私", "协议")
+    PRIVACY_URL_PATTERNS = privacy_channels.URL_PATTERNS
+    PRIVACY_MENTION_PATTERNS = privacy_channels.MENTION_PATTERNS
+    PRIVACY_FILE_HINTS = privacy_channels.FILE_HINTS
+    PRIVACY_FILE_HINTS_CN = privacy_channels.FILE_HINTS_CN
 
     def check_privacy_policy(self):
         """包内字符串里的隐私政策 / 协议链接（只返回 http(s) URL）。"""
-        found = []
-        for pat in self.PRIVACY_URL_PATTERNS:
-            found.extend(self.search_strings(pat)[:5])
-        return sorted(set(found))
+        return privacy_channels.urls_from(self.all_strings)
 
     def check_privacy_mentions(self):
         """出现「隐私政策 / 用户协议 / 个人信息保护」的文本，截断后返回。
@@ -320,30 +312,21 @@ class IPAScanner:
         这类命中不能当链接用，但能回答「包里到底有没有提过政策」——
         报告里单独一栏，不与链接混在一起。
         """
-        found = []
-        for pat in self.PRIVACY_MENTION_PATTERNS:
-            for s in self.search_strings(pat)[:5]:
-                text = s.strip()
-                if text and text not in found:
-                    found.append(text[:80])
-        return found[:10]
+        return privacy_channels.mentions_from(self.all_strings)
 
     def _scan_privacy_files(self):
         """包内文件名含 privacy / agreement / terms / xcprivacy / 隐私 / 协议 的文件。"""
-        names = []
         if not self.app_dir:
-            return names
+            return []
+        names = []
         try:
             for root, _dirs, files in os.walk(self.app_dir):
                 for fn in files:
-                    low = fn.lower()
-                    if (any(k in low for k in self.PRIVACY_FILE_HINTS)
-                            or any(k in fn for k in self.PRIVACY_FILE_HINTS_CN)):
-                        names.append(os.path.relpath(os.path.join(root, fn), self.app_dir)
-                                     .replace(os.sep, "/"))
+                    names.append(os.path.relpath(os.path.join(root, fn), self.app_dir)
+                                 .replace(os.sep, "/"))
         except Exception:
-            return names
-        return sorted(names)[:20]
+            return []
+        return privacy_channels.files_from_names(names)
 
     def check_app_transport_security(self):
         """检查 App Transport Security (ATS) 配置"""

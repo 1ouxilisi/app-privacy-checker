@@ -490,6 +490,88 @@ def check_ios_privacy_three_ways(tmp_dir):
                    % (len(view["files"]), len(view["urls"]), len(view["mentions"])))
 
 
+# ------------------------------------- 11 单一实现与交付完整性
+def check_single_impl(tmp_dir):
+    """同一件事只准一套实现，且七种格式不能有一样悄悄缺席。
+
+    这一项钉住 v19.30 合并出来的四件事：
+
+    - CLI 的 to_pdf 必须委托 PDFReportGenerator（源码里不再自带十章渲染，
+      否则一次口径修订又要改两处）；
+    - 有 P0 的包也要能出 PDF（pdf_report 里 `tbl = Table(...)` 遮蔽过同名函数，
+      有 P0 就 TypeError，因为没人走过那条路）；
+    - Excel 遇到 DEX 里的控制字符不能整份失败（jellyfin 实测丢过 xlsx）；
+    - Android 的隐私政策要和 iOS 一样有文件 / 链接 / 措辞三路。
+    """
+    import inspect
+    import zipfile
+
+    from scanner import privacy_channels, report_sections
+    from scanner.apk_scanner import APKScanner
+    from scanner.export_manager import ExportManager
+
+    bad = []
+    src = inspect.getsource(ExportManager.to_pdf)
+    if "PDFReportGenerator" not in src:
+        bad.append("to_pdf 没有委托 PDFReportGenerator")
+    for banned in ("SimpleDocTemplate", "UnicodeCIDFont", "TableStyle"):
+        if banned in src:
+            bad.append("to_pdf 里还留着独立渲染：%s" % banned)
+
+    data = dict(SCAN_DATA)
+    results = [dict(RESULTS[0])]
+
+    pdf = os.path.join(tmp_dir, "single.pdf")
+    try:
+        ExportManager.to_pdf(data, results, SUMMARY, pdf)
+        if os.path.getsize(pdf) < 5000:
+            bad.append("PDF 过小（%d 字节），可能没渲染出内容" % os.path.getsize(pdf))
+    except Exception as e:
+        bad.append("有 P0 的包出 PDF 失败：%s" % e)
+
+    # Excel：证据里带控制字符也不能整份失败
+    dirty = [dict(results[0], matched_items=["Set-Cookie-Multivalue；JSON.parse(\x00x)"])]
+    xls = os.path.join(tmp_dir, "single.xlsx")
+    try:
+        ExportManager.to_excel(data, dirty, SUMMARY, xls)
+        if not os.path.exists(xls):
+            bad.append("Excel 没有产出")
+    except Exception as e:
+        bad.append("Excel 遇控制字符失败：%s" % e)
+
+    # Android 隐私政策三路（与 iOS 共用 privacy_channels）
+    apk = os.path.join(tmp_dir, "privacy_selfcheck.apk")
+    with zipfile.ZipFile(apk, "w") as z:
+        z.writestr("res/raw/privacy_policy.html", b"<html/>")
+        z.writestr("classes.dex", b"dex\n035\x00")
+    sc = object.__new__(APKScanner)
+    sc.apk_path = apk
+    sc.all_strings = ["https://example.com/privacy",
+                      "http://api.demo.com/user/profile",
+                      "请阅读并同意《隐私政策》后继续"]
+    files = sc.check_privacy_policy()
+    urls = sc.check_privacy_urls()
+    mentions = sc.check_privacy_mentions()
+    if files != ["res/raw/privacy_policy.html"]:
+        bad.append("Android 包内政策文件不对：%s" % files)
+    if urls != ["https://example.com/privacy"]:
+        bad.append("Android 政策链接不对（/user/profile 是否误报）：%s" % urls)
+    if not any("隐私政策" in m for m in mentions):
+        bad.append("Android 中文政策措辞没命中：%s" % mentions)
+    if privacy_channels.files_from_names(["a/privacy.html", "b/x.dex"]) != ["a/privacy.html"]:
+        bad.append("privacy_channels 文件名判据被改坏")
+    view = report_sections.privacy_policy_view(
+        dict(data, privacy_policy_files=files, privacy_policy_urls=urls,
+             privacy_policy_mentions=mentions))
+    if view["empty"] or not (view["files"] and view["urls"] and view["mentions"]):
+        bad.append("三路合并后视图仍为空：%s" % view)
+
+    if bad:
+        return _record("单一实现与交付完整性", False, "；".join(bad))
+    return _record("单一实现与交付完整性", True,
+                   "PDF 单实现 / P0 可出 PDF / Excel 抗控制字符 / Android 三路已接")
+
+
 # --------------------------------------------------------------------- 8 测试
 def check_tests():
     code, out = _run([sys.executable, "-m", "pytest", "-q"])
@@ -517,6 +599,7 @@ def main():
         check_manager_onepager(td)
         check_rule_scope(td)
         check_ios_privacy_three_ways(td)
+        check_single_impl(td)
     if args.with_tests:
         check_tests()
 

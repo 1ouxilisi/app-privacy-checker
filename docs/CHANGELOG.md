@@ -1,5 +1,63 @@
 # 更新日志
 
+## v19.30 (2026-12-06) — 同一个问题三套写法：合并 PDF、统一 Android 隐私三路、Excel 整份失败
+
+上一轮收尾时留了三件事，这轮一起清。它们的共同点是「报告里说得有、实现里只做了一半」：
+
+| 遗留 | 事实 | 代价 |
+|---|---|---|
+| PDF 两套实现 | `ExportManager.to_pdf` 519 行独立 reportlab + `pdf_report.PDFReportGenerator` 400+ 行 | 一次口径修订改两处，漏一处就是两种报告 |
+| Android 隐私只看文件名 | iOS 查文件 / 链接 / 措辞三路，Android 只翻 zip 条目名 | 同一个包，两个平台给出不同结论 |
+| Excel 遇控制字符整份失败 | jellyfin 实测：证据里夹 `\x00`，openpyxl 抛 IllegalCharacterError | 七种格式少一件，其余六种正常，最难发现 |
+
+**改法：**
+
+- `scanner/privacy_channels.py`：新增三路判据（URL / 措辞 / 文件名），Android 与 iOS
+  共用一份；URL 里裸 `user` 仍不算（`/user/profile` 是接口），英文措辞要求
+  `privacy\s+policy` 带空白（`getSafeBrowsingPrivacyPolicyUrl` 这类方法名不算提及，
+  jellyfin 实测命中过）。`ipa_scanner` 与 `apk_scanner` 都改成调用它，Android 的
+  `get_full_report_data()` 新增 `privacy_policy_urls` / `privacy_policy_mentions`，
+  `privacy_policy_files` 改用同一套文件名规则。
+- `scanner/export_manager.py`：`to_pdf` 从 519 行的独立实现改成委托
+  `PDFReportGenerator`——PDF 只有一套渲染。合并时立刻暴露两个从没被走到的 bug：
+  P0 分支里 `tbl = Table(...)` 遮蔽了同名函数，随后 OWASP 章节调用 `tbl(...)` 直接
+  TypeError（有 P0 就崩）；权限申请点对照表标题少了「（N）」。两处都修了。
+- `scanner/pdf_report.py`：TTF 全找不到时不再退回 Helvetica（中文会被吞成空白），
+  改注册 reportlab 自带的 `STSong-Light` CID 字体，任何平台都能出中文。
+- `scanner/pdf_report.py`：合并后 CLI PDF 走它渲染，两条隐藏的「首页不可信」当场暴露：
+  ① 信息表只认扁平 `app_name/package_name/version_name`，而真实 `scan_data` 是
+  `basic_info` 嵌套，首页三行全印「未知」；② 信息表没有「规则条数（带 iOS 平台前提）」
+  「规则集指纹」「扫描模式」三行，iOS 的规则适用性说明也没有落点。现按
+  `basic_info` / `app_info` 两种结构取值，三行接 `report_sections.rule_count_text` /
+  `ruleset_line` 同源输出，iOS 追加规则适用性段。
+- `scanner/pdf_report.py`：风险表后补**检测范围（可复核）**表——DEX 文件数、解析类数、
+  方法表条数、字符串表条数、解析异常数，取自 `parse_diagnostics`。README 第 13 行
+  「PDF 第二页检测范围表」的承诺从更早版本起就落空了（旧 CLI PDF 也搜不到「检测范围」），
+  这次真的出现在第二页，且「解析异常 0」是自证而不是形容词。
+- `scanner/export_manager.py`：`to_excel` 入库前递归清掉 Excel 不接受的控制字符
+  （`\x00-\x08` 等），大字段（字符串表、调用点索引）跳过不遍历；证据原文保留，
+  只去控制符。
+- `tools/verify_package.py` 新增第 21 项**单一实现与交付完整性**：`to_pdf` 源码里
+  不得再出现独立渲染、有 P0 的包必须能出 PDF、Excel 遇控制字符不许失败、
+  Android 三路必须接上且与 iOS 同源。
+- 测试 932→938：`tests/test_single_impl_1930.py` 6 项（单实现源码断言 /
+  有 P0 不崩 / 两入口章节顺序一致 / Android 三路接线 / 两端文件名判据同源 /
+  Excel 抗控制字符）。
+
+**实测：**
+
+- jellyfin-libre-release.apk（8.5 MB，39,191 串）：修复前 xlsx 失败；修复后
+  **七种格式 7/7 产出**，PDF 260 KB（带封面与报告编号，旧样张 37–62 KB 是另一套渲染）。
+- test_app.apk（12.3 MB，140,319 串）：7/7 产出，耗时 27.6 秒。
+- 两个真实包的三路都是空：test_app 的 140,319 条字符串里只有一条孤立 `privacy`
+  （无 http、无中文政策词），jellyfin 的 zip 里没有任何政策类文件名。空结论按
+  Android 文案写「包内文件名、DEX 字符串里的链接与协议措辞都没有命中……不等于没有政策」，
+  不冒充「未检测到文件」。
+
+口径：119 条规则（24 条对 iOS 有输入）/ 60 个扫描模块 / 172 个 Python 文件 /
+41,583 行 / **938 条测试** / 20 样本 560 项召回 100.0% / 权限 0/236、SDK 0/942。
+全量 **938 passed**（0 skipped）。
+
 ## v19.29 (2026-12-06) — iOS 报告永远写「未检测到隐私政策文件」，可包里明明有
 
 前面几轮 iOS 分支一直只有 `tests/test_ipa_scanner_match.py`，它用

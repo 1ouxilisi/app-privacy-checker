@@ -83,7 +83,18 @@ class PDFReportGenerator:
                 except Exception:
                     continue
 
-        # 如果找不到中文字体，使用默认字体
+        # 系统里没有可用 TTF 时，退回 reportlab 自带的 CID 字体：
+        # STSong-Light 随 reportlab 分发，不依赖操作系统字体文件，中文照样出字。
+        # 早先这里退回 Helvetica——非拉丁字符会被吞掉，PDF 一打开就是空白报告。
+        try:
+            from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+            pdfmetrics.registerFont(UnicodeCIDFont("STSong-Light"))
+            self._font_name = "STSong-Light"
+            self._chinese_font_registered = True
+            return
+        except Exception:
+            pass
+
         self._font_name = "Helvetica"
         self._chinese_font_registered = True
 
@@ -239,10 +250,16 @@ class PDFReportGenerator:
         story.append(Spacer(1, 2 * cm))
 
         # 应用信息表
-        app_name = scan_data.get("app_name", scan_data.get("package_name", "未知"))
-        package_name = scan_data.get("package_name", "未知")
-        version = scan_data.get("version_name", scan_data.get("version", "未知"))
-        platform = "Android" if scan_data.get("platform", "android") == "android" else "iOS"
+        # 两种结构都接：扫描内部是 basic_info，导出 JSON 是 app_info。
+        # v19.30 合并 PDF 前这里只认扁平的 app_name，CLI 走 basic_info 时
+        # 首页三行全是「未知」——报告第一屏就不可信。
+        basic = scan_data.get("basic_info") or scan_data.get("app_info") or {}
+        app_name = basic.get("app_name") or scan_data.get("app_name") or "未知"
+        package_name = (basic.get("package_name") or basic.get("bundle_id")
+                        or scan_data.get("package_name") or "未知")
+        version = (basic.get("version_name") or basic.get("version")
+                   or scan_data.get("version_name") or "未知")
+        platform = "Android" if str(scan_data.get("platform", "android")).lower() == "android" else "iOS"
         scan_time = report_sections.scan_time(scan_data)
 
         info_data = [
@@ -252,6 +269,11 @@ class PDFReportGenerator:
             ["平台", platform],
             ["检测时间", scan_time],
             ["检测机构", self.company_name],
+            # 规则条数带上平台前提（iOS 只有字符串类规则有输入），
+            # 规则集指纹回答「拿哪套规则判的」——两行都是四格式同源。
+            ["规则条数", report_sections.rule_count_text(scan_data)],
+            ["规则集指纹", report_sections.ruleset_line(scan_data)],
+            ["扫描模式", str(scan_data.get("scan_mode") or "standard")],
         ]
         info_table = Table(info_data, colWidths=[4 * cm, 11 * cm])
         info_table.setStyle(TableStyle([
@@ -301,6 +323,29 @@ class PDFReportGenerator:
             ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
         ]))
         story.append(risk_table)
+
+        # 检测范围（可复核）：解析了多少、有多少没解析成功，客户拿它判断
+        # 「这份结论覆盖到什么程度」。0 解析异常是自证，不是形容词。
+        pd = scan_data.get("parse_diagnostics") or {}
+        if pd:
+            story.append(Spacer(1, 0.8 * cm))
+            story.append(Paragraph("检测范围（可复核）", styles["heading2"]))
+            scope_data = [["项目", "数量"],
+                          ["DEX 文件", str(pd.get("dex_files", "—"))],
+                          ["解析类数", str(pd.get("classes", "—"))],
+                          ["方法表条数", str(pd.get("methods", "—"))],
+                          ["字符串表条数", str(pd.get("strings", "—"))],
+                          ["解析异常", str(pd.get("parse_errors", "—"))]]
+            story.append(tbl(scope_data, [6 * cm, 5 * cm], fs=9))
+            story.append(Paragraph(
+                "解析异常指单条 DEX / 资源解析失败的条数；为 0 表示没有静默丢弃，"
+                "表内条数就是这次参与匹配的全部输入。", styles["small"]))
+
+        # iOS：规则库 119 条里只有字符串类对 Mach-O 有输入，必须写在第一屏
+        note = report_sections.rule_scope_note(scan_data)
+        if note:
+            story.append(Spacer(1, 0.4 * cm))
+            story.append(Paragraph("规则适用性：" + note, styles["small"]))
 
         story.append(PageBreak())
 
@@ -354,8 +399,8 @@ class PDFReportGenerator:
             data = [["编号", "问题", "证据落点"]]
             for r in p0_rows[:8]:
                 data.append([str(r.get("id")), str(r.get("name")), str(r.get("where") or "-")])
-            tbl = Table(data, colWidths=[2.6 * cm, 6 * cm, 8 * cm])
-            tbl.setStyle(TableStyle([
+            p0_table = Table(data, colWidths=[2.6 * cm, 6 * cm, 8 * cm])
+            p0_table.setStyle(TableStyle([
                 ("FONTNAME", (0, 0), (-1, -1), self._font_name),
                 ("FONTSIZE", (0, 0), (-1, -1), 9),
                 ("BACKGROUND", (0, 0), (-1, 0), HexColor("#B3261E")),
@@ -365,7 +410,7 @@ class PDFReportGenerator:
                 ("TOPPADDING", (0, 0), (-1, -1), 6),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
             ]))
-            story.append(tbl)
+            story.append(p0_table)
         else:
             story.append(Paragraph(
                 "本包没有 P0：高风险项为 0，或高风险项的调用方还没落到自有代码，"
@@ -457,8 +502,8 @@ class PDFReportGenerator:
             story.append(Paragraph("未检测到声明权限。", styles["body"]))
         story.append(Spacer(1, 0.4 * cm))
         # ========== 五、权限申请点对照表 ==========
-        h1(report_sections.heading("perm_map"), "perm_map")
         perm_rows = report_sections.permission_map_rows(scan_data, results)
+        h1(report_sections.heading("perm_map") + "（%d）" % len(perm_rows), "perm_map")
         story.append(Paragraph(
             "这张表回答的是「声明的权限里，哪条是应用自己代码在申请、证据到哪一级」，"
             "不改变第四节的事实。共 %d 条。" % len(perm_rows),

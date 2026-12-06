@@ -260,12 +260,13 @@ def privacy_policy_files(scan_data):
 
 
 def privacy_policy_view(scan_data):
-    """隐私政策章的四格式统一视图：包内文件 / 字符串链接 / 文本提及。
+    """隐私政策章的统一视图：包内文件 / 字符串里的政策链接 / 文本提及。
 
-    Android 只有「包内文件」这一路（zip 内文件名含 privacy / 隐私 / 协议）；
-    iOS 包没有这类文件也能从 Mach-O 字符串里检出政策链接。早先 iOS 提取了
-    `privacy_policy_urls` 但没有任何渲染器读它，报告永远写「未检测到文件」——
-    扫描做了，读者看不见，等于没做。
+    三路的判据在 scanner/privacy_channels.py，Android 与 iOS 共用一份：
+    Android 的文件来自 zip 条目名、字符串来自 DEX；iOS 的文件来自解包目录、
+    字符串来自 Mach-O（含 UTF-8 那一路）。早先 iOS 提取了 `privacy_policy_urls`
+    但没有任何渲染器读它，报告永远写「未检测到文件」——扫描做了、读者看不见，
+    等于没做；Android 则只看文件名，同一个包在两个平台上会得到不同结论。
     """
     sc = scan_data or {}
     platform = str(sc.get("platform") or "android").lower()
@@ -277,8 +278,8 @@ def privacy_policy_view(scan_data):
                       "这不等于应用没有隐私政策——iOS 多在运行时从网络加载，"
                       "或以富文本形式在应用内展示；建议确认应用内入口与 App Store 隐私标签是否一致。")
     else:
-        empty_note = ("未在安装包中检测到明显的隐私政策文件。这不等于应用没有隐私政策——"
-                      "很多应用是运行时从网络加载；建议确认应用内与官网入口是否可达、"
+        empty_note = ("包内文件名、DEX 字符串里的链接与协议措辞都没有命中。这不等于应用没有隐私政策——"
+                      "很多应用是运行时从网络加载，或以 WebView 展示；建议确认应用内与官网入口是否可达、"
                       "内容是否与实际收集行为一致。")
     return {
         "platform": platform,

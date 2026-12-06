@@ -23,6 +23,7 @@ from androguard.core.apk import APK
 from androguard.core.dex import DEX
 
 from scanner.ruleset import ruleset_info
+from scanner import privacy_channels
 
 
 def file_artifact(path):
@@ -273,26 +274,24 @@ class APKScanner:
         return results
 
     def check_privacy_policy(self):
-        """检查是否包含隐私政策文件"""
-        privacy_patterns = [
-            r"privacy",
-            r"隐私",
-            r"privacy_policy",
-            r"privacypolicy",
-            r"user_agreement",
-            r"用户协议",
-        ]
-        found_files = []
+        """检查是否包含隐私政策文件
+
+        判据在 scanner/privacy_channels.py，与 iOS 共用一套（文件名关键词
+        privacy / agreement / terms / xcprivacy / 隐私 / 协议）。
+        """
         try:
             with zipfile.ZipFile(self.apk_path, 'r') as zf:
-                for name in zf.namelist():
-                    for pat in privacy_patterns:
-                        if re.search(pat, name, re.IGNORECASE):
-                            found_files.append(name)
-                            break
+                return privacy_channels.files_from_names(zf.namelist())
         except Exception:
-            pass
-        return found_files
+            return []
+
+    def check_privacy_urls(self):
+        """DEX 字符串里的隐私政策 / 协议链接（只认 http(s)，裸 user 不算）。"""
+        return privacy_channels.urls_from(self.all_strings)
+
+    def check_privacy_mentions(self):
+        """DEX 字符串里出现「隐私政策 / 用户协议 / 个人信息保护」的文本。"""
+        return privacy_channels.mentions_from(self.all_strings)
 
     def check_native_libs(self):
         """检查原生库文件"""
@@ -356,6 +355,8 @@ class APKScanner:
             "empty_trust_managers": self.empty_trust_managers or [],
             "call_site_stats": self.call_site_stats or {},
             "privacy_policy_files": self.check_privacy_policy(),
+            "privacy_policy_urls": self.check_privacy_urls(),
+            "privacy_policy_mentions": self.check_privacy_mentions(),
             "native_libs": self.check_native_libs(),
             "packer": self.get_packer_info(),
             "scan_mode": self.scan_mode,

@@ -88,7 +88,7 @@ def test_privacy_view_empty_note_follows_platform():
     ios = {"platform": "ios"}
     a = report_sections.privacy_policy_view(android)
     i = report_sections.privacy_policy_view(ios)
-    assert a["empty"] is True and "安装包中检测到" in a["empty_note"]
+    assert a["empty"] is True and "DEX 字符串" in a["empty_note"]
     assert i["empty"] is True and "App Store 隐私标签" in i["empty_note"]
     assert a["empty_note"] != i["empty_note"]
 
