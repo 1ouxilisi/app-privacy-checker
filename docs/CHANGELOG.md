@@ -1,5 +1,44 @@
 # 更新日志
 
+## v19.28 (2026-12-06) — iOS 报告印「规则 119 条」，但只有 24 条有输入
+
+v19.27 收尾后拿构造的 iOS 数据走一遍 `ExportManager.to_markdown`，看到：
+
+| 报告位置 | 原文 | 实际 |
+|---|---|---|
+| 应用基本信息表 | `规则条数 119` | rules/ 的 119 条里，iOS 包只有 string 类有输入 |
+| 规则集指纹行 | `119 条规则 / 7 个规则文件` | 同上，四格式与打包 README 都这么印 |
+| 免责声明 | 「仅限……Android 应用」 | iOS 报告也印这一句 |
+
+根子在规则集只有总数、没有类型分布：`ruleset_info()` 只报 `rules: 119`，
+渲染器拿到 119 就写 119。**119 条的真实构成是 api 26 / string 24 / component 4 /
+permission 15 / sdk 50**——api 读 DEX 方法与调用点、component 读 Manifest 组件、
+permission 读 `android.permission.*`、sdk 读 DEX 类名，iOS 包这四类输入全空；
+只有 string 类读 `all_strings`，iOS 的 Mach-O 字符串池正好是它的输入。
+
+**改法：**
+
+- `scanner/ruleset.py`：`ruleset_info()` 增 `types` 字段，扫 rules/*.yaml 时按 `type` 计数
+  （与指纹同一次遍历、同一个缓存）；`describe()` 一行不变。
+- `scanner/report_sections.py`：新增
+  `rule_scope()`（platform / total / applicable / note）、
+  `rule_count_text()`（iOS → `119（iOS 仅 24 条字符串规则可用）`）、
+  `rule_scope_short()`、`rule_scope_note()`、`ruleset_line()`；
+  `disclaimer_text()` 加 `scan_data` 参数，授权范围随平台写 iOS / Android 应用。
+- 渲染点全部改走这几个函数：Markdown 基本信息表 + 表后 `> 规则适用性：…`；
+  PDF 首屏表头、扫描范围表 + 表后 small 段；HTML 规则集指纹行；
+  Word 规则集指纹行；打包 README 的「规则集：」行；JSON 顶层增 `rule_scope`。
+  Android 的输出一个字不变（有反向断言守着）。
+- `tools/verify_package.py` 新增第 18 项**规则适用性**：核对 `types` 合计等于规则总数、
+  iOS 的 md/JSON/README 三处同口径、Android 报告没有被加 iOS 提示。
+  （顺带订正：v19.27 段原写「第 18 项管理版一页纸」，运行时它是第 17 条记录，已改。）
+- 测试 921→926：`tests/test_rule_scope.py` 5 项（分布同源 / Android 不变 / iOS 只算字符串类 /
+  六处同口径 / Android 输出干净）。
+
+口径：119 条规则（24 条对 iOS 有输入）/ 59 个扫描模块 / 168 个 Python 文件 / 41,271 行 /
+**926 条测试** / 20 样本 560 项召回 100.0% / 权限 0/236、SDK 0/942。
+全量 **926 passed**（0 skipped）。
+
 ## v19.27 (2026-12-06) — 管理版一页纸的时间还是导出时刻，同一 zip 里三个结论
 
 v19.26 把「整改顺序」的路都收干净了，接着查场景化三包（监管/开发/管理）——发现
@@ -16,7 +55,7 @@ v19.26 把「整改顺序」的路都收干净了，接着查场景化三包（�
 
 - `scanner/report_packager.py`：`_one_pager` 的检测时间改取 `report_sections.scan_time(scan_data, "%Y-%m-%d %H:%M")`；
   P0 条数与表格本就取 `priority.counts(rows)`（rows 自 v19.26 起由 `priority_rows` 产出），这一轮把时间这一处补齐。
-- `tools/verify_package.py` 新增第 18 项**管理版一页纸**：用固定历史时间戳（2020-01-02 03:04）构建管理版，
+- `tools/verify_package.py` 新增第 17 项**管理版一页纸**：用固定历史时间戳（2020-01-02 03:04）构建管理版，
   断言一页纸印的检测时间等于 `scanned_at`、P0 条数与同包 `README.txt` 和开发版 `findings.json` 一致；
   代码回退到 `now()` 立刻失败。
 - 测试 919→921：`tests/test_one_pager.py` 2 项（普通包 / 加固包），断言一页纸的时间与 P 数、以及

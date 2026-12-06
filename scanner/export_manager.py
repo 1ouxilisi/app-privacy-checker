@@ -67,6 +67,7 @@ class ExportManager:
             "export_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "tool_version": "v" + TOOL_VERSION,
             "rule_count": _rule_total(scan_data),
+            "rule_scope": report_sections.rule_scope(scan_data),
             "app_info": {
                 "app_name": basic.get("app_name", ""),
                 "package_name": basic.get("package_name", basic.get("bundle_id", "")),
@@ -198,7 +199,7 @@ class ExportManager:
             info_rows.append(["文件大小", "%.1f MB" % (_art["size_bytes"] / 1048576.0)])
         _rs = scan_data.get("ruleset") or {}
         info_rows.append(["规则集指纹",
-                          ruleset.describe(_rs) if _rs.get("sha256") else "未记录"])
+                          report_sections.ruleset_line(scan_data)])
         if _packer(scan_data).get("detected"):
             info_rows.append(["加固特征", "；".join(_packer(scan_data).get("evidence", [])[:3])])
         info_rows.extend([
@@ -401,11 +402,15 @@ class ExportManager:
         lines.append("| 版本 | %s |" % basic.get("version_name", basic.get("version", "")))
         lines.append("| 检测时间 | %s |" % _scan_time(scan_data))
         lines.append("| 工具版本 | v%s |" % TOOL_VERSION)
-        lines.append("| 规则条数 | %s |" % _rule_total(scan_data))
+        lines.append("| 规则条数 | %s |" % report_sections.rule_count_text(scan_data))
         lines.append("| 扫描模式 | %s |" % (scan_data.get("scan_mode") or "standard"))
         for k, v in _packer_rows(_packer(scan_data)):
             lines.append("| %s | %s |" % (k, v))
         lines.append("")
+        _scope_note = report_sections.rule_scope_note(scan_data)
+        if _scope_note:
+            lines.append("> 规则适用性：%s" % _scope_note)
+            lines.append("")
         if _packer_limited(scan_data) is False:
             lines.append("> **结论受限**：%s" % (_packer(scan_data).get("note") or ""))
             for e in _packer(scan_data).get("evidence", [])[:4]:
@@ -628,7 +633,7 @@ class ExportManager:
         # 十、免责声明
         lines.append("## " + report_sections.heading("disclaimer"))
         lines.append("")
-        lines.append(report_sections.disclaimer_text("App 隐私合规检测工具", TOOL_VERSION))
+        lines.append(report_sections.disclaimer_text("App 隐私合规检测工具", TOOL_VERSION, scan_data))
         lines.append("")
 
         lines.append("> 本报告为静态代码扫描结论：命中表示代码中存在调用点或声明，不代表运行时实际发生。")
@@ -682,7 +687,8 @@ class ExportManager:
             basic.get("package_name", basic.get("bundle_id", "-")),
             basic.get("version_name", basic.get("version", "-"))), body))
         story.append(Paragraph("检测时间：%s　工具版本：v%s　规则条数：%s　扫描模式：%s" % (
-            _scan_time(scan_data), TOOL_VERSION, _rule_total(scan_data),
+            _scan_time(scan_data), TOOL_VERSION,
+            report_sections.rule_count_text(scan_data),
             scan_data.get("scan_mode") or "standard"), body))
         story.append(Spacer(1, 10))
 
@@ -717,7 +723,7 @@ class ExportManager:
         scope = [
             ["解析模式", "fast-large（快速索引，不解析字节码）" if is_fast
              else "standard（androguard 全量解析）"],
-            ["规则条数", str(scan_data.get("rule_count") or _rule_total(scan_data))],
+            ["规则条数", report_sections.rule_count_text(scan_data)],
         ]
         _art = scan_data.get("artifact") or {}
         if _art.get("sha256"):
@@ -727,7 +733,7 @@ class ExportManager:
                 _art["size_bytes"] / 1048576.0, _art["size_bytes"])])
         _rs = scan_data.get("ruleset") or {}
         scope.append(["规则集指纹",
-                      ruleset.describe(_rs) if _rs.get("sha256") else "未记录"])
+                      report_sections.ruleset_line(scan_data)])
         scope.extend([[k, v] for k, v in _packer_rows(_packer(scan_data))])
         scope.extend([
             ["DEX 文件数", str(diag.get("dex_files", fx.get("dex_files", "-")))],
@@ -756,6 +762,10 @@ class ExportManager:
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
         story.append(st)
+        _scope_note = report_sections.rule_scope_note(scan_data)
+        if _scope_note:
+            story.append(Spacer(1, 4))
+            story.append(Paragraph(_scope_note, small))
         story.append(Spacer(1, 6))
         _gaps = _packer(scan_data).get("coverage_gaps") or []
         if _gaps:
@@ -1139,7 +1149,7 @@ class ExportManager:
 
         story.append(Paragraph(report_sections.heading("disclaimer"), h2))
         story.append(Paragraph(
-            report_sections.disclaimer_text("App 隐私合规检测工具", TOOL_VERSION), small))
+            report_sections.disclaimer_text("App 隐私合规检测工具", TOOL_VERSION, scan_data), small))
 
         doc.build(story, onFirstPage=_footer, onLaterPages=_footer)
         return output_path

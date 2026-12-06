@@ -53,7 +53,11 @@ def _fingerprint_lines(scan_data):
         lines.append("文件大小：%.1f MB（%d 字节）" % (art["size_bytes"] / 1048576.0, art["size_bytes"]))
     lines.append("规则集指纹：%s" % (("sha256 " + rs["sha256"]) if rs.get("sha256") else "未记录"))
     if rs.get("rules"):
-        lines.append("规则集：%d 条规则 / %d 个规则文件" % (rs["rules"], rs.get("rule_files") or 0))
+        _scope = "规则集：%d 条规则 / %d 个规则文件" % (rs["rules"], rs.get("rule_files") or 0)
+        _short = report_sections.rule_scope_short(scan_data)
+        if _short:
+            _scope += "（%s）" % _short
+        lines.append(_scope)
     lines.append("工具版本：v%s　生成时间：%s" % (
         __version__, datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
     return lines

@@ -600,7 +600,7 @@ class PDFReportGenerator:
             styles["body"]
         ))
         story.append(Paragraph(
-            report_sections.disclaimer_text(self.company_name, __version__),
+            report_sections.disclaimer_text(self.company_name, __version__, scan_data),
             styles["small"]
         ))
 

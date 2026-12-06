@@ -49,6 +49,26 @@ def _rule_total(rules_dir=None):
         return 0
 
 
+def _count_types(path, acc):
+    """把一个 rules/*.yaml 的规则按 type 累加进 acc。
+
+    报告要说清「119 条里几条对这个平台真能跑」，就得知道类型分布；
+    分布跟着 rules 目录走（自定义规则集也算自己的），才和指纹同源。
+    读坏一个文件不算错误：指纹照算，分布少这一份。
+    """
+    try:
+        import yaml
+        with open(path, encoding="utf-8") as f:
+            doc = yaml.safe_load(f) or {}
+        for r in doc.get("rules") or []:
+            if isinstance(r, dict):
+                t = str(r.get("type") or "unknown")
+                acc[t] = acc.get(t, 0) + 1
+    except Exception:
+        pass
+    return acc
+
+
 def ruleset_info(rules_dir=None):
     """返回 {'rules': 119, 'rule_files': 7, 'files': 9, 'sha256': ..., 'short': ...,
     'source': 'rules/', 'locked': True}。
@@ -70,6 +90,7 @@ def ruleset_info(rules_dir=None):
     root_prefix = os.path.abspath(rules_dir) + os.sep
     digests = {}
     rule_files = 0
+    types = {}
     for p in _targets(rules_dir):
         in_rules = os.path.abspath(p).startswith(root_prefix)
         if in_rules:
@@ -82,6 +103,7 @@ def ruleset_info(rules_dir=None):
             continue
         if in_rules and p.endswith(".yaml"):
             rule_files += 1
+            types = _count_types(p, types)
     combined = ""
     if digests:
         payload = "\n".join(f"{k}:{v}" for k, v in sorted(digests.items()))
@@ -89,6 +111,7 @@ def ruleset_info(rules_dir=None):
     info = {
         "rules": _rule_total(rules_dir),
         "rule_files": rule_files,
+        "types": types,
         "files": len(digests),
         "sha256": combined,
         "short": combined[:12],

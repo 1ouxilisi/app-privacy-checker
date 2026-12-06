@@ -192,7 +192,7 @@ class ReportGenerator:
                 _art["size_bytes"] / 1048576.0, _art["size_bytes"])])
         _rs = scan_data.get("ruleset") or {}
         info_rows.append(["规则集指纹",
-                          ruleset.describe(_rs) if _rs.get("sha256") else "未记录"])
+                          report_sections.ruleset_line(scan_data)])
         _pk = scan_data.get("packer") or {}
         if _pk:
             info_rows.append(["代码完整度",
@@ -443,7 +443,7 @@ class ReportGenerator:
 
         # 十、免责声明
         self.add_heading(report_sections.heading("disclaimer"), level=1)
-        disclaimer = report_sections.disclaimer_text(self.TOOL_NAME, self.VERSION)
+        disclaimer = report_sections.disclaimer_text(self.TOOL_NAME, self.VERSION, scan_data)
         self.add_paragraph(disclaimer)
 
         # 保存

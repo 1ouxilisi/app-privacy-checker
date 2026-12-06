@@ -88,12 +88,14 @@ def missing_sections(fmt, seen):
     return [k for k in SECTION_KEYS if k in want and k not in set(seen)]
 
 
-def disclaimer_text(tool_name, version):
+def disclaimer_text(tool_name, version, scan_data=None):
+    """免责声明。授权范围随平台走：iOS 报告不能写「仅限 Android 应用」。"""
+    target = "iOS 应用" if str((scan_data or {}).get("platform") or "").lower() == "ios" else "Android 应用"
     return (
         "本报告由 %s v%s 自动生成，仅供参考。检测结果基于静态代码分析，"
         "可能存在误报或漏报。实际合规情况请结合人工审核和动态测试综合判断。"
-        "本工具仅限用于检测自己拥有或已获书面授权的 Android 应用。"
-        % (tool_name, version)
+        "本工具仅限用于检测自己拥有或已获书面授权的 %s。"
+        % (tool_name, version, target)
     )
 
 
@@ -122,6 +124,82 @@ def packer_limited(scan_data):
     """
     pk = (scan_data or {}).get("packer") or {}
     return pk.get("static_complete") is False
+
+
+def rule_scope(scan_data):
+    """这套规则库在本包上跑不跑得起来——报告里「规则 N 条」必须带这个前提。
+
+    rules/ 的 119 条按类型分：api 26 / string 24 / component 4 / permission 15 /
+    sdk 50。iOS 包没有 DEX 方法与调用点、没有 AndroidManifest、没有
+    android.permission.*，对应类型的规则拿到的是空输入或另一套命名，恒不命中；
+    只有 string 类（24 条）读 all_strings，iOS 的 Mach-O 字符串池正好是它的输入。
+    报告若只印「规则 119 条」，读者会以为 119 条都判过一遍。
+    """
+    rs = (scan_data or {}).get("ruleset") or {}
+    total = int(rs.get("rules") or 0)
+    platform = str((scan_data or {}).get("platform") or "android").lower()
+    types = rs.get("types") or {}
+    if not types:
+        # 旧报告数据里没有类型分布：只有在"同一套规则"（条数与指纹都对得上）时
+        # 才敢用默认目录的分布补齐，否则宁可只说"字符串类可用"不报数字。
+        try:
+            from scanner import ruleset as _rs_mod
+            _info = _rs_mod.ruleset_info()
+            if total == int(_info.get("rules") or 0) and (
+                    not rs.get("sha256") or rs.get("sha256") == _info.get("sha256")):
+                types = _info.get("types") or {}
+        except Exception:
+            types = {}
+    if platform == "ios":
+        if types:
+            live = int(types.get("string") or 0)
+            dead = total - live
+            note = ("规则库 %d 条：%d 条字符串规则照常匹配 Mach-O 字符串；"
+                    "其余 %d 条读 DEX 方法/调用点、AndroidManifest 组件与 Android 权限名，"
+                    "iOS 包没有这些输入，恒不命中。iOS 结论主要来自 Info.plist 权限声明、"
+                    "SDK 指纹与 ATS 配置。" % (total, live, dead))
+        else:
+            live = None
+            note = ("规则库按 Android DEX / Manifest 设计；iOS 包只提供 Mach-O 字符串，"
+                    "字符串类规则照常匹配，其余类型规则没有输入。")
+        return {"platform": "ios", "total": total, "applicable": live, "note": note}
+    return {"platform": platform, "total": total, "applicable": total, "note": ""}
+
+
+def rule_count_text(scan_data):
+    """报告里「规则条数」这一格：数字之外要带平台前提，一行内可读完。"""
+    sc = rule_scope(scan_data)
+    if sc["platform"] == "ios":
+        if sc["applicable"] is None:
+            return "%d（iOS 仅字符串类规则可用）" % sc["total"]
+        return "%d（iOS 仅 %d 条字符串规则可用）" % (sc["total"], sc["applicable"])
+    return str(sc["total"] or "-")
+
+
+def rule_scope_note(scan_data):
+    return rule_scope(scan_data)["note"]
+
+
+def rule_scope_short(scan_data):
+    """一行内的平台提示，塞进「规则集指纹」那一格用；Android 返回空串。"""
+    if rule_scope(scan_data)["platform"] != "ios":
+        return ""
+    return "仅字符串类规则可用；其余读 DEX / AndroidManifest / Android 权限名，iOS 无输入"
+
+
+def ruleset_line(scan_data):
+    """「规则集指纹」这一格：指纹 + 条数，iOS 上还要带上平台提示。
+
+    指纹回答「拿哪套规则判的」，但 iOS 包只有字符串类规则真跑得到——只印指纹
+    会让读者以为 119 条都判过一遍。这一行是四格式与 README 共用的唯一入口。
+    """
+    from scanner import ruleset
+    rs = (scan_data or {}).get("ruleset") or {}
+    line = ruleset.describe(rs) if rs.get("sha256") else "未记录"
+    short = rule_scope_short(scan_data)
+    if short:
+        line += "；" + short
+    return line
 
 
 def priority_rows(results, scan_data=None):

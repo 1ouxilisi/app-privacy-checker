@@ -352,6 +352,62 @@ def check_manager_onepager(tmp_dir):
                        stamp[:16], stat.get("P0", 0), stat.get("P1", 0), stat.get("P2", 0)))
 
 
+# ------------------------------------------------- 9 规则适用性（iOS 不全量）
+def check_rule_scope(tmp_dir):
+    """iOS 报告不能只印「规则 119 条」——那里只有字符串类规则真跑得到。
+
+    rules/ 按类型 api 26 / string 24 / component 4 / permission 15 / sdk 50。
+    iOS 包没有 DEX 方法与调用点、没有 AndroidManifest、没有 android.permission.*，
+    只有 Mach-O 字符串是 string 类规则的输入；其余 95 条恒不命中。这一项核对
+    类型分布与总数同源，且 md / JSON / 打包 README 三处说同一句话。
+    """
+    from scanner import report_packager
+    from scanner.export_manager import ExportManager
+    from scanner.ruleset import ruleset_info
+
+    info = ruleset_info()
+    types = info.get("types") or {}
+    total = int(info.get("rules") or 0)
+    if sum(types.values()) != total or not types.get("string"):
+        return _record("规则适用性（iOS 仅字符串规则）", False,
+                       "ruleset.types 与规则总数不同源：%s / 共 %d" % (types, total))
+    live = int(types["string"])
+    dead = total - live
+
+    ios = dict(SCAN_DATA, platform="ios",
+               basic_info={"app_name": "自检iOS", "bundle_id": "com.selfcheck.ios",
+                           "version_name": "1.0.0"},
+               artifact={"sha256": "0" * 64, "size_bytes": 1024,
+                         "file_name": "selfcheck.ipa"},
+               ruleset=info)
+    bad = []
+    md = os.path.join(tmp_dir, "scope_ios.md")
+    ExportManager.to_markdown(ios, RESULTS, SUMMARY, md)
+    text = io.open(md, encoding="utf-8").read()
+    if ("| 规则条数 | %d（iOS 仅 %d 条字符串规则可用） |" % (total, live)) not in text:
+        bad.append("md 的规则条数没带 iOS 前提")
+    if "> 规则适用性：" not in text or ("其余 %d 条" % dead) not in text:
+        bad.append("md 缺规则适用性说明或「其余 %d 条」不符" % dead)
+
+    js = os.path.join(tmp_dir, "scope_ios.json")
+    ExportManager.to_json(ios, RESULTS, SUMMARY, js)
+    scope = (json.load(io.open(js, encoding="utf-8")).get("rule_scope") or {})
+    if scope.get("applicable") != live or scope.get("total") != total:
+        bad.append("JSON rule_scope 与类型分布不一致：%s" % scope)
+    if not any("仅字符串类规则可用" in l for l in report_packager._fingerprint_lines(ios)):
+        bad.append("打包 README 没有平台提示")
+
+    and_md = os.path.join(tmp_dir, "scope_android.md")
+    ExportManager.to_markdown(SCAN_DATA, RESULTS, SUMMARY, and_md)
+    if "仅字符串类规则可用" in io.open(and_md, encoding="utf-8").read():
+        bad.append("Android 报告被加了 iOS 提示")
+
+    if bad:
+        return _record("规则适用性（iOS 仅字符串规则）", False, "；".join(bad))
+    return _record("规则适用性（iOS 仅字符串规则）", True,
+                   "%d 条中 %d 条字符串规则可用 / 其余 %d 条无输入" % (total, live, dead))
+
+
 # --------------------------------------------------------------------- 8 测试
 def check_tests():
     code, out = _run([sys.executable, "-m", "pytest", "-q"])
@@ -377,6 +433,7 @@ def main():
         check_section_order(td)
         check_priority_parity(td)
         check_manager_onepager(td)
+        check_rule_scope(td)
     if args.with_tests:
         check_tests()
 

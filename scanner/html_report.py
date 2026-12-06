@@ -27,6 +27,9 @@ class HTMLReportGenerator:
         permissions = scan_data.get("permissions", [])
         artifact = scan_data.get("artifact") or {}
         ruleset = scan_data.get("ruleset") or {}
+        ruleset_scope_tag = report_sections.rule_scope_short(scan_data)
+        if ruleset_scope_tag:
+            ruleset_scope_tag = "；" + ruleset_scope_tag
         permissions_json = json.dumps(permissions, ensure_ascii=False)
 
         # 权限申请点：哪条权限、谁在申请、证据到哪一级（口径与 tools/permission_map.py 共用）
@@ -37,7 +40,7 @@ class HTMLReportGenerator:
         privacy_section = self._privacy_section(scan_data)
         owasp_section = self._owasp_section(scan_data, results or [])
         disclaimer_html = html_lib.escape(
-            report_sections.disclaimer_text("App 隐私合规检测工具", self.VERSION))
+            report_sections.disclaimer_text("App 隐私合规检测工具", self.VERSION, scan_data))
 
         # 整改顺序：风险等级说"多严重"，客户问的是"先改哪"。判据统一在 report_sections
         prio_rows = report_sections.priority_rows(results or [], scan_data)
@@ -369,7 +372,7 @@ body {{
         <tr><td>声明权限数</td><td>{len(permissions)}</td></tr>
         <tr><td>安装包指纹</td><td style="font-family:var(--mono,monospace);font-size:12px;word-break:break-all">{artifact.get('sha256', '') or '未计算'}</td></tr>
         <tr><td>文件大小</td><td>{'%.1f MB' % (artifact.get('size_bytes', 0) / 1048576.0) if artifact.get('size_bytes') else '未知'}</td></tr>
-        <tr><td>规则集指纹</td><td style="font-family:var(--mono,monospace);font-size:12px;word-break:break-all" title="与 tools/rule_lock.py status 打印的 combined 同口径">{ruleset.get('sha256', '') or '未记录'}<span style="font-family:inherit;color:#7a7a7a;margin-left:6px">（{ruleset.get('rules', 0) or 0} 条规则 / {ruleset.get('rule_files', 0) or 0} 个规则文件）</span></td></tr>
+        <tr><td>规则集指纹</td><td style="font-family:var(--mono,monospace);font-size:12px;word-break:break-all" title="与 tools/rule_lock.py status 打印的 combined 同口径">{ruleset.get('sha256', '') or '未记录'}<span style="font-family:inherit;color:#7a7a7a;margin-left:6px">（{ruleset.get('rules', 0) or 0} 条规则 / {ruleset.get('rule_files', 0) or 0} 个规则文件{ruleset_scope_tag}）</span></td></tr>
     </table>
 </div>
 
