@@ -360,9 +360,24 @@ body {{
 <!-- 加固提示 -->
 {packer_banner}
 
-<!-- 检测结果汇总 -->
+<!-- 一、应用基本信息 -->
 <div class="card">
-    <h2>检测结果汇总</h2>
+    <h2>{report_sections.heading('app_info')}</h2>
+    <table class="info-table">
+        <tr><td>应用名称</td><td>{basic.get('app_name', '未知')}</td></tr>
+        <tr><td>包名/Bundle ID</td><td>{basic.get('package_name', basic.get('bundle_id', '未知'))}</td></tr>
+        <tr><td>版本</td><td>{basic.get('version_name', basic.get('version', '未知'))} ({basic.get('version_code', basic.get('build', '未知'))})</td></tr>
+        <tr><td>最低系统版本</td><td>{basic.get('min_sdk', basic.get('min_ios', '未知'))}</td></tr>
+        <tr><td>声明权限数</td><td>{len(permissions)}</td></tr>
+        <tr><td>安装包指纹</td><td style="font-family:var(--mono,monospace);font-size:12px;word-break:break-all">{artifact.get('sha256', '') or '未计算'}</td></tr>
+        <tr><td>文件大小</td><td>{'%.1f MB' % (artifact.get('size_bytes', 0) / 1048576.0) if artifact.get('size_bytes') else '未知'}</td></tr>
+        <tr><td>规则集指纹</td><td style="font-family:var(--mono,monospace);font-size:12px;word-break:break-all" title="与 tools/rule_lock.py status 打印的 combined 同口径">{ruleset.get('sha256', '') or '未记录'}<span style="font-family:inherit;color:#7a7a7a;margin-left:6px">（{ruleset.get('rules', 0) or 0} 条规则 / {ruleset.get('rule_files', 0) or 0} 个规则文件）</span></td></tr>
+    </table>
+</div>
+
+<!-- 二、检测结果汇总 -->
+<div class="card">
+    <h2>{report_sections.heading('summary')}</h2>
     <div class="stats-grid">
         <div class="stat-card stat-high"><div class="number">{high}</div><div class="label">高风险</div></div>
         <div class="stat-card stat-medium"><div class="number">{medium}</div><div class="label">中风险</div></div>
@@ -379,26 +394,9 @@ body {{
     <div class="verdict {verdict_class}">总体评价：{verdict}</div>
 </div>
 
-{prio_section}
-
-<!-- 应用基本信息 -->
+<!-- 三、详细检测结果 -->
 <div class="card">
-    <h2>应用基本信息</h2>
-    <table class="info-table">
-        <tr><td>应用名称</td><td>{basic.get('app_name', '未知')}</td></tr>
-        <tr><td>包名/Bundle ID</td><td>{basic.get('package_name', basic.get('bundle_id', '未知'))}</td></tr>
-        <tr><td>版本</td><td>{basic.get('version_name', basic.get('version', '未知'))} ({basic.get('version_code', basic.get('build', '未知'))})</td></tr>
-        <tr><td>最低系统版本</td><td>{basic.get('min_sdk', basic.get('min_ios', '未知'))}</td></tr>
-        <tr><td>声明权限数</td><td>{len(permissions)}</td></tr>
-        <tr><td>安装包指纹</td><td style="font-family:var(--mono,monospace);font-size:12px;word-break:break-all">{artifact.get('sha256', '') or '未计算'}</td></tr>
-        <tr><td>文件大小</td><td>{'%.1f MB' % (artifact.get('size_bytes', 0) / 1048576.0) if artifact.get('size_bytes') else '未知'}</td></tr>
-        <tr><td>规则集指纹</td><td style="font-family:var(--mono,monospace);font-size:12px;word-break:break-all" title="与 tools/rule_lock.py status 打印的 combined 同口径">{ruleset.get('sha256', '') or '未记录'}<span style="font-family:inherit;color:#7a7a7a;margin-left:6px">（{ruleset.get('rules', 0) or 0} 条规则 / {ruleset.get('rule_files', 0) or 0} 个规则文件）</span></td></tr>
-    </table>
-</div>
-
-<!-- 详细检测结果 -->
-<div class="card">
-    <h2>详细检测结果</h2>
+    <h2>{report_sections.heading('details')}</h2>
     <div class="filter-bar">
         <button class="filter-btn active" onclick="filterIssues('all')">全部 ({total})</button>
         <button class="filter-btn" onclick="filterIssues('high')">高风险 ({high})</button>
@@ -410,9 +408,9 @@ body {{
     <div id="issue-list"></div>
 </div>
 
-<!-- 声明权限清单 -->
+<!-- 四、声明权限清单 -->
 <div class="card">
-    <h2>声明权限清单 ({len(permissions)})</h2>
+    <h2>{report_sections.heading('permissions')}（{len(permissions)}）</h2>
     <div class="perm-tags">
         {''.join(f'<span class="perm-tag">{p}</span>' for p in permissions)}
     </div>
@@ -422,19 +420,21 @@ body {{
 
 {privacy_section}
 
-{sec_section}
+{prio_section}
 
-<!-- 整改建议汇总 -->
+<!-- 七、整改建议汇总 -->
 <div class="card">
-    <h2>整改建议汇总</h2>
+    <h2>{report_sections.heading('remediation')}</h2>
     <div id="suggestion-list"></div>
 </div>
 
+{sec_section}
+
 {owasp_section}
 
-<!-- 免责声明 -->
+<!-- 十、免责声明 -->
 <div class="card">
-    <h2>免责声明</h2>
+    <h2>{report_sections.heading('disclaimer')}</h2>
     <p style="font-size:12px;color:#666;">{disclaimer_html}</p>
 </div>
 
@@ -595,7 +595,10 @@ renderSuggestions();
         这里按证据级别排，第四档（归不到本包）再标一列归属，指向该去问谁。
         """
         if not rows:
-            return ""
+            return ('<div class="card"><h2>%s（0）</h2>'
+                    '<p class="sec-note">未在应用自有代码中检测到与声明权限对应的申请点；'
+                    '这不等于应用不使用这些权限，可能通过第三方 SDK 或动态下发调用。</p></div>'
+                    % report_sections.heading("perm_map"))
 
         stat = permission_view.level_counts(rows)
         brief = "、".join("%s %d" % (k, stat[k]) for k in permission_view.LEVEL_ORDER if k in stat)
@@ -624,7 +627,7 @@ renderSuggestions();
 
         return """
 <div class="card">
-    <h2>权限申请点对照表 (%d)</h2>
+    <h2>%s（%d）</h2>
     <p style="font-size:13px;color:#666;margin:-4px 0 14px">
         %s。「方法级精确」指同一个方法体里既调了 <code>requestPermissions</code>、又出现这条权限名；
         归不到本包代码的条目看「归属」列——混淆短名仍是自家代码，第三方 SDK 则要去问厂商。
@@ -639,22 +642,24 @@ renderSuggestions();
         </tbody>
     </table>
 </div>
-""" % (len(rows), brief, "\n            ".join(body))
+""" % (report_sections.heading("perm_map"), len(rows), brief, "\n            ".join(body))
 
     def _security_section(self, sec):
         """组件与硬编码密钥：与规则命中分开陈述，不进风险统计。"""
         if not sec:
-            return ""
+            return ('<div class="card"><h2>%s</h2>'
+                    '<p class="sec-note">本节未执行：本次扫描没有产出组件与密钥数据。</p></div>'
+                    % report_sections.heading("components"))
         esc = html_lib.escape
         if sec.get("error"):
-            return ('<div class="card"><h2>组件与硬编码密钥</h2>'
+            return ('<div class="card"><h2>%s</h2>'
                     '<p class="sec-note">本节未执行：%s。规则检测结果不受影响。</p></div>'
-                    % esc(str(sec["error"])))
+                    % (report_sections.heading("components"), esc(str(sec["error"]))))
         db = sec.get("db") or {}
         comps = sec.get("components") or []
         vul = sec.get("vulnerabilities") or {}
         secs = sec.get("hardcoded_secrets") or {}
-        parts = ['<div class="card"><h2>组件与硬编码密钥</h2>']
+        parts = ['<div class="card"><h2>%s</h2>' % report_sections.heading("components")]
         parts.append(
             '<p class="sec-note">组件存在性依据 APK 类描述符里的包路径（边界匹配，非子串）。'
             '本地漏洞库快照：%s 个组件 / %s 条 CVE（%s）。'
@@ -726,7 +731,7 @@ renderSuggestions();
             body = ('<p class="evidence-note">未在安装包中检测到明显的隐私政策文件。'
                     '这不等于应用没有隐私政策——很多应用是运行时从网络加载；'
                     '建议确认应用内与官网入口是否可达、内容是否与实际收集行为一致。</p>')
-        return '<div class="card"><h2>隐私政策文件检测</h2>%s</div>' % body
+        return '<div class="card"><h2>%s</h2>%s</div>' % (report_sections.heading("privacy_policy"), body)
 
     def _owasp_section(self, scan_data, results):
         """OWASP 映射：按规则 ID 显式映射算命中数，10 行全部带依据。"""
@@ -736,11 +741,12 @@ renderSuggestions();
                 html_lib.escape(r["code"]), html_lib.escape(r["name"]),
                 html_lib.escape(r["status"]), html_lib.escape(r["detail"]))
             for r in rows)
-        return ('<div class="card"><h2>OWASP Mobile Top 10 映射</h2>'
+        return ('<div class="card"><h2>%s</h2>'
                 '<p class="evidence-note">%s</p>'
                 '<table><thead><tr><th>编号</th><th>风险名称</th><th>状态</th><th>依据</th></tr></thead>'
                 '<tbody>%s</tbody></table></div>'
-                % (html_lib.escape(report_sections.OWASP_BASIS), tr))
+                % (report_sections.heading("owasp"),
+                   html_lib.escape(report_sections.OWASP_BASIS), tr))
 
     def _pct(self, value, total):
         """计算百分比"""

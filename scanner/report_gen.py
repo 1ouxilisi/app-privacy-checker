@@ -313,7 +313,7 @@ class ReportGenerator:
             self.doc.add_paragraph()
 
         # 四、声明权限清单
-        self.add_heading("四、声明权限清单", level=1)
+        self.add_heading(report_sections.heading("permissions"), level=1)
         permissions = scan_data.get("permissions", [])
         if permissions:
             perm_rows = [[i + 1, p] for i, p in enumerate(sorted(permissions))]
@@ -322,15 +322,15 @@ class ReportGenerator:
             self.add_paragraph("未检测到声明权限。")
         self.doc.add_paragraph()
 
-        # 4.1 权限申请点对照表：声明是「都声明了」，这张表回答「哪条是自己代码在申请」
+        # 五、权限申请点对照表：声明是「都声明了」，这张表回答「哪条是自己代码在申请」
         _pkg = (scan_data.get("basic_info") or {}).get("package_name") or \
                (scan_data.get("basic_info") or {}).get("bundle_id") or ""
         _perm_rows = permission_view.permission_rows(results, _pkg)
+        self.add_heading("%s（%d）" % (report_sections.heading("perm_map"), len(_perm_rows)), level=1)
         if _perm_rows:
             _stat = permission_view.level_counts(_perm_rows)
             _brief = "、".join("%s %d" % (k, _stat[k])
                               for k in permission_view.LEVEL_ORDER if k in _stat)
-            self.add_heading("权限申请点对照表 (%d)" % len(_perm_rows), level=2)
             self.add_paragraph(
                 "%s。「方法级精确」指同一个方法体里既调了 requestPermissions、又出现这条权限名；"
                 "归不到本包代码的条目看「归属」列——混淆短名仍是自家代码，第三方 SDK 则要去问厂商。"
@@ -345,10 +345,13 @@ class ReportGenerator:
                     "、".join(permission_view.displayed_origins(_row)) or "—",
                 ])
             self.add_table(["权限", "风险", "证据级别", "申请 / 引用的类", "归属"], _rows)
-            self.doc.add_paragraph()
+        else:
+            self.add_paragraph("未在应用自有代码中检测到与声明权限对应的申请点；"
+                               "这不等于应用不使用这些权限，可能通过第三方 SDK 或动态下发调用。")
+        self.doc.add_paragraph()
 
-        # 五、隐私政策文件检测
-        self.add_heading("五、隐私政策文件检测", level=1)
+        # 六、隐私政策文件检测
+        self.add_heading(report_sections.heading("privacy_policy"), level=1)
         privacy_files = scan_data.get("privacy_policy_files", [])
         if privacy_files:
             self.add_paragraph("检测到以下可能的隐私政策相关文件：")
@@ -359,8 +362,8 @@ class ReportGenerator:
                                 color=self.RISK_COLORS["medium"])
         self.doc.add_paragraph()
 
-        # 六、整改建议汇总
-        self.add_heading("六、整改建议汇总", level=1)
+        # 七、整改建议汇总
+        self.add_heading(report_sections.heading("remediation"), level=1)
         suggestions = [r for r in sorted_results if r.get("suggestion")]
         if suggestions:
             for idx, r in enumerate(suggestions, 1):
@@ -369,8 +372,8 @@ class ReportGenerator:
             self.add_paragraph("暂无整改建议。")
         self.doc.add_paragraph()
 
-        # 七、组件与硬编码密钥（证据可复核，不进风险统计）
-        self.add_heading("七、组件与硬编码密钥", level=1)
+        # 八、组件与硬编码密钥（证据可复核，不进风险统计）
+        self.add_heading(report_sections.heading("components"), level=1)
         _sec = scan_data.get("security") or {}
         if _sec.get("error"):
             self.add_paragraph("本节未执行：%s。规则检测结果不受影响。" % _sec["error"],
@@ -429,8 +432,8 @@ class ReportGenerator:
                 % (_secs.get("scanned_strings", 0), _secs.get("count", 0)))
         self.doc.add_paragraph()
 
-        # 八、OWASP Mobile Top 10 映射（与 PDF/HTML/Markdown 同源，按规则 ID 显式映射）
-        self.add_heading("八、OWASP Mobile Top 10 映射", level=1)
+        # 九、OWASP Mobile Top 10 映射（与 PDF/HTML/Markdown 同源，按规则 ID 显式映射）
+        self.add_heading(report_sections.heading("owasp"), level=1)
         self.add_paragraph(report_sections.OWASP_BASIS)
         self.add_table(
             ["编号", "风险名称", "状态", "依据"],
@@ -438,8 +441,8 @@ class ReportGenerator:
              for row in report_sections.owasp_rows(scan_data, sorted_results)])
         self.doc.add_paragraph()
 
-        # 免责声明
-        self.add_heading("免责声明", level=1)
+        # 十、免责声明
+        self.add_heading(report_sections.heading("disclaimer"), level=1)
         disclaimer = report_sections.disclaimer_text(self.TOOL_NAME, self.VERSION)
         self.add_paragraph(disclaimer)
 

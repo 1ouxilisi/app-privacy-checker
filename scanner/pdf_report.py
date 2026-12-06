@@ -307,24 +307,14 @@ class PDFReportGenerator:
         # ========== 目录 ==========
         story.append(Paragraph("目录", styles["heading1"]))
         story.append(Spacer(1, 0.5 * cm))
-        toc_items = [
-            "一、检测概述",
-            "二、检测结果详情",
-            "三、风险统计与分析",
-            "四、声明权限清单",
-            "五、权限申请点对照表",
-            "六、隐私政策文件检测",
-            "七、组件与硬编码密钥",
-            "八、整改建议",
-            "九、OWASP Mobile Top 10 映射",
-            "十、附录",
-        ]
+        toc_items = [text for _, text in report_sections.numbered_sections()]
         for item in toc_items:
             story.append(Paragraph(item, styles["body"]))
         story.append(PageBreak())
 
+        # ========== 一、应用基本信息 ==========
         # ========== 一、检测概述 ==========
-        h1("一、检测概述", "app_info", "summary")
+        h1(report_sections.heading("app_info"), "app_info")
         story.append(Paragraph(
             f"本报告由 {self.company_name} 生成，对应用 <b>{app_name}</b> "
             f"（包名: {package_name}，版本: {version}，平台: {platform}）"
@@ -343,6 +333,9 @@ class PDFReportGenerator:
         ))
         story.append(Spacer(1, 0.5 * cm))
 
+        story.append(PageBreak())
+
+        h1(report_sections.heading("summary"), "summary")
         # 整改顺序：风险等级说"多严重"，这一节说"先动哪"
         _pk = scan_data.get("packer") or {}
         prio_rows = priority.assign(results, packer_limited=_pk.get("static_complete") is False)
@@ -378,45 +371,6 @@ class PDFReportGenerator:
                 "本包没有 P0：高风险项为 0，或高风险项的调用方还没落到自有代码，"
                 "先看 P1 条目（共 %d 条）。" % prio_stat.get("P1", 0), styles["body"]))
         story.append(Spacer(1, 0.3 * cm))
-
-        # ========== 二、检测结果详情 ==========
-        h1("二、检测结果详情", "details")
-
-        # 按风险等级排序
-        risk_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
-        sorted_results = sorted(results, key=lambda x: risk_order.get(x.get("risk_level", "info"), 99))
-
-        for i, r in enumerate(sorted_results, 1):
-            risk = r.get("risk_level", "info")
-            risk_color = RISK_COLORS.get(risk, grey)
-            risk_label = RISK_LABELS.get(risk, risk)
-
-            item_story = []
-            item_story.append(Paragraph(
-                f"{i}. [{risk_label}] {r.get('name', '未知')}",
-                styles["heading2"]
-            ))
-            item_story.append(Paragraph(f"<b>规则ID：</b>{r.get('id', '')}", styles["body"]))
-            item_story.append(Paragraph(f"<b>问题描述：</b>{r.get('description', '')}", styles["body"]))
-            if r.get("legal_basis"):
-                item_story.append(Paragraph(f"<b>法规依据：</b>{r['legal_basis']}", styles["body"]))
-            if r.get("matched_items"):
-                item_story.append(Paragraph("<b>检测证据：</b>", styles["body"]))
-                for m in r["matched_items"][:5]:
-                    item_story.append(Paragraph(f"&nbsp;&nbsp;&nbsp;&nbsp;• {m}", styles["small"]))
-            if r.get("suggestion"):
-                item_story.append(Paragraph(
-                    f"<b>整改建议：</b><font color='#27AE60'>{r['suggestion']}</font>",
-                    styles["body"]
-                ))
-            item_story.append(Spacer(1, 0.3 * cm))
-
-            story.append(KeepTogether(item_story))
-
-        story.append(PageBreak())
-
-        # ========== 三、风险统计与分析 ==========
-        h1("三、风险统计与分析")
 
         # 按类别统计
         category_stats = defaultdict(int)
@@ -456,9 +410,43 @@ class PDFReportGenerator:
             story.append(Spacer(1, 0.5 * cm))
 
         story.append(PageBreak())
+        # ========== 二、检测结果详情 ==========
+        h1(report_sections.heading("details"), "details")
 
+        # 按风险等级排序
+        risk_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
+        sorted_results = sorted(results, key=lambda x: risk_order.get(x.get("risk_level", "info"), 99))
+
+        for i, r in enumerate(sorted_results, 1):
+            risk = r.get("risk_level", "info")
+            risk_color = RISK_COLORS.get(risk, grey)
+            risk_label = RISK_LABELS.get(risk, risk)
+
+            item_story = []
+            item_story.append(Paragraph(
+                f"{i}. [{risk_label}] {r.get('name', '未知')}",
+                styles["heading2"]
+            ))
+            item_story.append(Paragraph(f"<b>规则ID：</b>{r.get('id', '')}", styles["body"]))
+            item_story.append(Paragraph(f"<b>问题描述：</b>{r.get('description', '')}", styles["body"]))
+            if r.get("legal_basis"):
+                item_story.append(Paragraph(f"<b>法规依据：</b>{r['legal_basis']}", styles["body"]))
+            if r.get("matched_items"):
+                item_story.append(Paragraph("<b>检测证据：</b>", styles["body"]))
+                for m in r["matched_items"][:5]:
+                    item_story.append(Paragraph(f"&nbsp;&nbsp;&nbsp;&nbsp;• {m}", styles["small"]))
+            if r.get("suggestion"):
+                item_story.append(Paragraph(
+                    f"<b>整改建议：</b><font color='#27AE60'>{r['suggestion']}</font>",
+                    styles["body"]
+                ))
+            item_story.append(Spacer(1, 0.3 * cm))
+
+            story.append(KeepTogether(item_story))
+
+        story.append(PageBreak())
         # ========== 四、声明权限清单 ==========
-        h1("四、声明权限清单", "permissions")
+        h1(report_sections.heading("permissions"), "permissions")
         perms = report_sections.declared_permissions(scan_data)
         if perms:
             story.append(Paragraph("Manifest 中声明了 %d 条权限：" % len(perms), styles["body"]))
@@ -468,9 +456,8 @@ class PDFReportGenerator:
         else:
             story.append(Paragraph("未检测到声明权限。", styles["body"]))
         story.append(Spacer(1, 0.4 * cm))
-
         # ========== 五、权限申请点对照表 ==========
-        h1("五、权限申请点对照表", "perm_map")
+        h1(report_sections.heading("perm_map"), "perm_map")
         perm_rows = report_sections.permission_map_rows(scan_data, results)
         story.append(Paragraph(
             "这张表回答的是「声明的权限里，哪条是应用自己代码在申请、证据到哪一级」，"
@@ -491,9 +478,8 @@ class PDFReportGenerator:
         else:
             story.append(Paragraph("结果里没有权限类条目。", styles["body"]))
         story.append(Spacer(1, 0.4 * cm))
-
         # ========== 六、隐私政策文件检测 ==========
-        h1("六、隐私政策文件检测", "privacy_policy")
+        h1(report_sections.heading("privacy_policy"), "privacy_policy")
         privacy_files = report_sections.privacy_policy_files(scan_data)
         if privacy_files:
             story.append(Paragraph("检测到以下可能是隐私政策的文件（%d 个）：" % len(privacy_files),
@@ -506,9 +492,44 @@ class PDFReportGenerator:
                 "很多应用是在运行时从网络加载；建议确认应用内与官网的隐私政策入口是否可达、"
                 "内容是否与实际收集行为一致。", styles["body"]))
         story.append(Spacer(1, 0.4 * cm))
+        h1(report_sections.heading("remediation"), "remediation")
+        story.append(Paragraph(
+            "根据检测结果，建议按以下优先级进行整改：",
+            styles["body"]
+        ))
+
+        # 高风险整改建议
+        high_results = [r for r in sorted_results if r.get("risk_level") == "high"]
+        if high_results:
+            story.append(Paragraph("【高优先级 - 高风险问题】", styles["heading2"]))
+            story.append(Paragraph(
+                "高风险问题可能导致严重的合规风险，应立即整改：",
+                styles["body"]
+            ))
+            for r in high_results[:10]:
+                story.append(Paragraph(
+                    f"• <b>{r.get('name', '')}</b>：{r.get('suggestion', '')[:80]}",
+                    styles["body"]
+                ))
+
+        # 中风险整改建议
+        medium_results = [r for r in sorted_results if r.get("risk_level") == "medium"]
+        if medium_results:
+            story.append(Paragraph("【中优先级 - 中风险问题】", styles["heading2"]))
+            story.append(Paragraph(
+                "中风险问题应在合理期限内整改：",
+                styles["body"]
+            ))
+            for r in medium_results[:10]:
+                story.append(Paragraph(
+                    f"• <b>{r.get('name', '')}</b>：{r.get('suggestion', '')[:80]}",
+                    styles["body"]
+                ))
+
+        story.append(PageBreak())
 
         # ========== 七、组件与硬编码密钥 ==========
-        h1("七、组件与硬编码密钥", "components")
+        h1(report_sections.heading("components"), "components")
         sec = report_sections.security_view(scan_data)
         if not sec:
             story.append(Paragraph("本节未执行：本次扫描结果里没有组件数据。", styles["body"]))
@@ -557,44 +578,8 @@ class PDFReportGenerator:
         story.append(PageBreak())
 
         # ========== 八、整改建议 ==========
-        h1("八、整改建议", "remediation")
-        story.append(Paragraph(
-            "根据检测结果，建议按以下优先级进行整改：",
-            styles["body"]
-        ))
-
-        # 高风险整改建议
-        high_results = [r for r in sorted_results if r.get("risk_level") == "high"]
-        if high_results:
-            story.append(Paragraph("【高优先级 - 高风险问题】", styles["heading2"]))
-            story.append(Paragraph(
-                "高风险问题可能导致严重的合规风险，应立即整改：",
-                styles["body"]
-            ))
-            for r in high_results[:10]:
-                story.append(Paragraph(
-                    f"• <b>{r.get('name', '')}</b>：{r.get('suggestion', '')[:80]}",
-                    styles["body"]
-                ))
-
-        # 中风险整改建议
-        medium_results = [r for r in sorted_results if r.get("risk_level") == "medium"]
-        if medium_results:
-            story.append(Paragraph("【中优先级 - 中风险问题】", styles["heading2"]))
-            story.append(Paragraph(
-                "中风险问题应在合理期限内整改：",
-                styles["body"]
-            ))
-            for r in medium_results[:10]:
-                story.append(Paragraph(
-                    f"• <b>{r.get('name', '')}</b>：{r.get('suggestion', '')[:80]}",
-                    styles["body"]
-                ))
-
-        story.append(PageBreak())
-
         # ========== 九、OWASP Mobile Top 10 映射 ==========
-        h1("九、OWASP Mobile Top 10 映射", "owasp")
+        h1(report_sections.heading("owasp"), "owasp")
         story.append(Paragraph(
             "逐类给出本次静态检测的命中情况（不是整表「需人工确认」）：", styles["body"]))
         story.append(Spacer(1, 0.2 * cm))
@@ -604,9 +589,8 @@ class PDFReportGenerator:
         story.append(tbl(owasp_data, [1.5 * cm, 4.2 * cm, 3.6 * cm, 7.7 * cm], fs=8))
         story.append(Spacer(1, 0.3 * cm))
         story.append(Paragraph(report_sections.OWASP_BASIS, styles["small"]))
-
         # ========== 十、附录 ==========
-        h1("十、附录", "disclaimer")
+        h1(report_sections.heading("disclaimer"), "disclaimer")
         story.append(Paragraph(
             f"报告生成工具：{self.company_name} v{__version__}",
             styles["body"]
@@ -615,7 +599,6 @@ class PDFReportGenerator:
             f"报告生成时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
             styles["body"]
         ))
-        h2("免责声明")
         story.append(Paragraph(
             report_sections.disclaimer_text(self.company_name, __version__),
             styles["small"]

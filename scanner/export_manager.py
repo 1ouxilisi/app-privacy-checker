@@ -370,7 +370,7 @@ class ExportManager:
 
         lines.append("# App 隐私合规检测报告")
         lines.append("")
-        lines.append("## 一、应用基本信息")
+        lines.append("## " + report_sections.heading("app_info"))
         lines.append("")
         lines.append("| 项 | 值 |")
         lines.append("|---|---|")
@@ -394,7 +394,7 @@ class ExportManager:
             lines.append("> 未纳入扫描的代码容器：%s" % "；".join(
                 str(x) for x in _packer(scan_data)["coverage_gaps"][:3]))
             lines.append("")
-        lines.append("## 二、检测结果汇总")
+        lines.append("## " + report_sections.heading("summary"))
         lines.append("")
         lines.append("| 高风险 | 中风险 | 低风险 | 提示 | 合计 |")
         lines.append("|---|---|---|---|---|")
@@ -402,7 +402,7 @@ class ExportManager:
             summary.get("high", 0), summary.get("medium", 0), summary.get("low", 0),
             summary.get("info", 0), summary.get("total", 0)))
         lines.append("")
-        lines.append("## 三、详细检测结果")
+        lines.append("## " + report_sections.heading("details"))
         lines.append("")
         lines.append("| 编号 | 检测项 | 类型 | 风险 | 匹配数 | 证据（前 3 条） | 调用点（应用自有代码） | 法规依据 | 整改建议 |")
         lines.append("|---|---|---|---|---|---|---|---|---|")
@@ -432,7 +432,7 @@ class ExportManager:
         # 所以组件带上库名前缀（客户可拿类名去 APK 里验），CVE 全部标明"需版本确认"。
         # 四、声明权限清单：Manifest 事实，与「谁在申请」分两节
         _perms = report_sections.declared_permissions(scan_data)
-        lines.append("## 四、声明权限清单（%d）" % len(_perms))
+        lines.append("## %s（%d）" % (report_sections.heading("permissions"), len(_perms)))
         lines.append("")
         if _perms:
             for _p in _perms:
@@ -443,7 +443,7 @@ class ExportManager:
 
         # 五、权限申请点对照表
         _pmap = report_sections.permission_map_rows(scan_data, results)
-        lines.append("## 五、权限申请点对照表（%d）" % len(_pmap))
+        lines.append("## %s（%d）" % (report_sections.heading("perm_map"), len(_pmap)))
         lines.append("")
         if _pmap:
             lines.append("| 权限 | 风险 | 证据级别 | 申请 / 引用的类（前 2 个） | 归属 |")
@@ -462,7 +462,7 @@ class ExportManager:
 
         # 六、隐私政策文件检测
         _ppf = report_sections.privacy_policy_files(scan_data)
-        lines.append("## 六、隐私政策文件检测")
+        lines.append("## " + report_sections.heading("privacy_policy"))
         lines.append("")
         if _ppf:
             lines.append("检测到 %d 个可能是隐私政策的文件：" % len(_ppf))
@@ -477,7 +477,7 @@ class ExportManager:
 
         # 七、整改建议汇总
         _rem = report_sections.remediation_rows(results)
-        lines.append("## 七、整改建议汇总（%d）" % len(_rem))
+        lines.append("## %s（%d）" % (report_sections.heading("remediation"), len(_rem)))
         lines.append("")
         if _rem:
             for _i, _r in enumerate(_rem, 1):
@@ -496,7 +496,7 @@ class ExportManager:
             def mcell(v):
                 return str(v if v is not None else "").replace("|", "\\|").replace("\n", " ")
 
-            lines.append("## 八、组件与硬编码密钥")
+            lines.append("## " + report_sections.heading("components"))
             lines.append("")
             lines.append("> 组件按类描述符包路径边界匹配（非子串）；库内 CVE 全部列为**需版本确认**，"
                          "`confirmed_affected=%s`，不计入上面的高/中/低风险统计；"
@@ -564,7 +564,7 @@ class ExportManager:
             lines.append("")
 
         # 九、OWASP Mobile Top 10 映射：逐类给命中与依据，不是整表「需人工确认」
-        lines.append("## 九、OWASP Mobile Top 10 映射")
+        lines.append("## " + report_sections.heading("owasp"))
         lines.append("")
         lines.append("> " + report_sections.OWASP_BASIS)
         lines.append("")
@@ -576,7 +576,7 @@ class ExportManager:
         lines.append("")
 
         # 十、免责声明
-        lines.append("## 十、免责声明")
+        lines.append("## " + report_sections.heading("disclaimer"))
         lines.append("")
         lines.append(report_sections.disclaimer_text("App 隐私合规检测工具", TOOL_VERSION))
         lines.append("")
@@ -626,7 +626,7 @@ class ExportManager:
         story = []
         story.append(Paragraph("App 隐私合规检测报告", h1))
         story.append(Spacer(1, 6))
-        story.append(Paragraph("一、应用基本信息", h2))
+        story.append(Paragraph(report_sections.heading("app_info"), h2))
         story.append(Paragraph("应用：%s　包名：%s　版本：%s" % (
             basic.get("app_name", "-"),
             basic.get("package_name", basic.get("bundle_id", "-")),
@@ -660,6 +660,79 @@ class ExportManager:
             ]))
             story.append(box)
             story.append(Spacer(1, 10))
+
+        diag = scan_data.get("parse_diagnostics") or {}
+        fx = (scan_data.get("fast_index") or {}).get("stats") or scan_data.get("fast_index") or {}
+        is_fast = scan_data.get("scan_mode") == "fast-large"
+        scope = [
+            ["解析模式", "fast-large（快速索引，不解析字节码）" if is_fast
+             else "standard（androguard 全量解析）"],
+            ["规则条数", str(scan_data.get("rule_count") or _rule_total())],
+        ]
+        _art = scan_data.get("artifact") or {}
+        if _art.get("sha256"):
+            scope.append(["安装包指纹", "sha256 %s" % _art["sha256"]])
+        if _art.get("size_bytes"):
+            scope.append(["文件大小", "%.1f MB（%d 字节）" % (
+                _art["size_bytes"] / 1048576.0, _art["size_bytes"])])
+        _rs = scan_data.get("ruleset") or {}
+        scope.append(["规则集指纹",
+                      ruleset.describe(_rs) if _rs.get("sha256") else "未记录"])
+        scope.extend([[k, v] for k, v in _packer_rows(_packer(scan_data))])
+        scope.extend([
+            ["DEX 文件数", str(diag.get("dex_files", fx.get("dex_files", "-")))],
+            ["解析类数", str(diag.get("classes", fx.get("classes", "-")))],
+        ])
+        if is_fast and fx.get("method_table"):
+            scope.append(["方法表总条数（method_ids）", str(fx.get("method_table"))])
+            scope.append(["参与匹配的方法数（规则预筛后）", str(fx.get("methods_kept", "-"))])
+        else:
+            scope.append(["参与匹配的方法数", str(diag.get("methods", fx.get("methods_kept", "-")))])
+        if is_fast and fx.get("string_table"):
+            scope.append(["字符串表总条数（string_ids）", str(fx.get("string_table"))])
+            scope.append(["参与匹配的字符串数（规则预筛后）", str(fx.get("strings_kept", "-"))])
+        else:
+            scope.append(["参与匹配的字符串数", str(diag.get("strings", fx.get("strings_kept", "-")))])
+        scope.append(["解析异常条数", str(diag.get("parse_errors", 0))])
+        story.append(Paragraph("<b>扫描范围与规则集（可复核）</b>", body))
+        st = Table([[Paragraph("<b>%s</b>" % k, body), Paragraph(v, body)] for k, v in scope],
+                   colWidths=[46 * mm, 128 * mm])
+        st.setStyle(TableStyle([
+            ("FONTNAME", (0, 0), (-1, -1), font),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D9D9D9")),
+            ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F2F5FA")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(st)
+        story.append(Spacer(1, 6))
+        _gaps = _packer(scan_data).get("coverage_gaps") or []
+        if _gaps:
+            story.append(Paragraph(
+                "未纳入扫描的代码容器：%s。这些容器由应用在运行时自行加载，"
+                "DEX 静态扫描覆盖不到；如需结论完整，可单独提交该容器或做运行时采集。"
+                % "；".join(str(x) for x in _gaps[:3]).replace("&", "&amp;").replace("<", "&lt;"),
+                small))
+            story.append(Spacer(1, 4))
+        if is_fast:
+            story.append(Paragraph(
+                "方法为何远少于方法表：fast-large 不解析字节码，先用全部 api / code 规则（含"
+                "“调用但未声明权限”的 api 模式）与全部 string 规则的字面量合成两个并集正则，"
+                "对 method_ids / string_ids 各筛一遍，命中的才进入规则匹配。“参与匹配”就是这个"
+                "预筛后的集合，因此天然小于方法表总数。<b>预筛是按规则全集生成的，不是抽样</b>："
+                "任何能被规则命中的条目都必然通过预筛，不存在“筛掉就漏报”。", small))
+            story.append(Spacer(1, 4))
+        story.append(Paragraph(
+            "复核方法：同一条命中的规则 ID 在 JSON 报告的 results[].rule_id 里逐条可查；"
+            "parse_errors 为 0 表示解析过程没有静默丢类。", small))
+        story.append(PageBreak())
+
+        # 声明权限清单：Manifest 事实，与「谁在申请」分成两节，避免把声明当采集
+        _declared = [p.get("name") if isinstance(p, dict) else p
+                     for p in (scan_data.get("permissions") or [])]
+        _declared = [str(p) for p in _declared if p]
+        story.append(PageBreak())
 
         story.append(Paragraph("二、检测结果汇总", h2))
         sum_rows = [["高风险", "中风险", "低风险", "提示", "合计"],
@@ -717,77 +790,59 @@ class ExportManager:
                 % prio_stat.get("P1", 0), small))
         story.append(Spacer(1, 8))
 
-        diag = scan_data.get("parse_diagnostics") or {}
-        fx = (scan_data.get("fast_index") or {}).get("stats") or scan_data.get("fast_index") or {}
-        is_fast = scan_data.get("scan_mode") == "fast-large"
-        scope = [
-            ["解析模式", "fast-large（快速索引，不解析字节码）" if is_fast
-             else "standard（androguard 全量解析）"],
-            ["规则条数", str(scan_data.get("rule_count") or _rule_total())],
-        ]
-        _art = scan_data.get("artifact") or {}
-        if _art.get("sha256"):
-            scope.append(["安装包指纹", "sha256 %s" % _art["sha256"]])
-        if _art.get("size_bytes"):
-            scope.append(["文件大小", "%.1f MB（%d 字节）" % (
-                _art["size_bytes"] / 1048576.0, _art["size_bytes"])])
-        _rs = scan_data.get("ruleset") or {}
-        scope.append(["规则集指纹",
-                      ruleset.describe(_rs) if _rs.get("sha256") else "未记录"])
-        scope.extend([[k, v] for k, v in _packer_rows(_packer(scan_data))])
-        scope.extend([
-            ["DEX 文件数", str(diag.get("dex_files", fx.get("dex_files", "-")))],
-            ["解析类数", str(diag.get("classes", fx.get("classes", "-")))],
-        ])
-        if is_fast and fx.get("method_table"):
-            scope.append(["方法表总条数（method_ids）", str(fx.get("method_table"))])
-            scope.append(["参与匹配的方法数（规则预筛后）", str(fx.get("methods_kept", "-"))])
-        else:
-            scope.append(["参与匹配的方法数", str(diag.get("methods", fx.get("methods_kept", "-")))])
-        if is_fast and fx.get("string_table"):
-            scope.append(["字符串表总条数（string_ids）", str(fx.get("string_table"))])
-            scope.append(["参与匹配的字符串数（规则预筛后）", str(fx.get("strings_kept", "-"))])
-        else:
-            scope.append(["参与匹配的字符串数", str(diag.get("strings", fx.get("strings_kept", "-")))])
-        scope.append(["解析异常条数", str(diag.get("parse_errors", 0))])
-        story.append(Paragraph("三、检测范围（可复核）", h2))
-        st = Table([[Paragraph("<b>%s</b>" % k, body), Paragraph(v, body)] for k, v in scope],
-                   colWidths=[46 * mm, 128 * mm])
-        st.setStyle(TableStyle([
+        story.append(PageBreak())
+
+        story.append(Paragraph(report_sections.heading("details"), h2))
+        header = ["编号 / 命中", "检测项与证据", "风险", "法规依据 / 整改建议"]
+        risk_color = {"high": colors.HexColor("#C00000"), "medium": colors.HexColor("#C55A11"),
+                      "low": colors.HexColor("#7F7F7F"), "info": colors.HexColor("#7F7F7F")}
+        rows = [[Paragraph("<b>%s</b>" % h, body) for h in header]]
+        risk_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
+        for r in sorted(results, key=lambda x: risk_order.get(x.get("risk_level", "info"), 99)):
+            detail = "<b>%s</b><br/>%s" % (
+                (r.get("legal_basis") or "-").replace("&", "&amp;").replace("<", "&lt;"),
+                (r.get("suggestion") or "").replace("&", "&amp;").replace("<", "&lt;"))
+            rl = r.get("risk_level", "info")
+            risk_style = ParagraphStyle("risk_%s" % rl, parent=body,
+                                        textColor=risk_color.get(rl, colors.grey))
+
+            # 证据：附原始命中物（类描述符 -> 方法名 / 权限串 / SDK 特征前缀），最多 3 条
+            ev_items = [str(x) for x in (r.get("matched_items") or [])][:3]
+            ev_html = ""
+            if ev_items:
+                shown = []
+                for x in ev_items:
+                    x = x.replace("&", "&amp;").replace("<", "&lt;")
+                    if len(x) > 58:
+                        x = x[:56] + "…"
+                    shown.append(x)
+                more = r.get("match_count", 0) - len(ev_items)
+                tail = "（另 %d 处）" % more if more and more > 0 else ""
+                ev_html = "<br/><font size=6.8 color='#6B6B6B'>证据：%s%s</font>" % (
+                    "；".join(shown), tail)
+
+            rows.append([
+                Paragraph("%s<br/><font size=7 color='#7F7F7F'>命中 %s 处%s</font>" % (
+                    r.get("id", ""), r.get("match_count", 0),
+                    ("　" + prio_by_id[r.get("id")]) if prio_by_id.get(r.get("id")) else ""), body),
+                Paragraph((r.get("name") or "").replace("&", "&amp;").replace("<", "&lt;") + ev_html,
+                          body),
+                Paragraph("<b>%s</b>" % (r.get("risk_level_cn") or ""), risk_style),
+                Paragraph(detail, body),
+            ])
+        t2 = Table(rows, colWidths=[24 * mm, 46 * mm, 15 * mm, 89 * mm], repeatRows=1)
+        t2.setStyle(TableStyle([
             ("FONTNAME", (0, 0), (-1, -1), font),
+            ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4472C4")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
             ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D9D9D9")),
-            ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F2F5FA")),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ("TOPPADDING", (0, 0), (-1, -1), 4),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]))
-        story.append(st)
-        story.append(Spacer(1, 6))
-        _gaps = _packer(scan_data).get("coverage_gaps") or []
-        if _gaps:
-            story.append(Paragraph(
-                "未纳入扫描的代码容器：%s。这些容器由应用在运行时自行加载，"
-                "DEX 静态扫描覆盖不到；如需结论完整，可单独提交该容器或做运行时采集。"
-                % "；".join(str(x) for x in _gaps[:3]).replace("&", "&amp;").replace("<", "&lt;"),
-                small))
-            story.append(Spacer(1, 4))
-        if is_fast:
-            story.append(Paragraph(
-                "方法为何远少于方法表：fast-large 不解析字节码，先用全部 api / code 规则（含"
-                "“调用但未声明权限”的 api 模式）与全部 string 规则的字面量合成两个并集正则，"
-                "对 method_ids / string_ids 各筛一遍，命中的才进入规则匹配。“参与匹配”就是这个"
-                "预筛后的集合，因此天然小于方法表总数。<b>预筛是按规则全集生成的，不是抽样</b>："
-                "任何能被规则命中的条目都必然通过预筛，不存在“筛掉就漏报”。", small))
-            story.append(Spacer(1, 4))
-        story.append(Paragraph(
-            "复核方法：同一条命中的规则 ID 在 JSON 报告的 results[].rule_id 里逐条可查；"
-            "parse_errors 为 0 表示解析过程没有静默丢类。", small))
+        story.append(t2)
         story.append(PageBreak())
-
-        # 声明权限清单：Manifest 事实，与「谁在申请」分成两节，避免把声明当采集
-        _declared = [p.get("name") if isinstance(p, dict) else p
-                     for p in (scan_data.get("permissions") or [])]
-        _declared = [str(p) for p in _declared if p]
         story.append(Paragraph("四、声明权限清单（%d）" % len(_declared), h2))
         if _declared:
             story.append(Paragraph(
@@ -813,12 +868,95 @@ class ExportManager:
             story.append(Paragraph("未检测到声明权限。", small))
         story.append(PageBreak())
 
+        # 权限申请点对照表：声明清单说「都声明了」，这张表说「哪条是自己代码在申请」
+        _pkg = basic.get("package_name") or basic.get("bundle_id") or ""
+        _perm_rows = permission_view.permission_rows(results, _pkg)
+        story.append(Paragraph("%s（%d）" % (report_sections.heading("perm_map"), len(_perm_rows)), h2))
+        if _perm_rows:
+            _stat = permission_view.level_counts(_perm_rows)
+            story.append(Paragraph(
+                "%s。「方法级精确」指同一个方法体里既调了 requestPermissions、又出现这条权限名；"
+                "归不到本包代码的条目看「归属」列——混淆短名仍是自家代码，第三方 SDK 则要去问厂商。"
+                "申请不等于采集：权限被授予后是否真的读了数据，本工具不做判断。%s"
+                % ("、".join("%s %d" % (k, _stat[k])
+                             for k in permission_view.LEVEL_ORDER if k in _stat),
+                   ""), small))
+            prows = [[Paragraph("<b>%s</b>" % h, body) for h in
+                      ("权限", "风险", "证据级别", "申请 / 引用的类", "归属")]]
+            for row in _perm_rows:
+                prows.append([
+                    Paragraph(" / ".join(row["perms"]).replace("&", "&amp;"), small),
+                    Paragraph({"high": "高", "medium": "中", "low": "低"}.get(
+                        row["risk"], row["risk"] or "—"), small),
+                    Paragraph(row["level"], small),
+                    Paragraph("<br/>".join(c.replace("&", "&amp;") for c in row["classes"][:2]) or "—", small),
+                    Paragraph("、".join(permission_view.displayed_origins(row)) or "—", small),
+                ])
+            pt = Table(prows, colWidths=[52 * mm, 12 * mm, 26 * mm, 52 * mm, 32 * mm], repeatRows=1)
+            pt.setStyle(TableStyle([
+                ("FONTNAME", (0, 0), (-1, -1), font),
+                ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4472C4")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D9D9D9")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            story.append(pt)
+        else:
+            story.append(Paragraph("结果里没有权限类条目。", small))
+        story.append(PageBreak())
+
+        # 隐私政策文件检测：与 Word / HTML / Markdown 同一份数据、同一句边界说明
+        _pp_files = report_sections.privacy_policy_files(scan_data)
+        story.append(Paragraph(report_sections.heading("privacy_policy"), h2))
+        if _pp_files:
+            story.append(Paragraph("检测到 %d 个可能是隐私政策的文件：" % len(_pp_files), small))
+            for _f in _pp_files:
+                story.append(Paragraph("• " + str(_f).replace("&", "&amp;").replace("<", "&lt;"), small))
+        else:
+            story.append(Paragraph(
+                "未在安装包中检测到明显的隐私政策文件。这不等于应用没有隐私政策——"
+                "很多应用是运行时从网络加载；建议确认应用内与官网入口是否可达、"
+                "内容是否与实际收集行为一致。", small))
+        story.append(Spacer(1, 8))
+
+
+        # 整改建议汇总：客户按这一节派工，不必在逐条结果里翻
+        _rem = report_sections.remediation_rows(results)
+        story.append(Paragraph("%s（%d）" % (report_sections.heading("remediation"), len(_rem)), h2))
+        if _rem:
+            rrows = [[Paragraph("<b>%s</b>" % h, body) for h in ("#", "风险", "检测项", "整改建议")]]
+            for i, r in enumerate(_rem, 1):
+                rrows.append([
+                    Paragraph(str(i), small),
+                    Paragraph(str(r["risk"]), small),
+                    Paragraph(str(r["name"]).replace("&", "&amp;").replace("<", "&lt;"), small),
+                    Paragraph(str(r["suggestion"]).replace("&", "&amp;").replace("<", "&lt;"), small),
+                ])
+            rt = Table(rrows, colWidths=[10 * mm, 16 * mm, 44 * mm, 104 * mm], repeatRows=1)
+            rt.setStyle(TableStyle([
+                ("FONTNAME", (0, 0), (-1, -1), font),
+                ("FONTSIZE", (0, 0), (-1, -1), 8),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4472C4")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D9D9D9")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ]))
+            story.append(rt)
+        else:
+            story.append(Paragraph("暂无整改建议。", small))
+        story.append(PageBreak())
+
         # 组件与硬编码密钥：证据来自类描述符与字符串表，与规则命中分开陈述
         _sec = scan_data.get("security") or {}
         _sec_comps = _sec.get("components") or []
         _sec_vul = _sec.get("vulnerabilities") or {}
         _sec_sec = _sec.get("hardcoded_secrets") or {}
-        story.append(Paragraph("五、组件与硬编码密钥（可复核）", h2))
+        story.append(Paragraph("%s（可复核）" % report_sections.heading("components"), h2))
         if _sec.get("error"):
             story.append(Paragraph("本节未执行：%s。规则检测结果不受影响。"
                                    % str(_sec["error"]).replace("&", "&amp;").replace("<", "&lt;"), small))
@@ -924,142 +1062,8 @@ class ExportManager:
                    if _sec_sec.get("count") else ""), small))
         story.append(PageBreak())
 
-        # 权限申请点对照表：声明清单说「都声明了」，这张表说「哪条是自己代码在申请」
-        _pkg = basic.get("package_name") or basic.get("bundle_id") or ""
-        _perm_rows = permission_view.permission_rows(results, _pkg)
-        story.append(Paragraph("六、权限申请点对照表（%d）" % len(_perm_rows), h2))
-        if _perm_rows:
-            _stat = permission_view.level_counts(_perm_rows)
-            story.append(Paragraph(
-                "%s。「方法级精确」指同一个方法体里既调了 requestPermissions、又出现这条权限名；"
-                "归不到本包代码的条目看「归属」列——混淆短名仍是自家代码，第三方 SDK 则要去问厂商。"
-                "申请不等于采集：权限被授予后是否真的读了数据，本工具不做判断。%s"
-                % ("、".join("%s %d" % (k, _stat[k])
-                             for k in permission_view.LEVEL_ORDER if k in _stat),
-                   ""), small))
-            prows = [[Paragraph("<b>%s</b>" % h, body) for h in
-                      ("权限", "风险", "证据级别", "申请 / 引用的类", "归属")]]
-            for row in _perm_rows:
-                prows.append([
-                    Paragraph(" / ".join(row["perms"]).replace("&", "&amp;"), small),
-                    Paragraph({"high": "高", "medium": "中", "low": "低"}.get(
-                        row["risk"], row["risk"] or "—"), small),
-                    Paragraph(row["level"], small),
-                    Paragraph("<br/>".join(c.replace("&", "&amp;") for c in row["classes"][:2]) or "—", small),
-                    Paragraph("、".join(permission_view.displayed_origins(row)) or "—", small),
-                ])
-            pt = Table(prows, colWidths=[52 * mm, 12 * mm, 26 * mm, 52 * mm, 32 * mm], repeatRows=1)
-            pt.setStyle(TableStyle([
-                ("FONTNAME", (0, 0), (-1, -1), font),
-                ("FONTSIZE", (0, 0), (-1, -1), 8.5),
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4472C4")),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D9D9D9")),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-            ]))
-            story.append(pt)
-        else:
-            story.append(Paragraph("结果里没有权限类条目。", small))
-        story.append(PageBreak())
-
-        # 隐私政策文件检测：与 Word / HTML / Markdown 同一份数据、同一句边界说明
-        _pp_files = report_sections.privacy_policy_files(scan_data)
-        story.append(Paragraph("七、隐私政策文件检测", h2))
-        if _pp_files:
-            story.append(Paragraph("检测到 %d 个可能是隐私政策的文件：" % len(_pp_files), small))
-            for _f in _pp_files:
-                story.append(Paragraph("• " + str(_f).replace("&", "&amp;").replace("<", "&lt;"), small))
-        else:
-            story.append(Paragraph(
-                "未在安装包中检测到明显的隐私政策文件。这不等于应用没有隐私政策——"
-                "很多应用是运行时从网络加载；建议确认应用内与官网入口是否可达、"
-                "内容是否与实际收集行为一致。", small))
-        story.append(Spacer(1, 8))
-
-        story.append(Paragraph("八、详细检测结果", h2))
-        header = ["编号 / 命中", "检测项与证据", "风险", "法规依据 / 整改建议"]
-        risk_color = {"high": colors.HexColor("#C00000"), "medium": colors.HexColor("#C55A11"),
-                      "low": colors.HexColor("#7F7F7F"), "info": colors.HexColor("#7F7F7F")}
-        rows = [[Paragraph("<b>%s</b>" % h, body) for h in header]]
-        risk_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
-        for r in sorted(results, key=lambda x: risk_order.get(x.get("risk_level", "info"), 99)):
-            detail = "<b>%s</b><br/>%s" % (
-                (r.get("legal_basis") or "-").replace("&", "&amp;").replace("<", "&lt;"),
-                (r.get("suggestion") or "").replace("&", "&amp;").replace("<", "&lt;"))
-            rl = r.get("risk_level", "info")
-            risk_style = ParagraphStyle("risk_%s" % rl, parent=body,
-                                        textColor=risk_color.get(rl, colors.grey))
-
-            # 证据：附原始命中物（类描述符 -> 方法名 / 权限串 / SDK 特征前缀），最多 3 条
-            ev_items = [str(x) for x in (r.get("matched_items") or [])][:3]
-            ev_html = ""
-            if ev_items:
-                shown = []
-                for x in ev_items:
-                    x = x.replace("&", "&amp;").replace("<", "&lt;")
-                    if len(x) > 58:
-                        x = x[:56] + "…"
-                    shown.append(x)
-                more = r.get("match_count", 0) - len(ev_items)
-                tail = "（另 %d 处）" % more if more and more > 0 else ""
-                ev_html = "<br/><font size=6.8 color='#6B6B6B'>证据：%s%s</font>" % (
-                    "；".join(shown), tail)
-
-            rows.append([
-                Paragraph("%s<br/><font size=7 color='#7F7F7F'>命中 %s 处%s</font>" % (
-                    r.get("id", ""), r.get("match_count", 0),
-                    ("　" + prio_by_id[r.get("id")]) if prio_by_id.get(r.get("id")) else ""), body),
-                Paragraph((r.get("name") or "").replace("&", "&amp;").replace("<", "&lt;") + ev_html,
-                          body),
-                Paragraph("<b>%s</b>" % (r.get("risk_level_cn") or ""), risk_style),
-                Paragraph(detail, body),
-            ])
-        t2 = Table(rows, colWidths=[24 * mm, 46 * mm, 15 * mm, 89 * mm], repeatRows=1)
-        t2.setStyle(TableStyle([
-            ("FONTNAME", (0, 0), (-1, -1), font),
-            ("FONTSIZE", (0, 0), (-1, -1), 8.5),
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4472C4")),
-            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D9D9D9")),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("TOPPADDING", (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ]))
-        story.append(t2)
-        story.append(PageBreak())
-
-        # 整改建议汇总：客户按这一节派工，不必在逐条结果里翻
-        _rem = report_sections.remediation_rows(results)
-        story.append(Paragraph("九、整改建议汇总（%d）" % len(_rem), h2))
-        if _rem:
-            rrows = [[Paragraph("<b>%s</b>" % h, body) for h in ("#", "风险", "检测项", "整改建议")]]
-            for i, r in enumerate(_rem, 1):
-                rrows.append([
-                    Paragraph(str(i), small),
-                    Paragraph(str(r["risk"]), small),
-                    Paragraph(str(r["name"]).replace("&", "&amp;").replace("<", "&lt;"), small),
-                    Paragraph(str(r["suggestion"]).replace("&", "&amp;").replace("<", "&lt;"), small),
-                ])
-            rt = Table(rrows, colWidths=[10 * mm, 16 * mm, 44 * mm, 104 * mm], repeatRows=1)
-            rt.setStyle(TableStyle([
-                ("FONTNAME", (0, 0), (-1, -1), font),
-                ("FONTSIZE", (0, 0), (-1, -1), 8),
-                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4472C4")),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#D9D9D9")),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("TOPPADDING", (0, 0), (-1, -1), 3),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-            ]))
-            story.append(rt)
-        else:
-            story.append(Paragraph("暂无整改建议。", small))
-        story.append(PageBreak())
-
         # OWASP 映射：逐类给命中与依据，不是整表「需人工确认」
-        story.append(Paragraph("十、OWASP Mobile Top 10 映射", h2))
+        story.append(Paragraph(report_sections.heading("owasp"), h2))
         story.append(Paragraph(report_sections.OWASP_BASIS, small))
         orows = [[Paragraph("<b>%s</b>" % h, body) for h in ("编号", "风险名称", "状态", "依据")]]
         for row in report_sections.owasp_rows(scan_data, results):
@@ -1083,7 +1087,7 @@ class ExportManager:
         story.append(ot)
         story.append(Spacer(1, 10))
 
-        story.append(Paragraph("十一、免责声明", h2))
+        story.append(Paragraph(report_sections.heading("disclaimer"), h2))
         story.append(Paragraph(
             report_sections.disclaimer_text("App 隐私合规检测工具", TOOL_VERSION), small))
 

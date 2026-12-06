@@ -122,7 +122,7 @@ def test_html_report_permission_section(tmp_path):
     gen.generate(_scan_data(), results,
                  {"high": 1, "medium": 2, "low": 0, "info": 0, "total": 3}, str(out))
     html = out.read_text(encoding="utf-8")
-    assert "权限申请点对照表 (2)" in html          # 只算权限条目，API 条不进表
+    assert "五、权限申请点对照表（2）" in html     # 只算权限条目，API 条不进表
     assert "com.demo.app.CameraActivity" in html
     assert "方法级精确" in html and "仅清单声明" in html
     assert "本包命名空间" in html

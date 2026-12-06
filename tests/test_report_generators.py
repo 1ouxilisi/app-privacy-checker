@@ -94,10 +94,10 @@ def test_pdf_carries_permission_table(tmp_path):
 
     text = "".join(p.get_text() for p in pymupdf.open(out))
     assert "权限申请点对照表（1）" in text
-    # v19.23：章节改为固定编号——五、组件 → 六、权限申请点 → 七、隐私政策 → 八、详细检测结果
-    assert "五、组件与硬编码密钥" in text
-    assert "六、权限申请点对照表" in text
-    assert "八、详细检测结果" in text
+    # v19.24：全格式统一契约顺序——三、详细 → 五、权限对照 → 八、组件
+    assert "八、组件与硬编码密钥" in text
+    assert "五、权限申请点对照表" in text
+    assert "三、详细检测结果" in text
 
 
 @pytest.mark.unit

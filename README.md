@@ -1,4 +1,4 @@
-# App 隐私合规检测工具 v19.23
+# App 隐私合规检测工具 v19.24
 
 一款面向企业和开发者的 **App 隐私合规自动化检测工具**，支持 Android APK 和 iOS IPA 双平台静态扫描，119 条检测规则，7 种报告格式（4 种文档型章节一致 + 3 种数据载体），静态代码与配置分析，隐私政策智能分析，重打包检测，数据仪表盘。
 
@@ -34,7 +34,7 @@
 - **HTML**：交互式报告，图表可视化，筛选搜索
 - **Markdown**：贴进工单 / 文档系统用，`--format markdown`
 
-文档型四格式统一覆盖 10 章：应用基本信息、检测结果汇总、详细检测结果、声明权限清单、权限申请点对照表、隐私政策文件检测、整改建议汇总、组件与硬编码密钥、OWASP Mobile Top 10 映射、免责声明。`tests/test_report_section_parity.py` 用真实产物逐格式断言。
+文档型四格式统一覆盖 10 章，**顺序与编号（一~十）也完全一致**：应用基本信息、检测结果汇总、详细检测结果、声明权限清单、权限申请点对照表、隐私政策文件检测、整改建议汇总、组件与硬编码密钥、OWASP Mobile Top 10 映射、免责声明。顺序只在 `scanner/report_sections.py` 定义一次，五处渲染器共用；`tests/test_report_section_parity.py` 用真实产物逐格式断言「在、顺序对、编号对」。
 
 **数据载体（不含章节标题，是设计如此）**
 - **JSON**：结构化数据，适合 CI/CD 集成
@@ -70,7 +70,7 @@ pip install -r requirements.txt
 
 ### 解包后先自检
 ```bash
-python tools/verify_package.py --expect-version 19.23
+python tools/verify_package.py --expect-version 19.24
 # 15 项逐条打勾：版本 / 口径 / 规则锁 / 七种报告产物 / 三套场景化包
 # 通过时最后一行是「全部 N 项通过：这包能交付。」，任何一项不对退非零
 ```
@@ -321,7 +321,7 @@ app-privacy-checker/
 │   ├── network_data.yaml     # 网络与数据 14条
 │   └── privacy_compliance.yaml # 隐私合规 15条
 ├── templates/ static/        # Web 页面模板与静态资源
-├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径 / 导出格式，共 903 项测试）
+├── tests/                    # pytest 测试（Web e2e / 认证 / 规则完整性 / RASP 与 CVE 口径 / 导出格式，共 905 项测试）
 └── docs/                     # 文档
     ├── 用户手册.md            # 使用手册
     └── CHANGELOG.md          # 更新日志

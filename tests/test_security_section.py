@@ -149,9 +149,9 @@ def test_report_sections_render_security_block():
     html_src = io.open(os.path.join(ROOT, "scanner", "html_report.py"), encoding="utf-8").read()
     assert "_security_section" in html_src and "不进" in html_src.replace("不并入", "不进")
     word_src = io.open(os.path.join(ROOT, "scanner", "report_gen.py"), encoding="utf-8").read()
-    assert "七、组件与硬编码密钥" in word_src
+    assert 'report_sections.heading("components")' in word_src
     pdf_src = io.open(os.path.join(ROOT, "scanner", "export_manager.py"), encoding="utf-8").read()
-    assert "三、组件与硬编码密钥" in pdf_src
+    assert 'report_sections.heading("components")' in pdf_src
     # 渲染函数本身可用
     assert HTMLReportGenerator()._security_section(data["security"]).startswith("<div")
 

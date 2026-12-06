@@ -84,6 +84,56 @@ def _assert_all(path_text, fmt):
     assert not missing, "%s 缺章节：%s" % (fmt, missing)
 
 
+def _assert_in_order(text, fmt):
+    """章节不仅要都在，还要按契约顺序、带一~十编号出现。
+
+    v19.24 的守卫只查「存在」，于是五处渲染器的章节顺序各写各的：Markdown 详细结果在
+    第 3 章、CLI PDF 在第 8 章、Word 把权限对照表塞在权限清单里当子节、HTML 干脆没编号。
+    客户并排看两份报告，第 5 章一处是权限对照、一处是组件，就会认为换了个产品。
+    """
+    want = [t for _, t in report_sections.numbered_sections()]
+    found = [t for t in want if t in text]
+    assert len(found) == len(want), "%s 缺章节：%s" % (fmt, [t for t in want if t not in text])
+    seq = sorted(found, key=lambda h: text.find(h))
+    assert seq == want, "%s 章节顺序不对：%s" % (fmt, seq)
+
+
+@pytest.mark.unit
+def test_heading_helper_is_single_source():
+    """编号与顺序只在 report_sections 定义一次，五处渲染器都取这一份。"""
+    pairs = report_sections.numbered_sections()
+    assert [k for k, _ in pairs] == list(report_sections.SECTION_KEYS)
+    assert [t.split("、")[0] for _, t in pairs] == ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
+    for key, text in pairs:
+        assert report_sections.heading(key) == text
+        assert report_sections.strip_heading(text) == report_sections.SECTION_TITLES[key]
+
+
+@pytest.mark.unit
+def test_four_doc_formats_share_one_order(tmp_path):
+    """Word / HTML / Markdown / CLI PDF 四份真实产物，章节顺序与编号必须完全一致。"""
+    from docx import Document
+
+    out_md = os.path.join(str(tmp_path), "o.md")
+    em.ExportManager.to_markdown(SCAN_DATA, RESULTS, SUMMARY, out_md)
+    with open(out_md, encoding="utf-8") as f:
+        _assert_in_order(f.read(), "markdown")
+
+    out_docx = os.path.join(str(tmp_path), "o.docx")
+    ReportGenerator().generate(SCAN_DATA, RESULTS, SUMMARY, out_docx)
+    _assert_in_order("\n".join(p.text for p in Document(out_docx).paragraphs), "word")
+
+    out_html = os.path.join(str(tmp_path), "o.html")
+    HTMLReportGenerator().generate(SCAN_DATA, RESULTS, SUMMARY, out_html)
+    with open(out_html, encoding="utf-8") as f:
+        _assert_in_order(re.sub(r"<[^>]+>", "\n", f.read()), "html")
+
+    pymupdf = pytest.importorskip("pymupdf")
+    out_pdf = os.path.join(str(tmp_path), "o.pdf")
+    em.ExportManager.to_pdf(SCAN_DATA, RESULTS, SUMMARY, out_pdf)
+    _assert_in_order("".join(p.get_text() for p in pymupdf.open(out_pdf)), "pdf(cli)")
+
+
 @pytest.mark.unit
 def test_section_contract_covers_every_scan_format(tmp_path):
     """SCAN_FORMATS 里每个格式要么在文档契约里，要么明确是数据载体。"""
@@ -127,18 +177,23 @@ def test_markdown_has_all_sections(tmp_path):
 
 @pytest.mark.unit
 def test_cli_pdf_has_all_sections(tmp_path):
-    """CLI/交付样张走的 ExportManager.to_pdf：11 个固定标题。"""
+    """CLI/交付样张走的 ExportManager.to_pdf：契约 10 章、固定编号（检测范围降为第一章子块）。"""
     pymupdf = pytest.importorskip("pymupdf")
 
     out = os.path.join(str(tmp_path), "r.pdf")
     em.ExportManager.to_pdf(SCAN_DATA, RESULTS, SUMMARY, out)
     text = "".join(p.get_text() for p in pymupdf.open(out))
     _assert_all(text, "pdf(export_manager)")
+    _assert_in_order(text, "pdf(export_manager)")
 
 
 @pytest.mark.unit
 def test_gui_pdf_records_all_sections(tmp_path):
-    """GUI 的 PDFReportGenerator：生成时登记章节，环境无 PDF 解析依赖也能断言。"""
+    """GUI 的 PDFReportGenerator：登记与实际产物必须一致。
+
+    v19.23 之前这里只看 rendered_sections 登记——登记写全了、产物标题却是
+    「一、检测概述 / 三、风险统计与分析 / 十、附录」另一套。现在有 pymupdf 就查真实文本。
+    """
     pytest.importorskip("reportlab")
     from scanner.pdf_report import PDFReportGenerator
 
@@ -147,6 +202,11 @@ def test_gui_pdf_records_all_sections(tmp_path):
     gen.generate(SCAN_DATA, RESULTS, SUMMARY, out)
     missing = [k for k in report_sections.SECTION_KEYS if k not in gen.rendered_sections]
     assert not missing, missing
+
+    pymupdf = pytest.importorskip("pymupdf")
+    text = "".join(p.get_text() for p in pymupdf.open(out))
+    _assert_all(text, "pdf(gui)")
+    _assert_in_order(text, "pdf(gui)")
 
 
 @pytest.mark.unit

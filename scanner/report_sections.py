@@ -45,6 +45,38 @@ REPORT_FORMATS = ("word", "pdf", "html", "json", "csv", "excel", "markdown")
 
 FORMAT_SECTIONS = {fmt: frozenset(SECTION_KEYS) for fmt in DOC_FORMATS}
 
+# 唯一的章节顺序：四种文档型必须按这个顺序、用「一、」到「十、」渲染。
+# 「章节都有」不等于「报告一样」——客户并排看两份报告，第 5 章一处是权限对照、
+# 另一处是组件，就会认为工具换了个东西。顺序与编号只在这里定义一次。
+SECTION_ORDER = SECTION_KEYS
+_NUMERALS = ("一", "二", "三", "四", "五", "六", "七", "八", "九", "十")
+
+
+def numbered_sections():
+    """[(key, '一、应用基本信息'), ...]，顺序与编号的唯一来源。"""
+    return [(k, "%s、%s" % (_NUMERALS[i], SECTION_TITLES[k]))
+            for i, k in enumerate(SECTION_ORDER)]
+
+
+def heading(key):
+    """单章的带编号标题，如 heading('summary') -> '二、检测结果汇总'。"""
+    for k, text in numbered_sections():
+        if k == key:
+            return text
+    raise KeyError(key)
+
+
+def strip_heading(text):
+    """把「五、权限申请点对照表（4）」归一成「权限申请点对照表」，供顺序校验比对。"""
+    s = str(text or "").strip()
+    for i, num in enumerate(_NUMERALS):
+        head = num + "、"
+        if s.startswith(head):
+            s = s[len(head):]
+            break
+    s = s.split("（")[0].split("(")[0].strip()
+    return s
+
 
 def missing_sections(fmt, seen):
     """返回该格式契约里有、实际产物里没出现的章节 key。"""
