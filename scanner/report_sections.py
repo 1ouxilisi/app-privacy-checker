@@ -162,7 +162,17 @@ def rule_scope(scan_data):
             live = None
             note = ("规则库按 Android DEX / Manifest 设计；iOS 包只提供 Mach-O 字符串，"
                     "字符串类规则照常匹配，其余类型规则没有输入。")
-        return {"platform": "ios", "total": total, "applicable": live, "note": note}
+        # App Store 下发的 IPA 是可执行文件加密的（cryptid=1）：__TEXT 段是密文，
+        # 字符串池抽出来的是随机字节。此时「字符串规则照常匹配」这句必须收回，
+        # 否则报告会把「读不到明文」当成「包里没有」。
+        enc = (scan_data or {}).get("binary_encryption") or {}
+        if enc.get("encrypted"):
+            note += ("另：包内可执行文件为 FairPlay 加密（cryptid=1），__TEXT 段是密文，"
+                     "字符串池内容是随机字节，不能作为结论依据——本次 iOS 结论只覆盖 "
+                     "Info.plist 权限声明、ATS 配置与 URL Scheme；要按字符串类规则判，"
+                     "需提供已解密的 IPA（自编译 Debug 包或越狱设备 dump）。")
+        return {"platform": "ios", "total": total, "applicable": live, "note": note,
+                "encrypted": bool(enc.get("encrypted"))}
     return {"platform": platform, "total": total, "applicable": total, "note": ""}
 
 
@@ -184,7 +194,10 @@ def rule_scope_short(scan_data):
     """一行内的平台提示，塞进「规则集指纹」那一格用；Android 返回空串。"""
     if rule_scope(scan_data)["platform"] != "ios":
         return ""
-    return "仅字符串类规则可用；其余读 DEX / AndroidManifest / Android 权限名，iOS 无输入"
+    line = "仅字符串类规则可用；其余读 DEX / AndroidManifest / Android 权限名，iOS 无输入"
+    if rule_scope(scan_data).get("encrypted"):
+        line += "；包体加密，字符串池不可信"
+    return line
 
 
 def ruleset_line(scan_data):
@@ -274,9 +287,16 @@ def privacy_policy_view(scan_data):
     urls = [str(x) for x in (sc.get("privacy_policy_urls") or [])]
     mentions = [str(x) for x in (sc.get("privacy_policy_mentions") or [])]
     if platform == "ios":
-        empty_note = ("包内文件名与可执行文件字符串里都没有政策链接或协议文本。"
-                      "这不等于应用没有隐私政策——iOS 多在运行时从网络加载，"
-                      "或以富文本形式在应用内展示；建议确认应用内入口与 App Store 隐私标签是否一致。")
+        enc = sc.get("binary_encryption") or {}
+        if enc.get("encrypted"):
+            empty_note = ("包内可执行文件为 FairPlay 加密（cryptid=1）：__TEXT 段是密文，"
+                          "字符串这一路读不到明文，三栏为空**不能**说明包里没有政策。"
+                          "请提供已解密的 IPA 复扫，或按 Info.plist 权限声明、ATS 配置与"
+                          "App Store 隐私标签核对。")
+        else:
+            empty_note = ("包内文件名与可执行文件字符串里都没有政策链接或协议文本。"
+                          "这不等于应用没有隐私政策——iOS 多在运行时从网络加载，"
+                          "或以富文本形式在应用内展示；建议确认应用内入口与 App Store 隐私标签是否一致。")
     else:
         empty_note = ("包内文件名、DEX 字符串里的链接与协议措辞都没有命中。这不等于应用没有隐私政策——"
                       "很多应用是运行时从网络加载，或以 WebView 展示；建议确认应用内与官网入口是否可达、"

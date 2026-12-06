@@ -1,5 +1,46 @@
 # 更新日志
 
+## v19.32 (2026-12-06) — App Store 的 IPA 是加密的：字符串池不可信，结论必须降级
+
+iOS 侧最大的假阴性躺在最显眼的地方：App Store 下发的 IPA，可执行文件带 FairPlay
+加密（`LC_ENCRYPTION_INFO(_64)`，`cryptid=1`），`__TEXT` 段在磁盘上是密文。
+`ipa_scanner._extract_strings` 照抽不误，抽出来的是随机字节；「没抽到隐私政策链接」
+于是被写成「包里没有隐私政策」。此前在 IPA 链路上 grep `crypt` / `ENCRYPT` / `MH_MAGIC` /
+`LC_`，命中数全是 0——这个 load command 从来没人读过。
+
+**改法：**
+
+- `scanner/macho.py`（新增）：只读 Mach-O 头与 load commands（前 1 MB），
+  解析 32/64 位、大小端、thin 与 fat（逐 slice seek 读 256 KB），认
+  `LC_ENCRYPTION_INFO`(0x21) 与 `LC_ENCRYPTION_INFO_64`(0x2C) 的 `cryptid`；
+  `ncmds` 上限 4096，畸形 `cmdsize` 直接停，非 Mach-O / 截断头返回 None，绝不抛异常。
+- `scanner/ipa_scanner.py`：`__init__` 增 `binary_encryption`；`_parse` 拿到
+  `binary_path` 后先探测再抽字符串；`get_full_report_data()` 输出 `binary_encryption`
+  （`encrypted` / `cryptid` / `cryptsize` / `fat` / `slices`）。
+- `scanner/report_sections.py`：`rule_scope` 的 iOS 说明在加密时追加「FairPlay 加密、
+  字符串池是随机字节、本次结论只覆盖 Info.plist 权限声明 / ATS / URL Scheme，
+  要按字符串类规则判需提供已解密 IPA」；`rule_scope_short` 与 `ruleset_line` 同步在
+  指纹格写「包体加密」；`privacy_policy_view` 的 iOS 空结论在加密时改成
+  「读不到明文**不能**说明包里没有政策」。
+- 渲染四层补齐：`html_report.py` 新增「检测范围」块（未加密 iOS 也显示平台口径，
+  加密时红边），`report_gen.py`（Word）在基本信息表后加同源说明，并按 `bundle_id` /
+  `version` / `min_ios` 回退——此前 Word 首页对 iOS 一直印「包名：未知 / 版本：未知」，
+  与 v19.30 修过的 PDF 是同一个坑，这次一并修掉。
+- `tools/ipa_fixture.py`：`make_ipa(..., encrypted=True)` 造带 `LC_ENCRYPTION_INFO_64`
+  （cmd 0x2C / cmdsize 24 / cryptid=1）的 64 位头，端到端与自检共用。
+- `tools/verify_package.py` 新增第 23 项 **iOS 加密包降级**：thin/fat 识别、
+  非 Mach-O / 截断安全返回、加密时四处文案收回、四格式都出现 FairPlay、Android 不出现。
+- 测试 964→973：`tests/test_ipa_encryption_1932.py` 9 项（thin 加密 / 未加密 /
+  非 Mach-O / 截断 / 畸形 cmdsize / fat 任一片 / IPA 端到端 / 空政策口径 / 四格式）。
+
+**验证方式与边界：** 本机没有任何真实 App Store IPA（项目内 `*.ipa` 为空），
+本轮全部用程序化夹具验证——加密夹具里字符串仍是明文，所以能同时断言
+「字符串抽到了」与「结论被降级」两件事；真实加密包的字符串区是随机字节，
+报告不会因此改成「没有」，而是改成「读不到，需解密复扫」。
+
+口径：119 条规则（24 条对 iOS 有输入）/ 62 个扫描模块 / 176 个 Python 文件 /
+42,912 行 / **973 条测试**。
+
 ## v19.31 (2026-12-06) — 组件表一路「未取到版本」、CVE 一律「需确认」：把版本证据真取出来，判成三态
 
 报告第七章有两个位置长期是空转的：组件表的「版本」列永远写「未取到版本」，

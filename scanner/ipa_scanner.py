@@ -93,6 +93,9 @@ class IPAScanner:
         self.all_strings = []
         self.frameworks = []
         self.binary_path = None
+        # Mach-O 是否 FairPlay 加密：App Store 包默认加密，字符串池不可信。
+        # 不认这一点，报告会把「读不到明文」写成「没有隐私政策」。
+        self.binary_encryption = None
         self._parse()
 
     def __del__(self):
@@ -142,6 +145,10 @@ class IPAScanner:
             if executable_name:
                 self.binary_path = os.path.join(self.app_dir, executable_name)
                 if os.path.exists(self.binary_path):
+                    # 先判加密再看字符串：App Store 包 cryptid=1 时 __TEXT 是密文，
+                    # 抽出来的「字符串」只是随机字节，不能当结论依据。
+                    from scanner import macho as _macho
+                    self.binary_encryption = _macho.inspect_file(self.binary_path)
                     self._extract_strings(self.binary_path)
 
             # 扫描 Frameworks
@@ -356,6 +363,9 @@ class IPAScanner:
             "url_schemes": self._get_url_schemes(),
             "frameworks": self.frameworks,
             "plugins": getattr(self, 'plugins', []),
+            # Mach-O 加密状态：None = 没有可执行文件或不是 Mach-O；
+            # encrypted=True 时报告必须降级字符串类结论，见 report_sections.rule_scope。
+            "binary_encryption": getattr(self, "binary_encryption", None),
             "all_strings": self.all_strings,
             "all_classes": [],  # iOS 不直接提供类列表
             "all_methods": [],

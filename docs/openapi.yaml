@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: App 隐私合规检测 · HTTP 接口
-  version: "19.31"
+  version: "19.32"
   description: |
     本文件只列**代码里真实挂载**的路由。v19.22 之前这份文档写的是 v16 时代的设想：
     `/api/upload`、`/api/status/{scan_id}`、`/login`、`/register`、`/admin`、`/about` 等 15 条
@@ -113,7 +113,7 @@ paths:
                 type: object
                 properties:
                   status: {type: string, example: healthy}
-                  version: {type: string, example: "19.31"}
+                  version: {type: string, example: "19.32"}
                   timestamp: {type: string, format: date-time}
                   blueprints_registered:
                     type: array
@@ -424,7 +424,7 @@ paths:
                 type: object
                 properties:
                   status: {type: string, example: ok}
-                  version: {type: string, example: v19.31}
+                  version: {type: string, example: v19.32}
                   dimensions:
                     type: array
                     items: {type: object}

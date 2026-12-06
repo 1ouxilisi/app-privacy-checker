@@ -132,11 +132,12 @@ class ReportGenerator:
         for _ in range(4):
             self.doc.add_paragraph()
 
-        # 应用信息
+        # 应用信息（iOS 的 basic_info 没有 package_name / version_name，回退到 bundle_id / version）
         info_lines = [
             f"应用名称：{basic.get('app_name', '未知')}",
-            f"包　　名：{basic.get('package_name', '未知')}",
-            f"版　　本：{basic.get('version_name', '未知')}（{basic.get('version_code', '未知')}）",
+            f"包　　名：{basic.get('package_name') or basic.get('bundle_id') or '未知'}",
+            f"版　　本：{basic.get('version_name') or basic.get('version') or '未知'}"
+            f"（{basic.get('version_code') or basic.get('build') or '未知'}）",
         ]
         for line in info_lines:
             p = self.doc.add_paragraph()
@@ -172,12 +173,12 @@ class ReportGenerator:
         self.add_heading("一、应用基本信息", level=1)
         info_rows = [
             ["应用名称", basic.get("app_name", "未知")],
-            ["包名", basic.get("package_name", "未知")],
-            ["版本名称", basic.get("version_name", "未知")],
-            ["版本号", basic.get("version_code", "未知")],
-            ["最低 SDK 版本", basic.get("min_sdk", "未知")],
+            ["包名", basic.get("package_name") or basic.get("bundle_id") or "未知"],
+            ["版本名称", basic.get("version_name") or basic.get("version") or "未知"],
+            ["版本号", basic.get("version_code") or basic.get("build") or "未知"],
+            ["最低 SDK 版本", basic.get("min_sdk") or basic.get("min_ios") or "未知"],
             ["目标 SDK 版本", basic.get("target_sdk", "未知")],
-            ["主 Activity", basic.get("main_activity", "未知")],
+            ["主 Activity", basic.get("main_activity") or "—"],
             ["声明权限数", str(len(scan_data.get("permissions", [])))],
             ["Activity 数", str(len(scan_data.get("activities", [])))],
             ["Service 数", str(len(scan_data.get("services", [])))],
@@ -200,6 +201,19 @@ class ReportGenerator:
                               else ("未评估" if _pk.get("static_complete") is None
                                     else "受限 —— 检测到%s" % (_pk.get("packer") or "未知壳/动态加载"))])
         self.add_table(["项目", "内容"], info_rows)
+        # 检测范围：iOS 平台口径与加密包降级说明，与 PDF/Markdown/HTML 同源
+        _scope_note = report_sections.rule_scope_note(scan_data)
+        if _scope_note:
+            p = self.doc.add_paragraph()
+            run = p.add_run("检测范围：")
+            run.font.bold = True
+            run.font.size = Pt(9)
+            run.font.name = "微软雅黑"
+            run._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+            run2 = p.add_run(_scope_note)
+            run2.font.size = Pt(9)
+            run2.font.name = "微软雅黑"
+            run2._element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
         self.doc.add_paragraph()
 
         # 二、检测结果汇总

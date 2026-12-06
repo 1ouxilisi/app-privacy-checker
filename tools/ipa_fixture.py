@@ -21,7 +21,23 @@ STRINGS = [
 ]
 
 
-def make_ipa(path, with_privacy=True, strings=None):
+def _macho(blob, encrypted=False):
+    """最小 Mach-O：64 位 arm64 头 + 可选 LC_ENCRYPTION_INFO_64。
+
+    未加密时 ncmds=0（只有头与字符串）；加密时 ncmds=1，load command 里
+    cryptid=1 —— 与 App Store 下发包一致，字符串区在真实包里是密文，
+    这里保留明文只为让测试能同时验证「抽到了字符串」与「结论被降级」。
+    """
+    if encrypted:
+        cmds = struct.pack("<IIIIII", 0x2C, 24, 0, 0x4000, 1, 0)
+    else:
+        cmds = b""
+    header = struct.pack("<IIIIIIII", 0xFEEDFACF, 0x0100000C, 0, 2,
+                        1 if cmds else 0, len(cmds), 0, 0)
+    return header + cmds + blob
+
+
+def make_ipa(path, with_privacy=True, strings=None, encrypted=False):
     plist = {
         "CFBundleDisplayName": "示例 iOS 应用",
         "CFBundleIdentifier": "com.example.demoios",
@@ -37,7 +53,7 @@ def make_ipa(path, with_privacy=True, strings=None):
         "CFBundleURLTypes": [{"CFBundleURLSchemes": ["demoios", "wx1234567890"]}],
     }
     blob = b"".join(s.encode("utf-8") + b"\x00" for s in (strings or STRINGS))
-    macho = struct.pack("<I", 0xFEEDFACF) + b"\x07\x00\x00\x01" + b"\x00" * 24 + blob
+    macho = _macho(blob, encrypted=encrypted)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("Payload/Demo.app/Info.plist", plistlib.dumps(plist, fmt=plistlib.FMT_BINARY))
         z.writestr("Payload/Demo.app/Demo", macho)

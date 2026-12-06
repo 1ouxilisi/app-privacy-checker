@@ -575,7 +575,7 @@ def check_single_impl(tmp_dir):
 
 # ------------------------------------- 12 组件版本判定闭环
 def check_component_version_verdict(tmp_dir):
-    """v19.31：报告写「取到版本按影响区间判定」，就得真取到、真判、四种格式都看得见。
+    """v19.32：报告写「取到版本按影响区间判定」，就得真取到、真判、四种格式都看得见。
 
     钉四件事：
     - 版本只从字符串自述取（BouncyCastle ... v1.71），取到后 CVE 不再是清一色「需确认」；
@@ -646,6 +646,131 @@ def check_component_version_verdict(tmp_dir):
                    % (vul["confirmed_affected"], vul["confirmed_not_affected"]))
 
 
+def check_ipa_encryption(tmp_dir):
+    """v19.32：App Store 下发的 IPA 可执行文件是 FairPlay 加密的，字符串池不可信。
+
+    钉五件事：
+    - 解析 LC_ENCRYPTION_INFO(_64)：thin 认 cryptid=1，fat 任一片加密即加密；
+    - 非 Mach-O / 截断头 / 畸形 cmdsize 不抛异常、不误判；
+    - 加密包的「规则适用性」必须收回「字符串规则照常匹配」，指出去哪拿明文；
+    - 加密且没扫到政策时，空结论必须写明「读不到明文 ≠ 没有政策」；
+    - Word/HTML/PDF/Markdown 四层都出现 FairPlay，Android 报告一处都不许有。
+    """
+    import importlib.util
+    import struct
+
+    spec = importlib.util.spec_from_file_location(
+        "_ipa_fixture_enc", os.path.join(ROOT, "tools", "ipa_fixture.py"))
+    fx = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fx)
+
+    from scanner import macho, report_sections
+    from scanner.export_manager import ExportManager
+    from scanner.html_report import HTMLReportGenerator
+    from scanner.ipa_scanner import IPAScanner
+    from scanner.report_gen import ReportGenerator
+    from scanner.rule_engine import RuleEngine
+
+    bad = []
+
+    # 1) 头解析：直连 Mach-O 与 fat
+    enc_file = os.path.join(tmp_dir, "enc.macho")
+    io.open(enc_file, "wb").write(fx._macho(b"x\x00", encrypted=True))
+    info = macho.inspect_file(enc_file)
+    if not info or not info.get("encrypted") or info.get("cryptid") != 1:
+        bad.append("加密 Mach-O 未被识别：%r" % info)
+    plain_file = os.path.join(tmp_dir, "plain.macho")
+    io.open(plain_file, "wb").write(fx._macho(b"x\x00", encrypted=False))
+    if macho.is_encrypted(macho.inspect_file(plain_file)):
+        bad.append("未加密 Mach-O 被误判加密")
+    junk = os.path.join(tmp_dir, "junk.bin")
+    io.open(junk, "wb").write(b"not a macho at all")
+    if macho.inspect_file(junk) is not None:
+        bad.append("非 Mach-O 文件返回了结果")
+    trunc = os.path.join(tmp_dir, "trunc.bin")
+    io.open(trunc, "wb").write(struct.pack("<I", 0xFEEDFACF))
+    if macho.inspect_file(trunc) is not None:
+        bad.append("截断的 Mach-O 头没有安全返回 None")
+
+    fat_file = os.path.join(tmp_dir, "fat.macho")
+    fat = (struct.pack(">II", 0xCAFEBABE, 2)
+           + struct.pack(">IIIII", 0x0100000C, 0, 4096, 56, 12)
+           + struct.pack(">IIIII", 0x0100000C, 0, 8192, 56, 12))
+    buf = bytearray(8192 + 56)
+    buf[0:len(fat)] = fat
+    buf[4096:4096 + 56] = fx._macho(b"a\x00", encrypted=False)
+    buf[8192:8192 + 56] = fx._macho(b"b\x00", encrypted=True)
+    io.open(fat_file, "wb").write(bytes(buf))
+    finfo = macho.inspect_file(fat_file)
+    if not (finfo and finfo.get("fat") and finfo.get("encrypted")):
+        bad.append("fat 中有一片加密却没判成加密：%r" % (finfo and finfo.get("cryptids")))
+
+    # 2) IPA 端到端 + 报告口径
+    ipa = os.path.join(tmp_dir, "enc.ipa")
+    fx.make_ipa(ipa, encrypted=True, with_privacy=False,
+                strings=["MobClick", "plain_comment"])
+    data = IPAScanner(ipa).get_full_report_data()
+    if not (data.get("binary_encryption") or {}).get("encrypted"):
+        bad.append("IPA 数据里没有加密标记")
+    scope = report_sections.rule_scope(data)
+    if not scope.get("encrypted"):
+        bad.append("rule_scope 没带加密标记")
+    if "FairPlay" not in scope.get("note", "") or "已解密" not in scope.get("note", ""):
+        bad.append("规则适用性说明没收回字符串结论")
+    if "包体加密" not in report_sections.rule_scope_short(data):
+        bad.append("规则集指纹格没提示包体加密")
+    if "包体加密" not in report_sections.ruleset_line(data):
+        bad.append("ruleset_line 没提示包体加密")
+    view = report_sections.privacy_policy_view(data)
+    if not view["empty"] or "加密" not in view["empty_note"] or "不能" not in view["empty_note"]:
+        bad.append("加密包的空政策结论没写明「读不到明文 ≠ 没有」")
+
+    eng = RuleEngine(os.path.join(ROOT, "rules"))
+    results = eng.run(data)
+    summary = eng.summarize(results)
+
+    md = os.path.join(tmp_dir, "enc.md")
+    ExportManager.to_markdown(data, results, summary, md)
+    if "FairPlay" not in io.open(md, encoding="utf-8").read():
+        bad.append("Markdown 没有 FairPlay 说明")
+
+    html_path = os.path.join(tmp_dir, "enc.html")
+    HTMLReportGenerator().generate(data, results, summary, html_path)
+    if "FairPlay" not in io.open(html_path, encoding="utf-8").read():
+        bad.append("HTML 没有 FairPlay 说明")
+
+    docx_path = os.path.join(tmp_dir, "enc.docx")
+    ReportGenerator().generate(data, results, summary, docx_path)
+    from docx import Document
+    if "FairPlay" not in "\n".join(p.text for p in Document(docx_path).paragraphs):
+        bad.append("Word 没有 FairPlay 说明")
+
+    pdf_path = os.path.join(tmp_dir, "enc.pdf")
+    ExportManager.to_pdf(data, results, summary, pdf_path)
+    try:
+        import pymupdf
+        if "FairPlay" not in "".join(pg.get_text() for pg in pymupdf.open(pdf_path)):
+            bad.append("PDF 没有 FairPlay 说明")
+    except ImportError:
+        pass
+
+    # 3) 不加密 / Android 不许沾上这句
+    plain_ipa = os.path.join(tmp_dir, "plain.ipa")
+    fx.make_ipa(plain_ipa)
+    pdata = IPAScanner(plain_ipa).get_full_report_data()
+    if "FairPlay" in report_sections.rule_scope(pdata).get("note", ""):
+        bad.append("未加密 IPA 也被写了 FairPlay")
+    if "FairPlay" in report_sections.privacy_policy_view(SCAN_DATA)["empty_note"]:
+        bad.append("Android 报告出现 FairPlay 字样")
+    if report_sections.rule_scope(SCAN_DATA)["note"]:
+        bad.append("Android 的规则适用性说明不为空")
+
+    if bad:
+        return _record("iOS 加密包降级", False, "；".join(bad))
+    return _record("iOS 加密包降级", True,
+                   "thin/fat 识别 + 四格式 FairPlay 说明 + Android 不受影响")
+
+
 # --------------------------------------------------------------------- 8 测试
 def check_tests():
     code, out = _run([sys.executable, "-m", "pytest", "-q"])
@@ -675,6 +800,7 @@ def main():
         check_ios_privacy_three_ways(td)
         check_single_impl(td)
         check_component_version_verdict(td)
+        check_ipa_encryption(td)
     if args.with_tests:
         check_tests()
 

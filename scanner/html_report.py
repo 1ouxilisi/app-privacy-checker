@@ -92,6 +92,18 @@ class HTMLReportGenerator:
                     ('<p style="color:#8a6a55;font-size:13px;margin-top:8px">依据：%s</p>' % _ev) if _ev else "")
             )
 
+        # 规则适用性：iOS 只有字符串类规则有输入；加密包还要收回「照常匹配」这句
+        _scope = report_sections.rule_scope(scan_data)
+        scope_banner = ""
+        if _scope.get("note"):
+            _border = "#c0392b" if _scope.get("encrypted") else "#3b6ea5"
+            scope_banner = (
+                '<div class="card" style="border-left:4px solid %s;background:#f7fafd">'
+                '<h2 style="border-bottom-color:%s">检测范围</h2>'
+                '<p style="color:#36485e;font-size:14px;line-height:1.7">%s</p></div>'
+                % (_border, _border, html_lib.escape(_scope["note"]))
+            )
+
         html = f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -360,6 +372,9 @@ body {{
 
 <!-- 加固提示 -->
 {packer_banner}
+
+<!-- 检测范围（iOS 平台口径 / 加密包降级） -->
+{scope_banner}
 
 <!-- 一、应用基本信息 -->
 <div class="card">
