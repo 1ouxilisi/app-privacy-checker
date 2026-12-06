@@ -603,7 +603,7 @@ class MainWindow(QMainWindow):
                 if fmt=="json":
                     p=os.path.join(od,f"{bn}.json"); ExportManager.to_json(rd["scan_data"],rd["results"],rd["summary"],p)
                 elif fmt=="csv":
-                    p=os.path.join(od,f"{bn}.csv"); ExportManager.to_csv(rd["results"],p)
+                    p=os.path.join(od,f"{bn}.csv"); ExportManager.to_csv(rd["results"],p,rd.get("scan_data"))
                 elif fmt=="excel":
                     p=os.path.join(od,f"{bn}.xlsx"); ExportManager.to_excel(rd["scan_data"],rd["results"],rd["summary"],p)
                 c += 1; self._log(f"{fmt.upper()}导出: {p}")

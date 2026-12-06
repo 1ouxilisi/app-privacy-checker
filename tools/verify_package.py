@@ -12,7 +12,8 @@
   3. 规则锁：规则已冻结，且 scanner.ruleset 算出的指纹与冻结锁 combined 逐位相同
   4. 报告栈冒烟：用合成数据跑七种格式 + 三套场景化包，断言文件真的生成、大小正常
   5. 章节顺序：Word/HTML/Markdown/PDF 四份真实产物按同一契约出章（标题都在且按序）
-  6. 可选 --with-tests：跑一次全量 pytest（几分钟）
+  6. 整改优先级：七格式印出的 P0/P1/P2 计数是同一套数（含加固包降级口径）
+  7. 可选 --with-tests：跑一次全量 pytest（几分钟）
 
 用法：
     python tools/verify_package.py
@@ -20,6 +21,7 @@
     python tools/verify_package.py --with-tests
 """
 import argparse
+import csv
 import io
 import json
 import os
@@ -143,7 +145,7 @@ def check_reports(tmp_dir):
         path = os.path.join(tmp_dir, fname)
         try:
             if name == "csv":
-                fn(RESULTS, path)
+                fn(RESULTS, path, data)
             else:
                 fn(data, RESULTS, SUMMARY, path)
             size = os.path.getsize(path)
@@ -218,7 +220,94 @@ def check_section_order(tmp_dir):
     return _record("章节顺序（四格式同契约）", True, detail)
 
 
-# --------------------------------------------------------------------- 5 测试
+# --------------------------------------------------- 6 优先级七格式一致
+def check_priority_parity(tmp_dir):
+    """七种输出印出的 P0/P1/P2 必须是同一套数。
+
+    v19.26 之前有两处口径差：Markdown 根本没有「整改顺序」块；CSV 那条路径
+    没接 scan_data，加固包（static_complete=False）里 JSON 说 P0 已降 P1、
+    CSV 还写 P0。这里把七份产物并排抽数字，任何一个对不上就退非零——
+    客户拿到包跑同一条命令，也能自己看到七份是同一套结论。
+    """
+    import re
+    from docx import Document
+    from openpyxl import load_workbook
+    from scanner import report_sections
+    from scanner.export_manager import ExportManager
+    from scanner.html_report import HTMLReportGenerator
+    from scanner.report_gen import ReportGenerator
+    from scanner.ruleset import ruleset_info
+
+    data = dict(SCAN_DATA, ruleset=ruleset_info())
+    stat = report_sections.priority_stat(RESULTS, data)
+    want = (stat.get("P0", 0), stat.get("P1", 0), stat.get("P2", 0))
+
+    docx_p = os.path.join(tmp_dir, "prio.docx")
+    ReportGenerator().generate(data, RESULTS, SUMMARY, docx_p)
+    html_p = os.path.join(tmp_dir, "prio.html")
+    HTMLReportGenerator().generate(data, RESULTS, SUMMARY, html_p)
+    md_p = os.path.join(tmp_dir, "prio.md")
+    ExportManager.to_markdown(data, RESULTS, SUMMARY, md_p)
+    pdf_p = os.path.join(tmp_dir, "prio.pdf")
+    ExportManager.to_pdf(data, RESULTS, SUMMARY, pdf_p)
+    json_p = os.path.join(tmp_dir, "prio.json")
+    ExportManager.to_json(data, RESULTS, SUMMARY, json_p)
+    csv_p = os.path.join(tmp_dir, "prio.csv")
+    ExportManager.to_csv(RESULTS, csv_p, data)
+    xlsx_p = os.path.join(tmp_dir, "prio.xlsx")
+    ExportManager.to_excel(data, RESULTS, SUMMARY, xlsx_p)
+
+    rx_doc = re.compile(r"整改顺序（P0 (\d+) / P1 (\d+) / P2 (\d+)）")
+    rx_pdf = re.compile(r"整改顺序：P0\s*(\d+)\s*条[\s\S]{0,40}?P1\s*(\d+)\s*条"
+                        r"[\s\S]{0,40}?P2\s*(\d+)\s*条")
+    got = {}
+
+    def _trip(m):
+        return tuple(int(x) for x in m.groups()) if m else None
+
+    got["Word"] = _trip(rx_doc.search("\n".join(p.text for p in Document(docx_p).paragraphs)))
+    got["HTML"] = _trip(rx_doc.search(io.open(html_p, encoding="utf-8").read()))
+    got["Markdown"] = _trip(rx_doc.search(io.open(md_p, encoding="utf-8").read()))
+
+    pdf_note = ""
+    try:
+        import pymupdf
+        pdf_text = "".join(pg.get_text() for pg in pymupdf.open(pdf_p))
+        got["PDF"] = _trip(rx_pdf.search(pdf_text))
+    except ImportError:
+        pdf_note = "（PDF 跳过：无 pymupdf）"
+
+    jd = json.load(io.open(json_p, encoding="utf-8"))
+    pc = jd.get("priority_counts") or {}
+    got["JSON"] = (pc.get("P0", 0), pc.get("P1", 0), pc.get("P2", 0))
+
+    with io.open(csv_p, encoding="utf-8-sig") as f:
+        rows = list(csv.reader(f))
+    ci = rows[0].index("整改优先级")
+    got["CSV"] = (
+        sum(1 for r in rows[1:] if r[ci] == "P0"),
+        sum(1 for r in rows[1:] if r[ci] == "P1"),
+        sum(1 for r in rows[1:] if r[ci] == "P2"),
+    )
+
+    wb = load_workbook(xlsx_p)
+    ws = wb["整改清单"]
+    col_b = [c.value for c in ws["B"][1:]]
+    got["Excel"] = (col_b.count("P0"), col_b.count("P1"), col_b.count("P2"))
+
+    bad = []
+    for name, val in got.items():
+        if val is None:
+            bad.append("%s 抽不到整改顺序" % name)
+        elif val != want:
+            bad.append("%s 是 %s、应为 %s" % (name, val, want))
+    if bad:
+        return _record("整改优先级（七格式同一套数）", False, "；".join(bad))
+    detail = "P0 %d / P1 %d / P2 %d%s" % (want[0], want[1], want[2], pdf_note)
+    return _record("整改优先级（七格式同一套数）", True, detail)
+
+
+# --------------------------------------------------------------------- 7 测试
 def check_tests():
     code, out = _run([sys.executable, "-m", "pytest", "-q"])
     last = [l for l in out.strip().splitlines() if "passed" in l or "failed" in l][-1:]
@@ -241,6 +330,7 @@ def main():
     with tempfile.TemporaryDirectory() as td:
         check_reports(td)
         check_section_order(td)
+        check_priority_parity(td)
     if args.with_tests:
         check_tests()
 

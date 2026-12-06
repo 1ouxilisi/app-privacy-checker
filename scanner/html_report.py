@@ -39,10 +39,8 @@ class HTMLReportGenerator:
         disclaimer_html = html_lib.escape(
             report_sections.disclaimer_text("App 隐私合规检测工具", self.VERSION))
 
-        # 整改顺序：风险等级说"多严重"，客户问的是"先改哪"。只按两件已定事实排序，不新增判定
-        packer_info = scan_data.get("packer") or {}
-        packer_limited = packer_info.get("static_complete") is False
-        prio_rows = priority.assign(results or [], packer_limited=packer_limited)
+        # 整改顺序：风险等级说"多严重"，客户问的是"先改哪"。判据统一在 report_sections
+        prio_rows = report_sections.priority_rows(results or [], scan_data)
         prio_section = self._priority_section(prio_rows)
         prio_by_id = {row["id"]: row for row in prio_rows}
         results_view = [dict(r, priority=(prio_by_id.get(r.get("id")) or {}).get("priority"),

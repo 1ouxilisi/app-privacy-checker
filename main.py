@@ -192,7 +192,7 @@ def scan_single_file(file_path, rules_dir, output_dir, formats, quiet=False, use
                 ExportManager.to_json(scan_data, results, summary, op)
             elif fmt == "csv":
                 op = os.path.join(output_dir, f"{base_name}_{timestamp}.csv")
-                ExportManager.to_csv(results, op)
+                ExportManager.to_csv(results, op, scan_data)
             elif fmt == "excel":
                 op = os.path.join(output_dir, f"{base_name}_{timestamp}.xlsx")
                 ExportManager.to_excel(scan_data, results, summary, op)

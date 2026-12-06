@@ -97,7 +97,7 @@ class ExportManager:
         if _sec_json:
             export_data["security"] = _sec_json
         prio_by_id = {p["id"]: p for p in
-                      priority.assign(results, packer_limited=(_packer_limited(scan_data) is False))
+                      report_sections.priority_rows(results, scan_data)
                       if p.get("id")}
         export_data["priority_counts"] = priority.counts(list(prio_by_id.values()))
         for r in results:
@@ -127,12 +127,17 @@ class ExportManager:
         return output_path
 
     @staticmethod
-    def to_csv(results, output_path):
-        """导出为 CSV 格式"""
+    def to_csv(results, output_path, scan_data=None):
+        """导出为 CSV 格式。
+
+        scan_data 用来判断加固包：加固包里 P0 一律降 P1（静态结论不完整），
+        不传就是按未加固算——同一份结果在 JSON 与 CSV 里优先级会不一样。
+        """
         with open(output_path, "w", encoding="utf-8-sig", newline="") as f:
             writer = csv.writer(f)
             writer.writerow(["编号", "检测项", "类型", "风险等级", "整改优先级", "匹配数", "问题描述", "法规依据", "整改建议"])
-            prio_by_id = {p["id"]: p["priority"] for p in priority.assign(results) if p.get("id")}
+            prio_by_id = {p["id"]: p["priority"]
+                          for p in report_sections.priority_rows(results, scan_data) if p.get("id")}
             prio_rank = {"P0": 0, "P1": 1, "P2": 2}
             for r in sorted(results, key=lambda x: prio_rank.get(prio_by_id.get(x.get("id")), 9)):
                 writer.writerow([
@@ -222,7 +227,7 @@ class ExportManager:
             cell.alignment = Alignment(horizontal="center", vertical="center")
             cell.border = thin_border
 
-        prio_rows = priority.assign(results, packer_limited=(_packer_limited(scan_data) is False))
+        prio_rows = report_sections.priority_rows(results, scan_data)
         prio_by_id = {p["id"]: p for p in prio_rows if p.get("id")}
         # 整改清单与详细结果都按优先级优先排：客户打开第一页就看到先动哪条
         prio_rank = {"P0": 0, "P1": 1, "P2": 2}
@@ -492,14 +497,37 @@ class ExportManager:
                          "内容是否与实际收集行为一致。")
         lines.append("")
 
-        # 七、整改建议汇总
-        _rem = report_sections.remediation_rows(results)
+        # 七、整改建议汇总（前面先给整改顺序：Word/HTML/PDF 都有这一块，Markdown 不能缺）
+        _prio_rows = report_sections.priority_rows(results, scan_data)
+        _prio_stat = report_sections.priority_stat(results, scan_data)
+        _rem = report_sections.remediation_rows(results, scan_data)
+        lines.append("### 整改顺序（P0 %d / P1 %d / P2 %d）" % (
+            _prio_stat.get("P0", 0), _prio_stat.get("P1", 0), _prio_stat.get("P2", 0)))
+        lines.append("")
+        lines.append("> 风险等级说有多严重，这一节说先动哪。排序只用两件已确定的事实："
+                     "调用点是否落在应用自有代码里、规则本身给的风险等级，不新增任何判定。"
+                     "P0 = 高风险且能指到具体调用，改掉那一处就消除；"
+                     "P1 = 需先确认调用方，或中风险但有明确落点；"
+                     "P2 = 归不到自有代码，或属组件/权限存在性判断。")
+        lines.append("")
+        _p0_rows = [r for r in _prio_rows if r.get("priority") == "P0"]
+        if _p0_rows:
+            lines.append("| 编号 | 检测项 | 证据落点 |")
+            lines.append("|---|---|---|")
+            for _r in _p0_rows[:8]:
+                lines.append("| %s | %s | %s |" % (
+                    mdc(_r.get("id")), mdc(_r.get("name")), mdc(_r.get("where") or "-")))
+        else:
+            lines.append("本包没有 P0：高风险项为 0，或高风险项的调用方还没落到自有代码，"
+                         "先看 P1 条目（共 %d 条）。" % _prio_stat.get("P1", 0))
+        lines.append("")
         lines.append("## %s（%d）" % (report_sections.heading("remediation"), len(_rem)))
         lines.append("")
         if _rem:
             for _i, _r in enumerate(_rem, 1):
-                lines.append("%d. [%s] %s：%s" % (
-                    _i, mdc(_r["risk"]), mdc(_r["name"]), mdc(_r["suggestion"])))
+                _badge = "[%s] " % _r["priority"] if _r.get("priority") else ""
+                lines.append("%d. %s[%s] %s：%s" % (
+                    _i, _badge, mdc(_r["risk"]), mdc(_r["name"]), mdc(_r["suggestion"])))
         else:
             lines.append("暂无整改建议。")
         lines.append("")
@@ -777,7 +805,7 @@ class ExportManager:
         story.append(Spacer(1, 8))
 
         # 整改顺序：风险等级说“多严重”，这一节说“先动哪一条”
-        prio_rows = priority.assign(results, packer_limited=(_packer_limited(scan_data) is False))
+        prio_rows = report_sections.priority_rows(results, scan_data)
         prio_stat = priority.counts(prio_rows)
         story.append(Paragraph(
             "整改顺序：P0 <b>%d</b> 条 / P1 <b>%d</b> 条 / P2 <b>%d</b> 条"
@@ -946,7 +974,7 @@ class ExportManager:
 
 
         # 整改建议汇总：客户按这一节派工，不必在逐条结果里翻
-        _rem = report_sections.remediation_rows(results)
+        _rem = report_sections.remediation_rows(results, scan_data)
         story.append(Paragraph("%s（%d）" % (report_sections.heading("remediation"), len(_rem)), h2))
         if _rem:
             rrows = [[Paragraph("<b>%s</b>" % h, body) for h in ("#", "风险", "检测项", "整改建议")]]
@@ -1130,7 +1158,7 @@ class ExportManager:
 
         # CSV
         csv_path = os.path.join(output_dir, f"{base_name}_{timestamp}.csv")
-        cls.to_csv(results, csv_path)
+        cls.to_csv(results, csv_path, scan_data)
         outputs["csv"] = csv_path
 
         # Excel (如果安装了openpyxl)

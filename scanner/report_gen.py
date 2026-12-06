@@ -240,7 +240,7 @@ class ReportGenerator:
         self.doc.add_paragraph()
 
         # 整改顺序：同级风险照样分先后，客户第一个问题永远是"先改哪条"
-        prio_rows = priority.assign(results, packer_limited=_limited)
+        prio_rows = report_sections.priority_rows(results, scan_data)
         prio_stat = priority.counts(prio_rows)
         prio_by_id = {row["id"]: row for row in prio_rows}
         self.add_heading("整改顺序（P0 %d / P1 %d / P2 %d）" % (

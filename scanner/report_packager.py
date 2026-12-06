@@ -27,6 +27,7 @@ from typing import Dict, List
 
 from scanner.version import __version__
 from scanner import priority
+from scanner import report_sections
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -72,8 +73,7 @@ class ReportPackager:
             datetime.now().strftime("%Y%m%d_%H%M%S"))
         base = "".join(c for c in str(base) if c not in '\\/:*?"<>|')
         root = os.path.join(self.output_dir, base)
-        rows = priority.assign(results or [], packer_limited=(
-            (scan_data.get("packer") or {}).get("static_complete") is False))
+        rows = report_sections.priority_rows(results or [], scan_data)
 
         dirs = {
             "regulatory": self.build_regulatory(scan_data, results, summary, rows,
@@ -93,7 +93,7 @@ class ReportPackager:
 
         ExportManager.to_pdf(scan_data, results, summary, os.path.join(out_dir, "01_检测报告.pdf"))
         ExportManager.to_json(scan_data, results, summary, os.path.join(out_dir, "02_原始数据.json"))
-        ExportManager.to_csv(results, os.path.join(out_dir, "03_逐条结果.csv"))
+        ExportManager.to_csv(results, os.path.join(out_dir, "03_逐条结果.csv"), scan_data)
 
         stat = priority.counts(rows)
         readme = ["监管版报告包 · v%s" % __version__, "=" * 46]

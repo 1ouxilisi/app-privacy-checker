@@ -1,5 +1,38 @@
 # 更新日志
 
+## v19.26 (2026-12-06) — 「先改哪条」Markdown 里没有；加固包里 CSV 不跟着降级
+
+v19.25 之后把七种产物并排看「整改顺序」，两处说的不是同一件事：
+
+| 现象 | 实际 | 后果 |
+|---|---|---|
+| Markdown 没有整改顺序块 | 第七章只有 `整改建议汇总（N）`，条目只有 `[风险] 名称：建议` | 只看 md 的读者不知道 P0 是哪几条；README 当时写「HTML/Word/PDF 三种报告都有」，等于承认 md 缺 |
+| 加固包的 CSV 仍写 P0 | `to_csv(results, output_path)` 签名里没有 `scan_data`，拿不到 `packer.static_complete` | 同一个加固包，JSON 里 P0 已降 P1（静态分析不完整、确认不了调用点），CSV 还写 P0——两份并排看会以为已经改过一次 |
+
+根子在判据散着写：`priority.assign(..., packer_limited=...)` 在 7 处各写一遍，各有各的取法，
+`to_csv` 那一处干脆取不到。
+
+**改法：**
+
+- `scanner/report_sections.py` 新增 `packer_limited(scan_data)`（唯一判据：`packer.static_complete is False`）、
+  `priority_rows(results, scan_data=None)`（内部只调一次 `priority.assign`）、`priority_stat(...)`；
+  `remediation_rows(results, scan_data=None)` 每行加 `priority` / `priority_reason` / `priority_action`，按 P0→P2 再按风险排序。
+- `scanner/export_manager.py`：`to_csv(results, output_path, scan_data=None)` 加第三参并改用 `priority_rows`；
+  JSON / Excel / CLI PDF 三处 `priority.assign` 统一走 `priority_rows`；`auto_export` 传 `scan_data`。
+  Markdown 第七章前新增「### 整改顺序（P0 x / P1 y / P2 z）」：口径引用块 + P0 表（编号 / 检测项 / 证据落点，
+  取 `where` 字段）+ 无 P0 时写「本包没有 P0（多为加固包），先看 P1（共 N 条）」；第七章条目加 `[P0]/[P1]/[P2]` 徽标。
+- `scanner/report_gen.py` / `scanner/html_report.py` / `scanner/pdf_report.py` 同样改走 `priority_rows`——
+  五处渲染器不再各自判断 `static_complete`，判据只剩一处。
+- 调用方补齐 `scan_data`：`main.py`、`scanner/report_packager.py`、`gui/main_window.py`。
+- `tools/verify_package.py` 新增第 17 项**整改优先级七格式一致**：Word / HTML / Markdown / PDF / JSON / CSV / Excel
+  七份真实产物各抽 P0/P1/P2，与 `priority_stat` 逐项比对；CSV 数「整改优先级」列、Excel 数「整改清单」页 B 列。
+- README 与用户手册 3.2.1 改口径为「四种文档型都有整改顺序，七种输出的 P 级计数取同一份判据」。
+- 测试 919（+4）：`tests/test_priority_parity.py`——判据单一来源、普通包/加固包七格式计数一致、
+  「不传 scan_data 的旧路径会误报 P0」的反向断言（防止有人再把参数删掉）。
+
+口径：119 条规则 / 59 个扫描模块 / 166 个 Python 文件 / 40,820 行 / **919 条测试** /
+20 样本 560 项召回 100.0% / 权限 0/236、SDK 0/942。全量 **919 passed**（0 skipped）。
+
 ## v19.25 (2026-12-06) — 报告自证的两个数字取的是"别处的值"：时间取导出时刻、规则条数取全库
 
 v19.24 把四格式的章节对齐了，接着核「报告里的数字能不能复核」，发现两处指向的不是本次扫描：

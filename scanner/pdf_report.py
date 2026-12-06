@@ -338,7 +338,7 @@ class PDFReportGenerator:
         h1(report_sections.heading("summary"), "summary")
         # 整改顺序：风险等级说"多严重"，这一节说"先动哪"
         _pk = scan_data.get("packer") or {}
-        prio_rows = priority.assign(results, packer_limited=_pk.get("static_complete") is False)
+        prio_rows = report_sections.priority_rows(results, scan_data)
         prio_stat = priority.counts(prio_rows)
         story.append(Paragraph(
             "整改顺序：P0 <b>%d</b> 条 / P1 <b>%d</b> 条 / P2 <b>%d</b> 条"

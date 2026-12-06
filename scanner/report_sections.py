@@ -114,6 +114,27 @@ def scan_time(scan_data, fmt="%Y-%m-%d %H:%M:%S"):
     return datetime.now().strftime(fmt)
 
 
+def packer_limited(scan_data):
+    """本包是否加固（static_complete=False）——P0 降 P1 的唯一判据。
+
+    七种输出都从这里取：早先 CSV 那条路径没接 scan_data，同一个加固包
+    在 JSON 里是 P1、在 CSV 里还是 P0，客户并排看两份会以为改了一次。
+    """
+    pk = (scan_data or {}).get("packer") or {}
+    return pk.get("static_complete") is False
+
+
+def priority_rows(results, scan_data=None):
+    """P0/P1/P2：同一套判据，所有输出格式共用（含 Markdown）。"""
+    from scanner import priority
+    return priority.assign(results or [], packer_limited=packer_limited(scan_data))
+
+
+def priority_stat(results, scan_data=None):
+    from scanner import priority
+    return priority.counts(priority_rows(results, scan_data))
+
+
 # ---------------------------------------------------------------- 共享数据
 
 def declared_permissions(scan_data):
@@ -160,16 +181,33 @@ def privacy_policy_files(scan_data):
     return [str(x) for x in ((scan_data or {}).get("privacy_policy_files") or [])]
 
 
-def remediation_rows(results):
+def remediation_rows(results, scan_data=None):
+    """整改建议：按 P0 → P2 排，同级再按风险；每行带 priority 与理由。
+
+    排序与徽标必须和「整改顺序」块同一判据，否则第七章说「先改这条」、
+    上面的 P0 清单却是另一条。scan_data 省略时按未加固处理（与旧行为一致）。
+    """
+    rows = priority_rows(results, scan_data)
+    by_id = {r.get("id"): r for r in rows if r.get("id")}
     risk_order = {"high": 0, "medium": 1, "low": 2, "info": 3}
+    prio_order = {"P0": 0, "P1": 1, "P2": 2}
     items = [r for r in (results or []) if r.get("suggestion")]
-    items.sort(key=lambda x: risk_order.get(x.get("risk_level", "info"), 99))
-    return [{
-        "id": r.get("id") or "",
-        "name": r.get("name") or "",
-        "risk": r.get("risk_level_cn") or r.get("risk_level") or "",
-        "suggestion": r.get("suggestion") or "",
-    } for r in items]
+    items.sort(key=lambda x: (
+        prio_order.get((by_id.get(x.get("id")) or {}).get("priority"), 9),
+        risk_order.get(x.get("risk_level", "info"), 99)))
+    out = []
+    for r in items:
+        p = by_id.get(r.get("id")) or {}
+        out.append({
+            "id": r.get("id") or "",
+            "name": r.get("name") or "",
+            "risk": r.get("risk_level_cn") or r.get("risk_level") or "",
+            "suggestion": r.get("suggestion") or "",
+            "priority": p.get("priority") or "",
+            "priority_reason": p.get("reason") or "",
+            "priority_action": p.get("action") or "",
+        })
+    return out
 
 
 def security_view(scan_data):
