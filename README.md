@@ -1,6 +1,17 @@
-# App 隐私合规检测工具 v19.32
+# App Privacy Checker
+
+**Static privacy-compliance self-check for Android APK / iOS IPA.** Point it at a build and get a report where every finding traces back to evidence — 119 rules, 7 output formats, 973 passing tests.
+
+[![version](https://img.shields.io/badge/version-19.32-blue.svg)](https://github.com/1ouxilisi/app-privacy-checker/tags)
+![rules](https://img.shields.io/badge/rules-119-informational.svg)
+![tests](https://img.shields.io/badge/tests-973%20passing-brightgreen.svg)
+![reports](https://img.shields.io/badge/reports-7%20formats-informational.svg)
+![platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS-lightgrey.svg)
+![license](https://img.shields.io/badge/license-Commercial-lightgrey.svg)
 
 一款面向企业和开发者的 **App 隐私合规自动化检测工具**，支持 Android APK 和 iOS IPA 双平台静态扫描，119 条检测规则，7 种报告格式（4 种文档型章节一致 + 3 种数据载体），静态代码与配置分析，隐私政策智能分析，重打包检测，数据仪表盘。
+
+> 这是静态自查工具，不是 CMA/CNAS 检测报告，不能替代机构出证。
 
 ## 界面预览
 
