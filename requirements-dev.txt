@@ -7,5 +7,9 @@
 # 测试运行器（pytest tests）
 pytest>=7.0.0
 
+# 测试要读回 PDF 产物才能断言章节顺序与数字，缺了它一批用例直接 ImportError。
+# 只在测试里用，生产路径不依赖（报告由 reportlab 写，不用它读）。
+pymupdf>=1.24.0
+
 # 桌面端打包（build.bat 生成可执行文件时使用）
 pyinstaller>=5.13.0
