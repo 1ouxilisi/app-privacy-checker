@@ -4,6 +4,8 @@
 
 对外引用数字，只认一个来源：**`docs/numbers.json`**（119 条规则、7 种报告格式、973 项测试）。发材料前跑 `tools/check_numbers.py`。
 
+不想读文档、只想看成品长什么样：[示例报告（开源 App F-Droid 客户端，28 项发现，可复现）](https://1ouxilisi.github.io/samples/fdroid-report.html)。那份报告是从 [Release](https://github.com/1ouxilisi/app-privacy-checker/releases) 里的说明描述的同一个工具跑出来的，没有手改。
+
 ## 先读这四份
 
 | 文档 | 是什么 | 状态 |
