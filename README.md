@@ -13,6 +13,8 @@
 
 > 这是静态自查工具，不是 CMA/CNAS 检测报告，不能替代机构出证。
 
+**English** → [`README.en.md`](README.en.md)　·　**文档索引** → [`docs/README.md`](docs/README.md)
+
 ## 界面预览
 
 | 首页（角色选择） | 统一扫描页 |
@@ -354,8 +356,23 @@ app-privacy-checker/
 ## 授权
 
 本软件为商业授权，按份出售，不开放源代码。一份授权对应一个购买主体，可在内部使用并按其客户数量交付检测报告；未经书面许可不得复制、分发、转售或再许可。条款见 `LICENSE`。此前以 MIT 发布的副本，其已获授权不受影响。
+
+## 文档
+
+全部文档在 [`docs/README.md`](docs/README.md) 有索引，标了每份是现行口径还是历史快照。最常被问到的几份：
+
+- [`QUICKSTART.md`](QUICKSTART.md) — 最短路径跑起来
+- [`docs/用户手册.md`](docs/用户手册.md) — 完整使用手册（v19.32）
+- [`docs/CHANGELOG.md`](docs/CHANGELOG.md) — 40 个版本的变更记录，每版写清改了什么、为什么改
+- [`docs/基准真值复核_全样本.md`](docs/基准真值复核_全样本.md) — 20 个样本 139 条 must_find 的逐条证据核验
+- [`docs/numbers.json`](docs/numbers.json) — 对外数字的唯一口径
+
 ## 版本历史
 
+完整记录（含 v18.1–v19.32 共 40 个版本）见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)。几个大的节点：
+
+- **v19.32**：iOS IPA 接入 FairPlay 加密检测（`LC_ENCRYPTION_INFO` / `cryptid=1`），字符串类规则在加密包上一律降级为「需解密包」，不再报「缺失」
+- **v19.x**：7 种报告格式章节契约统一、P0/P1/P2 七格式一致守卫、规则集指纹
 - **v18.0**：Flask Web 主入口（`app_web_v17.py`），角色化首页、统一扫描上传、扫描任务状态/结果 API，接入 AI 分析与误报过滤；pytest 覆盖 Web e2e / 引擎 / AI 模块共 46 项；真实 APK 静态扫描链路实测通过，androguard 内部日志降噪，界面截图见 `docs/screenshots/`
 - **v5.0**：命令行全面增强、规则扩充到121条、打包优化
 - **v4.0**：隐私政策智能分析、多格式导出、规则编辑器、重打包检测、任务队列、数据仪表盘
