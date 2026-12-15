@@ -127,7 +127,7 @@ def _home_stats():
         'cve_unique': unique,
         'cve_entries': entries,
         'components': comps,
-        'formats': 6,
+        'formats': nums.get('report_formats', 0),   # 口径唯一来源 docs/numbers.json，不要写死
     }
     return _HOME_STATS
 
