@@ -12,6 +12,7 @@
 | [`用户手册.md`](用户手册.md) | 完整使用手册，含各模式参数与报告字段说明 | 现行（v19.32） |
 | [`CHANGELOG.md`](CHANGELOG.md) | 40 个版本的变更记录，每个版本写清「改了什么、为什么改」 | 现行（最新 v19.32） |
 | [`numbers.json`](numbers.json) | 对外数字的唯一口径 | 现行 |
+| [`规则清单.md`](规则清单.md) | 119 条规则逐条列出：ID、名称、风险、类型、需要的输入，以及 Android / iOS 各吃多少条。由 `tools/gen_rule_inventory.py` 从 `rules/*.yaml` 生成 | 现行（v19.32） |
 
 ## 证据与复核
 
