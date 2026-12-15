@@ -22,6 +22,10 @@
 |---|---|
 | ![首页](docs/screenshots/privacy-checker-home-1932.png) | ![统一扫描页](docs/screenshots/privacy-checker-scan-1932.png) |
 
+**看一份真实报告** → [F-Droid 客户端（开源，13 MB，28 项发现）](https://1ouxilisi.github.io/samples/fdroid-report.html)
+
+不用装任何东西就能看到产物长什么样：十章结构、权限声明与申请点对照、每条结论带规则编号与证据位置。选 F-Droid 是因为它开源、可自行下载比对，报告里的每个数字都能按仓库里的命令原样复现——示例报告只是产物展示，不构成对该应用的合规结论。
+
 ## 核心特性
 
 ### 双平台支持
