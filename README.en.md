@@ -171,4 +171,4 @@ python tools/check_numbers.py         # exit non-zero if docs still cite old num
 
 ## License
 
-Commercial, per-copy license — see `LICENSE`. This software is proprietary: redistribution, resale and sublicensing are not permitted. Sample data and models, where included, are for demonstration only.
+Commercial, per-copy license — see `LICENSE`. This software is proprietary: redistribution, resale and sublicensing are not permitted. The source in this repository is publicly visible for review and demonstration only; visibility is not a license and grants no right to use, copy, modify or distribute it. Sample data and models, where included, are for demonstration only.
