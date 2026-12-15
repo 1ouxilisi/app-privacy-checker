@@ -1,144 +1,124 @@
-# App 隐私合规检测工具 v19.32 - 使用手册
+# App Privacy Checker v19.32 — User Manual (English)
 
-## 一、产品简介
+Static privacy-compliance self-check for Android APK and iOS IPA. Point it at a build, get a report where every finding traces back to evidence.
 
-App 隐私合规检测工具是一款面向 Android 应用开发者、测试人员和合规人员的自动化检测工具。通过静态代码分析技术，一键扫描 APK 文件，自动识别隐私合规风险，生成专业的中文检测报告。
+This is the short English manual. The complete manual — every flag, every report field, every verification step — is the Chinese one: [`用户手册.md`](用户手册.md). Anything not covered here is covered there.
 
-**适用场景：**
-- App 上架前合规自查
-- 应用商店审核预审
-- 等保测评辅助
-- 隐私影响评估（PIA）
-- 第三方 SDK 合规审计
+> This is a self-check tool. It is **not** a CMA/CNAS-accredited lab report and cannot replace one. Use it to find out what is in your package before you pay an accredited lab.
 
-## 二、系统要求
+## 1. Requirements
 
-- 操作系统：Windows 10/11（64位）
-- 内存：建议 4GB 以上
-- 磁盘空间：500MB 以上
-- Python 3.9+（源码运行方式）
+- Python 3.8+ (3.13 is what the 973 tests run on)
+- Windows / Linux / macOS
+- 4 GB RAM recommended, 1 GB disk for temporary files and results
 
-## 三、安装与启动
-
-### 方式一：直接运行 EXE（推荐普通用户）
-
-1. 解压发布包到任意目录
-2. 双击 `App隐私合规检测工具.exe` 启动
-
-### 方式二：源码运行（推荐开发者）
+## 2. Install
 
 ```bash
-# 安装依赖
 pip install -r requirements.txt
-
-# 启动 GUI
-python app.py
-
-# 或使用命令行
-python main.py scan --file your_app.apk
 ```
 
-## 四、GUI 操作指南
-
-### 4.1 扫描流程
-
-1. **添加文件**：点击「添加 APK 文件」，选择一个或多个 APK 文件
-2. **配置规则**（可选）：点击「规则配置」，勾选需要启用的检测规则
-3. **开始扫描**：点击「开始扫描」，等待扫描完成
-4. **查看结果**：在「检测结果」标签页查看问题列表，点击查看详情
-5. **导出报告**：点击「导出报告」，选择输出目录，生成 Word 报告
-
-### 4.2 批量扫描
-
-- 支持一次添加多个 APK 文件
-- 工具会依次扫描每个文件
-- 扫描完成后可分别导出每个应用的报告
-- 扫描过程中可随时点击「停止」中断
-
-### 4.3 规则配置
-
-- 点击「规则配置」打开规则管理面板
-- 支持按风险等级筛选（全选/全不选/仅高风险/仅中风险）
-- 支持搜索规则名称或编号
-- 勾选的规则将在下次扫描时生效
-- 默认为全部规则启用
-
-## 五、命令行使用
+If you received a packaged release rather than a source checkout, verify the box before scanning anything:
 
 ```bash
-# 扫描并生成报告
-python main.py scan --file app.apk
-python main.py scan --file app.apk --format all -o output/
-
-# 查看应用基本信息
-python main.py info --file app.apk
+python tools/verify_package.py --expect-version 19.32
 ```
 
-## 六、检测规则说明
+It prints every check and ends with a single pass/fail line. This verifies that the package you hold is the version it claims to be — it is unrelated to scan results, so run it first.
 
-### 6.1 规则分类（共 119 条）
+## 3. Three entry points
 
-| 分类 | 数量 | 说明 |
-|---|---|---|
-| 权限检测 | 15条 | 敏感权限申请检测 |
-| SDK检测 | 50条 | 第三方 SDK 识别与风险评估（基础 12 + 扩展 38） |
-| 敏感行为 | 14条 | 敏感 API 调用检测 |
-| 组件配置 | 11条 | 四大组件导出、调试模式等 |
-| 网络与数据 | 14条 | 明文传输、数据存储、加密算法等 |
-| 隐私合规 | 15条 | 数据出境、算法推荐、用户画像、未成年人保护等 |
+All three run the same scan chain; they differ only in how you drive it.
 
-### 6.2 风险等级
+### 3.1 Web UI (main entry)
 
-| 等级 | 颜色 | 处理建议 |
-|---|---|---|
-| 高风险 | 红色 | 必须立即整改 |
-| 中风险 | 橙色 | 建议限期整改 |
-| 低风险 | 黄色 | 建议关注 |
-| 提示 | 蓝色 | 参考信息 |
-
-### 6.3 自定义规则
-
-规则文件位于 `rules/` 目录，YAML 格式。可自行添加或修改规则：
-
-```yaml
-- id: CUSTOM-001
-  name: 自定义规则名称
-  type: permission
-  risk: high
-  description: 问题描述
-  legal_basis: 法规依据
-  suggestion: 整改建议
-  patterns:
-    - "正则表达式1"
+```bash
+python app_web_v17.py
 ```
 
-## 七、报告说明
+Open http://localhost:5000, pick a role (security analyst / compliance officer / developer / manager), upload an APK or IPA, wait 10–60 s, download the report.
 
-生成的 Word 报告包含以下章节：
+Defaults are deliberately conservative: bind to localhost only, 200 MB upload cap, keep the last 50 result sets. See §6.1 of the Chinese manual to change them.
 
-1. **封面页**：应用名称、包名、版本、检测时间
-2. **应用基本信息**：包名、版本、权限数、组件数等
-3. **检测结果汇总**：风险等级统计 + 总体评价
-4. **详细检测结果**：按风险排序，含问题描述、法规依据、检测证据、整改建议
-5. **声明权限清单**：所有声明的权限列表
-6. **隐私政策文件检测**：是否包含隐私政策文件
-7. **整改建议汇总**：所有问题的整改建议一览
-8. **免责声明**
+### 3.2 Desktop GUI
 
-## 八、常见问题
+```bash
+python app.py
+```
 
-**Q: 扫描速度慢怎么办？**
-A: 大型 APK（100MB+）解析需要较长时间，请耐心等待。可在规则配置中只启用高风险规则加快速度。
+PySide6. Same engine, plus a rule editor and batch queue.
 
-**Q: 报告中没有检测到问题是不是就合规了？**
-A: 本工具仅做静态代码分析，不能覆盖所有合规场景。建议结合人工审核和动态测试综合判断。
+### 3.3 Command line
 
-**Q: 可以检测 iOS 应用吗？**
-A: 当前版本仅支持 Android APK。iOS 支持计划在后续版本中推出。
+```bash
+python -m scanner.apk_scanner path/to/app.apk
+python -m scanner.apk_scanner path/to/app.apk --format pdf
+python -m scanner.apk_scanner path/to/app.apk --format all
+```
 
-**Q: 检测结果会上传到云端吗？**
-A: 不会。所有检测均在本地完成，不上传任何数据。
+To compare a build against the one it replaced (before/after remediation):
 
-## 九、免责声明
+```bash
+python main.py diff before.json after.json
+```
 
-本工具仅供学习和合规自查使用。检测结果基于静态代码分析，可能存在误报或漏报，不构成法律意见。实际合规情况请咨询专业法律顾问。本工具仅限用于检测自己拥有或已获书面授权的 Android 应用。
+## 4. Output formats
+
+Seven formats, produced from one scan:
+
+| Format | `--format` | Role |
+|---|---|---|
+| Word | `word` | Signable document |
+| PDF | `pdf` | Signable document |
+| HTML | `html` | Readable in a browser |
+| Markdown | `markdown` | Diffable, paste-able |
+| Excel | `excel` | Three-sheet workbook |
+| JSON | `json` | Raw structure, for tooling |
+| CSV | `csv` | Flat finding table |
+
+The four document formats (Word / PDF / HTML / Markdown) share **one** ten-chapter outline, in the same order with the same numbering — switching format never drops or reorders a chapter. The three data carriers (JSON / CSV / Excel) intentionally carry no chapter headings: raw structure, flat table, workbook.
+
+Two numbers in every report describe the scan, not the export: the detection timestamp is the scan's `scanned_at` (scan at 11:30, export at 14:00, the report still says 11:30), and the rule count plus rule-set fingerprint come from the rule set actually used for that scan.
+
+## 5. HTTP API
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v17/health` | Service status, version |
+| POST | `/scan` | Submit a scan (multipart: `file`, `scan_type`, `depth`) |
+| GET | `/api/v17/scan/<id>/status` | Progress |
+| GET | `/api/v17/scan/<id>/result` | Full result as JSON |
+| GET | `/api/v17/scan/list` | Task list |
+| GET | `/api/v17/stats` | Version, vuln DB, registered blueprints |
+
+OpenAPI definition: [`openapi.yaml`](openapi.yaml).
+
+## 6. Reading the report
+
+The risk index is an internal ranking number for comparing apps within one batch and for before/after remediation. It is not a compliance grade, and the report does not award one.
+
+Findings are ordered P0 / P1 / P2 by remediation sequence, and that priority is computed once, so the same scan shows the same P-level counts in all seven outputs.
+
+## 7. iOS: read this before scanning a store build
+
+An IPA downloaded from the App Store carries FairPlay encryption: the Mach-O header has `LC_ENCRYPTION_INFO` (`_64`) with `cryptid = 1`, and the `__TEXT` segment is ciphertext on disk. Strings extracted from it are random bytes.
+
+So on an encrypted binary the tool does **not** claim things are missing. String-based rules are downgraded to "needs a decrypted binary", and the report states plainly that unreadable ciphertext is not the same as an absent policy. Of the 119 rules, 24 are string rules that can take iOS input at all; the rest read DEX, AndroidManifest, or Android permission names.
+
+To get a readable binary you need your own Debug build, or a dump from a jailbroken device.
+
+## 8. Data handling
+
+Scans run locally. Uploaded packages are written to a temporary directory and removed after the report is produced; no package content is sent anywhere. See [`数据安全与隐私保护声明.md`](数据安全与隐私保护声明.md).
+
+Only scan applications you own or are authorized to analyze. Results are reference material, not legal advice.
+
+## 9. Where to go next
+
+- [`README.md`](README.md) — index of every document, marked current or expired
+- [`../QUICKSTART.md`](../QUICKSTART.md) — shortest path to a first scan
+- [`CHANGELOG.md`](CHANGELOG.md) — 40 versions, each saying what changed and why
+- [`numbers.json`](numbers.json) — the only source for externally quoted figures
+- [`../README.md`](../README.md) / [`../README.en.md`](../README.en.md) — project overview
+
+Licensing: commercial, per copy. See [`../LICENSE`](../LICENSE).
