@@ -4,6 +4,8 @@ A local-first static analysis tool that scans Android APK and iOS IPA packages f
 
 > Verified locally: 973 test cases pass (pytest 9.2, Python 3.13). Snapshot numbers come from `docs/numbers.json`; run `tools/check_numbers.py` before quoting any figure externally.
 
+**See a real report without installing anything** → [report on the open-source F-Droid client](https://1ouxilisi.github.io/samples/fdroid-report.html) (13 MB APK, 28 findings). The app was picked because it is open source and can be downloaded and diffed against; every number in that report reproduces with the command below. The report body is Chinese-only (the tool targets mainland reviewers) — the structure is identical across the 7 export formats.
+
 ## Features
 
 ### Dual-platform static scan
