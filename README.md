@@ -81,6 +81,20 @@
 pip install -r requirements.txt
 ```
 
+### 一条命令自证（比看徽章有用）
+
+徽章上的数字不需要信我，clone 下来自己跑：
+
+```bash
+git clone https://github.com/1ouxilisi/app-privacy-checker.git
+cd app-privacy-checker
+pip install -r requirements.txt
+python -m pytest -q                                    # 973 项，约 20 秒
+python tools/verify_package.py --expect-version 19.32  # 23 项交付自检，退非零即不可交付
+```
+
+在 Windows 与 Linux（全新 clone）上都跑过：973 项通过。哪个平台红了，那是 bug，欢迎开 Issue。
+
 ### 解包后先自检
 ```bash
 python tools/verify_package.py --expect-version 19.32

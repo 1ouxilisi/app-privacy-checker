@@ -68,6 +68,18 @@ pip install -r requirements.txt
 
 Development / test / packaging tools live in `requirements-dev.txt` (inherits the runtime dependencies).
 
+### Prove it yourself (better than trusting a badge)
+
+```bash
+git clone https://github.com/1ouxilisi/app-privacy-checker.git
+cd app-privacy-checker
+pip install -r requirements-dev.txt
+python -m pytest -q                                    # 973 tests, ~20s
+python tools/verify_package.py --expect-version 19.32  # 23 delivery checks; non-zero exit = not shippable
+```
+
+Verified on Windows and on a fresh Linux clone: 973 passing. If it is red on your platform, that is a bug — open an issue.
+
 ### Web mode (primary entry)
 ```bash
 python app_web_v17.py
