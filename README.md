@@ -5,6 +5,7 @@
 [![version](https://img.shields.io/badge/version-19.32-blue.svg)](https://github.com/1ouxilisi/app-privacy-checker/releases/latest)
 ![rules](https://img.shields.io/badge/rules-119-informational.svg)
 ![tests](https://img.shields.io/badge/tests-973%20passing-brightgreen.svg)
+[![CI](https://github.com/1ouxilisi/app-privacy-checker/actions/workflows/ci.yml/badge.svg)](https://github.com/1ouxilisi/app-privacy-checker/actions/workflows/ci.yml)
 ![reports](https://img.shields.io/badge/reports-7%20formats-informational.svg)
 ![platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS-lightgrey.svg)
 ![license](https://img.shields.io/badge/license-Commercial-lightgrey.svg)
