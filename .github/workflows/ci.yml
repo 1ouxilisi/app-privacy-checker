@@ -40,7 +40,8 @@ jobs:
             'scanner.apk_scanner', 'scanner.ipa_scanner', 'scanner.rule_engine',
             'scanner.report_gen', 'scanner.html_report', 'scanner.export_manager',
             'scanner.database', 'scanner.dashboard_v2', 'scanner.sanitize',
-            'scanner.auth', 'scanner.i18n', 'scanner.rule_market'
+            'scanner.auth', 'scanner.i18n', 'scanner.rule_hot_reload',
+            'scanner.ruleset', 'scanner.ai_analyzer'
           ]
           for m in modules:
               __import__(m)
