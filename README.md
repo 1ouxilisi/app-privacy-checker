@@ -19,7 +19,7 @@
 
 | 首页（角色选择） | 统一扫描页 |
 |---|---|
-| ![首页](docs/screenshots/privacy-checker-home.png) | ![统一扫描页](docs/screenshots/privacy-checker-scan.png) |
+| ![首页](docs/screenshots/privacy-checker-home.png?v=2) | ![统一扫描页](docs/screenshots/privacy-checker-scan.png?v=2) |
 
 ## 核心特性
 
