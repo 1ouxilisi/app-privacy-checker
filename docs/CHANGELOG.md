@@ -22,6 +22,16 @@
 **验证：** 全量 973 项测试通过（修复前 969 通过 / 4 失败），`tools/check_numbers.py` 通过；
 仓库截图同步换成 v19.32 真实界面。
 
+**同批修正（对外可信度）：**
+
+- `.github/workflows/ci.yml`：名为「测试与代码检查」的 job 实际只做 `py_compile`、模块导入和规则计数，
+  一次 pytest 都没跑——README 写着 973 项通过，CI 却证明不了。改为安装 `requirements-dev.txt` 后
+  跑 `python -m pytest -q` 与 `python tools/check_numbers.py`；README 顶部加 CI 徽章。
+- `requirements-dev.txt`：补 `pymupdf`。测试要读回生成的 PDF 才能断言章节顺序与数字，此前没声明，
+  在没装过它的机器上 CI 直接 4 项 ImportError。
+- `scanner/task_queue.py` 与 `tools/rule_lock.py`、`scanner/ruleset.py` 的换行归一与 id 去重，
+  见上一节。
+
 ## v19.32 (2026-12-06) — App Store 的 IPA 是加密的：字符串池不可信，结论必须降级
 
 iOS 侧最大的假阴性躺在最显眼的地方：App Store 下发的 IPA，可执行文件带 FairPlay
