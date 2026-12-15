@@ -2,7 +2,7 @@
 
 **Static privacy-compliance self-check for Android APK / iOS IPA.** Point it at a build and get a report where every finding traces back to evidence — 119 rules, 7 output formats, 973 passing tests.
 
-[![version](https://img.shields.io/badge/version-19.32-blue.svg)](https://github.com/1ouxilisi/app-privacy-checker/tags)
+[![version](https://img.shields.io/badge/version-19.32-blue.svg)](https://github.com/1ouxilisi/app-privacy-checker/releases/latest)
 ![rules](https://img.shields.io/badge/rules-119-informational.svg)
 ![tests](https://img.shields.io/badge/tests-973%20passing-brightgreen.svg)
 ![reports](https://img.shields.io/badge/reports-7%20formats-informational.svg)
