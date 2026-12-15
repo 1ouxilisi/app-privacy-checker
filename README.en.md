@@ -82,6 +82,8 @@ python tools/verify_package.py --expect-version 19.32  # 23 delivery checks; non
 
 Verified on Windows and on a fresh Linux clone: 973 passing. If it is red on your platform, that is a bug — open an issue.
 
+The report reproduces too: same APK as the sample page (the F-Droid client), fresh clone plus a separate venv on another machine, and both fingerprints match the sample byte for byte — artifact `cb3f3ed4d18277537da1f19bfab16a59adbb734b0986bf0fb59e30df7173de3d`, rule set `f680aacee5c24726d9dc3ba47edbcee9a55bbd995bed60fa5d5d56243a501e92`. If the rule-set fingerprint differs, the rules were changed and it is not the same verdict.
+
 ### Web mode (primary entry)
 ```bash
 python app_web_v17.py

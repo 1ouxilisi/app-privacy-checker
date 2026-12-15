@@ -100,6 +100,8 @@ python tools/verify_package.py --expect-version 19.32  # 23 项交付自检，�
 
 在 Windows 与 Linux（全新 clone）上都跑过：973 项通过。哪个平台红了，那是 bug，欢迎开 Issue。
 
+连报告本身也可复现：拿同一个 APK（示例页那个 F-Droid 客户端），在另一台干净机器上全新 clone + 独立 venv 重扫，两个指纹与示例报告逐位相同——安装包 `cb3f3ed4d18277537da1f19bfab16a59adbb734b0986bf0fb59e30df7173de3d`，规则集 `f680aacee5c24726d9dc3ba47edbcee9a55bbd995bed60fa5d5d56243a501e92`。指纹对不上，说明规则被改过，不是同一套结论。
+
 ### 解包后先自检
 ```bash
 python tools/verify_package.py --expect-version 19.32
