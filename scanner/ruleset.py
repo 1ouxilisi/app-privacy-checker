@@ -20,10 +20,16 @@ _CACHE = {}
 
 
 def _sha256_file(path):
+    """规则文件的 sha256，换行统一成 CRLF 再算。
+
+    冻结锁是在 Windows 上冻的，git 又不记录换行策略：同一个 commit 在 Linux
+    上 clone 出来是 LF 字节，指纹就和锁里的值对不上，pytest 直接红一片。
+    换行不是内容，摘要前先归一，跨平台才拿得到同一个指纹。
+    """
     h = hashlib.sha256()
     with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 16), b""):
-            h.update(chunk)
+        data = f.read()
+    h.update(data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
     return h.hexdigest()
 
 

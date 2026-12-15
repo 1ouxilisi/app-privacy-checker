@@ -50,11 +50,14 @@ def targets():
 
 
 def sha256(path):
-    h = hashlib.sha256()
+    """与 scanner/ruleset.py 同一口径：换行先归一成 CRLF 再摘要。
+
+    锁是 Windows 上冻的（值按 CRLF 字节算），Linux/CI 上 clone 出来是 LF，
+    不归一的话每个文件都报"已修改"，锁在非 Windows 机器上等于废的。
+    """
     with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 16), b""):
-            h.update(chunk)
-    return h.hexdigest()
+        data = f.read()
+    return hashlib.sha256(data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")).hexdigest()
 
 
 def combined(digests):
@@ -263,13 +266,15 @@ def check():
         lines.append(f"新增未登记: {k}")
     for k in removed:
         lines.append(f"已删除: {k}")
-    # 只读属性丢失也算漂移（有人 chmod 过）
+    # 只读属性只作提示，不算漂移：git 不保存 0444，任何全新 clone（Linux/CI）都是可写，
+    # 早先把它算成漂移，会让"规则一字未改"的仓库在非 Windows 机器上永远报红。
     writable = [k for k in sorted(cur) if not is_readonly(ROOT / k)]
-    for k in writable:
-        lines.append(f"只读属性丢失: {k}")
-    if lines:
+    if changed or added or removed:
         return False, lines
-    return True, [f"规则未变动（冻结于 {lock['frozen_at']}，combined={combined(cur)[:16]}…）"]
+    notes = [f"规则未变动（冻结于 {lock['frozen_at']}，combined={combined(cur)[:16]}…）"]
+    if writable:
+        notes.append(f"提示：{len(writable)} 个规则文件当前可写（fresh clone 的正常状态，不影响判定）")
+    return True, notes
 
 
 def cmd_status(args):

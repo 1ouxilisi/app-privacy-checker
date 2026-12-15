@@ -5,8 +5,27 @@
 import os
 import json
 import time
+import threading
 from datetime import datetime
 from enum import Enum
+
+_ID_LOCK = threading.Lock()
+_LAST_ID = 0
+
+
+def _next_task_id():
+    """毫秒时间戳做 id，但要单调且唯一。
+
+    只用 int(time.time() * 1000)：同一毫秒内连续加两个任务就撞号，
+    remove_task 按 id 过滤会把两条一起删掉；队列并发默认 3，批量提交必现。
+    """
+    global _LAST_ID
+    with _ID_LOCK:
+        n = int(time.time() * 1000)
+        if n <= _LAST_ID:
+            n = _LAST_ID + 1
+        _LAST_ID = n
+    return n
 
 
 class TaskStatus(Enum):
@@ -20,7 +39,7 @@ class TaskStatus(Enum):
 class ScanTask:
     """单个扫描任务"""
     def __init__(self, file_path, task_id=None):
-        self.id = task_id or int(time.time() * 1000)
+        self.id = task_id if task_id is not None else _next_task_id()
         self.file_path = file_path
         self.file_name = os.path.basename(file_path)
         self.status = TaskStatus.PENDING
@@ -176,6 +195,12 @@ class TaskQueue:
                         task = ScanTask(t_data["file_path"], t_data["id"])
                         task.status = TaskStatus(t_data["status"])
                         self.tasks.append(task)
+                # 恢复历史的 id 也算"已用过"，否则重启后新任务可能撞上旧 id
+                global _LAST_ID
+                used = [t.id for t in self.tasks if isinstance(t.id, int)]
+                if used:
+                    with _ID_LOCK:
+                        _LAST_ID = max([_LAST_ID] + used)
                 self.is_paused = data.get("is_paused", False)
         except Exception:
             pass

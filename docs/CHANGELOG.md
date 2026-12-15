@@ -1,5 +1,27 @@
 # 更新日志
 
+## 未发布 (2026-12-15) — 在别人的机器上 clone 下来就红一片的四处自相矛盾
+
+把仓库当名片发出去，第一件坏事不是没人看，是有人 clone 下来跑测试，看到 4 个红。
+全部由「在 Linux 上从头 clone 一份」暴露：
+
+**改法：**
+
+- `tools/rule_lock.py` / `scanner/ruleset.py`：冻结锁的每个文件 sha256 算的是原始字节。
+  锁是 Windows 上冻的（CRLF），Linux clone 出来是 LF，于是 `rules/*.yaml` 九个文件
+  全报「已修改」，报告里印的规则集指纹也和 `combined` 对不上。改为摘要前把换行统一成
+  CRLF（即冻结时的形态），Windows 上数值一字不变，其他平台得到同一个指纹。
+- `tools/rule_lock.py`：把「只读属性丢失」从漂移判定里拿掉，只作提示。git 不保存 0444，
+  任何全新 clone 都是可写，早先这一条让 `status` 在非 Windows 机器上永远退出码 1。
+- `scanner/task_queue.py`：任务 id 用 `int(time.time()*1000)`，同一毫秒内连续入队会撞号，
+  `remove_task` 按 id 过滤把两条一起删掉——默认并发 3、批量提交必现。改为加锁的单调递增 id，
+  并从持久化状态里继承已用过的最大值。
+- `app_web_v17.py`：首页统计里 `formats` 写死 6，其余数字都读 `docs/numbers.json`，
+  导致界面自称「6 种报告格式」而 README、手册、徽章全是 7。改为读口径文件。
+
+**验证：** 全量 973 项测试通过（修复前 969 通过 / 4 失败），`tools/check_numbers.py` 通过；
+仓库截图同步换成 v19.32 真实界面。
+
 ## v19.32 (2026-12-06) — App Store 的 IPA 是加密的：字符串池不可信，结论必须降级
 
 iOS 侧最大的假阴性躺在最显眼的地方：App Store 下发的 IPA，可执行文件带 FairPlay
